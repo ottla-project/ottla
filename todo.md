@@ -48,7 +48,9 @@
   - [x] 오프셋 리셋(AlterShareGroupOffsets), 토픽 단위 오프셋 삭제(`DELETE .../groups/{id}/offsets?topic=`, 일반 그룹도), 그룹 삭제
   - [x] 그룹 설정 조회·수정 (`.../groups/{id}/config`, Config 탭; 모든 그룹 타입)
   - [x] `/metrics`(`ottla_group_info`에 `type` 라벨)·MCP·CLI 확인
-  - [ ] krafka에 ShareGroupDescribe admin 호출 기여 후 `internal` 의존 제거
+  - [ ] krafka에 `describe_share_groups`가 들어오면 `internal` 의존 제거 (요청 이슈: https://github.com/hupe1980/krafka/issues/89)
+  - [ ] 테스트 브로커 이름을 버전별로: `ottla-kafka` → `ottla-kafka41`(9092 유지), `ottla-kafka-sasl` → `ottla-kafka41-sasl`. `docker rename` 전에 `ottla-connect`·`ottla-ksql`이 물고 있는 네트워크 컨테이너 ID가 `ottla-kafka`의 것인지 확인
+  - [ ] `ottla-kafka42` 추가해 lag 대체 계산 확인 (3.9는 호환성 문제가 나올 때)
   - [ ] 미확인: 브로커 여러 대(코디네이터 이동), SASL/ACL 아래의 share 그룹, 4.2 이하의 lag 대체 계산
 - [ ] streams 그룹 상세
 - [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
