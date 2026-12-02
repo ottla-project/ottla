@@ -46,6 +46,25 @@ function Partitions(props: { t: Data }) {
   );
 }
 
+/** The list carries previews; a cut record is fetched whole when its row opens. */
+function Detail(props: { c: string; topic: string; m: Message }) {
+  const full = createMemo(() =>
+    props.m.truncated ? get<Message>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/messages/${props.m.partition}/${props.m.offset}`) : props.m,
+  );
+  return (
+    <>
+      <div class="meta">Value · {num(full().valueSize)} B</div>
+      <pre>{pretty(full().value)}</pre>
+      <div class="meta">Key · {num(full().keySize)} B</div>
+      <pre>{pretty(full().key)}</pre>
+      <Show when={full().headers.length}>
+        <div class="meta">Headers · {full().headers.length}</div>
+        <pre>{full().headers.map((h) => h.key + ': ' + (h.value ?? 'null')).join('\n')}</pre>
+      </Show>
+    </>
+  );
+}
+
 type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
 /** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
@@ -144,7 +163,6 @@ function Messages(props: { c: string; t: Data }) {
   });
 
   const id = (m: Message) => m.partition + ':' + m.offset;
-  const headers = (m: Message) => m.headers.map((h) => h.key + ': ' + (h.value ?? 'null')).join('\n');
 
   return (
     <>
@@ -207,16 +225,7 @@ function Messages(props: { c: string; t: Data }) {
                   </tr>
                   <Show when={open() === id(m)}>
                     <tr class="detail">
-                      <td colspan="5">
-                        <div class="meta">Value · {num(m.valueSize)} B</div>
-                        <pre>{pretty(m.value)}</pre>
-                        <div class="meta">Key · {num(m.keySize)} B</div>
-                        <pre>{pretty(m.key)}</pre>
-                        <Show when={m.headers.length}>
-                          <div class="meta">Headers · {m.headers.length}</div>
-                          <pre>{headers(m)}</pre>
-                        </Show>
-                      </td>
+                      <td colspan="5"><Load><Detail c={props.c} topic={props.t.name} m={m} /></Load></td>
                     </tr>
                   </Show>
                 </>

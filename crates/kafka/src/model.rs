@@ -125,6 +125,8 @@ pub struct Message {
     pub key_size: usize,
     pub value_size: usize,
     pub headers: Vec<Header>,
+    /// Key, value or a header was cut to a preview; fetch the single record for the rest.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

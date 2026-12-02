@@ -25,12 +25,12 @@ pub(crate) struct Span {
 /// partition -> offsets [from, to)
 type Ranges = BTreeMap<i32, (i64, i64)>;
 
-fn preview(b: &[u8]) -> String {
-    String::from_utf8_lossy(&b[..b.len().min(PREVIEW_BYTES)]).into_owned()
-}
-
-fn message(r: ConsumerRecord) -> Message {
+/// `limit` caps how many bytes of the key, value and each header value are kept.
+fn message(r: ConsumerRecord, limit: usize) -> Message {
+    let preview = |b: &[u8]| String::from_utf8_lossy(&b[..b.len().min(limit)]).into_owned();
+    let over = |b: Option<&[u8]>| b.is_some_and(|b| b.len() > limit);
     Message {
+        truncated: over(r.key.as_deref()) || over(r.value.as_deref()) || r.headers.iter().any(|(_, v)| over(v.as_deref())),
         partition: r.partition,
         offset: r.offset,
         timestamp: r.timestamp,
@@ -40,6 +40,18 @@ fn message(r: ConsumerRecord) -> Message {
         value: r.value.as_deref().map(preview),
         headers: r.headers.into_iter().map(|(key, v)| Header { key, value: v.as_deref().map(preview) }).collect(),
     }
+}
+
+/// The whole record at one offset; `None` when it is gone (deleted, compacted) or was never there.
+pub(crate) async fn one(consumer: &Consumer, topic: &str, partition: i32, offset: i64) -> Result<Option<Message>> {
+    consumer.assign(topic, vec![partition]).await?;
+    let mut scan = Scan::start(consumer, topic, Ranges::from([(partition, (offset, offset.saturating_add(1)))])).await?;
+    while let Some(records) = scan.next().await? {
+        if let Some(r) = records.into_iter().next() {
+            return Ok(Some(message(r, usize::MAX)));
+        }
+    }
+    Ok(None)
 }
 
 /// Splits what is left of the page evenly over partitions that still have older records,
@@ -116,7 +128,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
             consumer.resume(topic, &parts).await;
             while !tx.is_closed() {
                 for r in consumer.poll(POLL).await? {
-                    if tx.send(MessageEvent::Message(message(r))).await.is_err() {
+                    if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
                         return Ok(());
                     }
                 }
@@ -128,7 +140,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
             'scan: while let Some(records) = scan.next().await? {
                 for r in records {
                     cursor.insert(r.partition, r.offset + 1);
-                    if tx.send(MessageEvent::Message(message(r))).await.is_err() {
+                    if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
                         return Ok(());
                     }
                     left -= 1;
@@ -165,7 +177,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                 batch.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then(b.offset.cmp(&a.offset)));
                 left = left.saturating_sub(batch.len());
                 for r in batch {
-                    if tx.send(MessageEvent::Message(message(r))).await.is_err() {
+                    if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
                         return Ok(());
                     }
                 }

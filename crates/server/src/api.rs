@@ -29,6 +29,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/topics", get(topics))
         .route("/clusters/{c}/topics/{name}", get(topic))
         .route("/clusters/{c}/topics/{name}/messages", get(messages))
+        .route("/clusters/{c}/topics/{name}/messages/{partition}/{offset}", get(message))
         .route("/clusters/{c}/groups", get(groups))
         .route("/clusters/{c}/groups/{id}", get(group))
         .fallback(|| async { ApiError::not_found("endpoint") })
@@ -171,6 +172,11 @@ async fn messages(
         Ok(event.unwrap_or_else(|e| Event::default().event("error").data(e.to_string())))
     });
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+}
+
+async fn message(State(s): S, a: Access, Path((c, name, partition, offset)): Path<(String, String, i32, i64)>) -> R<Message> {
+    a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
+    Ok(Json(s.backend(&c).await?.message(&name, partition, offset).await?))
 }
 
 async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<GroupDetail> {

@@ -208,4 +208,11 @@ impl KafkaBackend for KrafkaBackend {
         consumer.close().await?;
         result
     }
+
+    async fn message(&self, topic: &str, partition: i32, offset: i64) -> Result<Message> {
+        let consumer = self.kafka.consumer_without_group().build().await?;
+        let result = emit::one(&consumer, topic, partition, offset).await;
+        consumer.close().await?;
+        result?.ok_or_else(|| Error::NotFound(format!("message {topic}-{partition}@{offset}")))
+    }
 }

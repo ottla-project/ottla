@@ -31,4 +31,6 @@ pub trait KafkaBackend: Send + Sync {
     /// Streams the query's records into `tx`, ending a bounded read with [`MessageEvent::Done`].
     /// Stops as soon as the receiver is dropped.
     async fn messages(&self, topic: &str, query: MessageQuery, tx: Sender<MessageEvent>) -> Result<()>;
+    /// One record, untruncated.
+    async fn message(&self, topic: &str, partition: i32, offset: i64) -> Result<Message>;
 }

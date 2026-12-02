@@ -11,7 +11,7 @@ export type Group = { id: string; groupType: string | null; state: string | null
 export type GroupMember = { memberId: string; clientId: string; host: string; instanceId: string | null; assignments: { topic: string; partitions: number[] }[] };
 export type GroupOffset = { topic: string; partition: number; offset: number | null; endOffset: number | null; lag: number | null; memberId: string | null };
 export type GroupDetail = Group & { assignor: string | null; membersKnown: boolean; members: GroupMember[]; offsets: GroupOffset[] };
-export type Message = { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; keySize: number; valueSize: number; headers: { key: string; value: string | null }[] };
+export type Message = { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; keySize: number; valueSize: number; headers: { key: string; value: string | null }[]; truncated: boolean };
 export type MessagesDone = { cursor: Record<string, number>; more: boolean; partial: boolean };
 export type Page<T> = { total: number; items: T[] };
 
