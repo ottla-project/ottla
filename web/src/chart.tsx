@@ -28,7 +28,7 @@ export function LineChart(props: { title: string; unit?: string; points: Point[]
     <figure class="chart">
       <figcaption>
         <b>{props.title}</b>
-        <span class="meta">{hover() ? `${time(hover()!.ts).slice(0, 19)} · ${fmt(hover()!.v)}` : props.points.length ? `now ${fmt(props.points[props.points.length - 1].v)} · max ${fmt(max())}` : ''}</span>
+        <span class="meta">{hover() ? `${time(hover()!.ts).slice(0, 19)} · ${fmt(hover()!.v)}` : props.points.length ? `now ${fmt(props.points[props.points.length - 1].v)} · max ${fmt(Math.max(...props.points.map((p) => p.v)))}` : ''}</span>
       </figcaption>
       <Show when={props.points.length > 1} fallback={<div class="meta" style={{ padding: '24px 0' }}>Collecting samples…</div>}>
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={props.title} onMouseMove={move} onMouseLeave={() => setAt(undefined)}>

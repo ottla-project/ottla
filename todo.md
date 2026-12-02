@@ -87,6 +87,7 @@
 - [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
 - [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
 - [ ] 메트릭: JMX/Prometheus 스크래핑, PushGateway, remote write
+- [x] Metrics 화면: 클러스터 지표 추이 6종
 - [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag (토픽·그룹별 그래프는 미구현)
 - [ ] 전문 검색
 
@@ -94,7 +95,8 @@
 - [ ] LDAP/AD
 - [ ] OAuth2/OIDC
 - [ ] 역할 추출기: Cognito, GitHub, Google, 일반 OAuth, LDAP, AD
-- [ ] 동적 설정 UI, 설정 마법사
+- [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
+- [ ] 동적 설정 편집, 설정 마법사
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)
 - [ ] ODD
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)

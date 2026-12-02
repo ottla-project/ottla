@@ -36,10 +36,13 @@ pub struct AppState {
     pub audit: Audit,
     /// Zero turns the stats scheduler off.
     pub stats_interval: Duration,
+    /// What the Settings page shows, minus the clusters.
+    pub settings: serde_json::Value,
 }
 
 impl AppState {
     pub fn new(cfg: Config) -> anyhow::Result<Self> {
+        let settings = crate::api::settings::global(&cfg);
         let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
         let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry {
             registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
@@ -49,7 +52,7 @@ impl AppState {
             backend: OnceCell::new(),
             history: History::default(),
         }).collect();
-        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs) })
+        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), settings })
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {

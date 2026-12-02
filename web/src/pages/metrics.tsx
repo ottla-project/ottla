@@ -1,0 +1,44 @@
+import { useParams } from '@solidjs/router';
+import { createMemo, Show } from 'solid-js';
+import { enc, get } from '../api';
+import { LineChart, type Point } from '../chart';
+import { Empty, Load, num, Page, Stat } from '../ui';
+
+type Sample = { ts: number; brokers: number; topics: number; partitions: number; outOfSyncReplicas: number; offlinePartitions: number; endOffsets: number; groups: number; lag: number };
+
+export function Metrics() {
+  const params = useParams();
+  const h = createMemo(() => get<{ intervalSecs: number; samples: Sample[] }>(`/clusters/${enc(params.c!)}/history`));
+  const last = () => h().samples[h().samples.length - 1];
+  const series = (f: (s: Sample) => number): Point[] => h().samples.map((s) => ({ ts: s.ts, v: f(s) }));
+  const rate = (): Point[] => h().samples.slice(1).map((s, i) => ({ ts: s.ts, v: Math.max(0, s.endOffsets - h().samples[i].endOffsets) / Math.max(1, (s.ts - h().samples[i].ts) / 1000) }));
+  return (
+    <Page crumbs={params.c} title="Metrics">
+      <Load>
+        <Show when={h().intervalSecs} fallback={<Empty>The stats scheduler is off (stats.interval_secs = 0).</Empty>}>
+          <Show when={last()} fallback={<Empty>Collecting the first sample…</Empty>}>
+            {(s) => (
+              <div class="stats">
+                <Stat label="Brokers" value={num(s().brokers)} />
+                <Stat label="Topics" value={num(s().topics)} />
+                <Stat label="Partitions" value={num(s().partitions)} />
+                <Stat label="Out of sync" value={num(s().outOfSyncReplicas)} />
+                <Stat label="Offline" value={num(s().offlinePartitions)} />
+                <Stat label="Consumer lag" value={num(s().lag)} />
+              </div>
+            )}
+          </Show>
+          <div class="charts">
+            <LineChart title="Messages in per second" unit="/s" points={rate()} />
+            <LineChart title="Total consumer lag" points={series((s) => s.lag)} />
+            <LineChart title="Out-of-sync replicas" points={series((s) => s.outOfSyncReplicas)} />
+            <LineChart title="Offline partitions" points={series((s) => s.offlinePartitions)} />
+            <LineChart title="Partitions" points={series((s) => s.partitions)} />
+            <LineChart title="Consumer groups" points={series((s) => s.groups)} />
+          </div>
+          <div class="meta">Sampled every {h().intervalSecs} s, kept in memory for up to 1,440 samples. Prometheus can scrape <a href="/metrics">/metrics</a> for per-topic and per-group series.</div>
+        </Show>
+      </Load>
+    </Page>
+  );
+}

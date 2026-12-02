@@ -26,6 +26,7 @@ mod export;
 mod ksql;
 mod produce;
 pub(crate) mod schemas;
+pub(crate) mod settings;
 
 type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
@@ -64,6 +65,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schemas/{subject}/compatibility", put(schemas::set_compatibility))
         .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
+        .route("/settings", get(settings::get))
         .route("/clusters/{c}/history", get(history))
         .route("/clusters/{c}/connect", get(connect::list))
         .route("/clusters/{c}/connect-clusters", get(connect::clusters))
