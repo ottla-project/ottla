@@ -18,6 +18,9 @@ pub struct Config {
 pub struct ClusterConfig {
     pub name: String,
     pub bootstrap: String,
+    /// Cap on each message read, in key and value bytes per second; 0 means none.
+    #[serde(default)]
+    pub message_bytes_per_sec: u64,
 }
 
 #[derive(Debug, Default, Deserialize)]

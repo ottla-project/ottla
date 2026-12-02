@@ -12,13 +12,21 @@ use crate::{Error, KafkaBackend, Result};
 pub struct KrafkaBackend {
     kafka: Kafka,
     admin: AdminClient,
+    throttle: Option<u64>,
 }
 
 impl KrafkaBackend {
     pub async fn connect(bootstrap: &str) -> Result<Self> {
         let kafka = Kafka::builder(bootstrap).client_id("ottla").connect().await?;
         let admin = kafka.admin();
-        Ok(Self { kafka, admin })
+        Ok(Self { kafka, admin, throttle: None })
+    }
+
+    /// Caps how many key and value bytes per second each message read fetches; 0 means no cap.
+    /// The cap is per read, not shared between them.
+    pub fn throttled(mut self, bytes_per_sec: u64) -> Self {
+        self.throttle = (bytes_per_sec > 0).then_some(bytes_per_sec);
+        self
     }
 
     async fn offsets(&self, tps: &[TopicPartition], spec: OffsetSpec) -> Result<HashMap<TopicPartition, i64>> {
@@ -226,7 +234,7 @@ impl KafkaBackend for KrafkaBackend {
             })
             .collect();
 
-        let result = emit::run(&consumer, topic, spans, &q, &tx).await;
+        let result = emit::run(&consumer, topic, spans, &q, self.throttle, &tx).await;
         consumer.close().await?;
         result
     }
@@ -451,6 +459,18 @@ mod tests {
         assert_eq!((m.value.as_deref(), m.truncated), (Some("5000"), false));
         let m = read_one(std::sync::Arc::new(|b| Some("é".repeat(b.len())))).await;
         assert_eq!((m.value.unwrap().len(), m.truncated), (2048, true));
+    }
+
+    #[tokio::test]
+    async fn throttle_slows_a_read_to_its_byte_rate() {
+        // 10 records of 3 bytes at 100 B/s.
+        let (_broker, b) = seeded(&[10]).await;
+        let b = b.throttled(100);
+        for mode in [Mode::Forward, Mode::Backward] {
+            let started = std::time::Instant::now();
+            assert_eq!(read(&b, query(mode, None, 100)).await.0.len(), 10);
+            assert!(started.elapsed() >= Duration::from_millis(290), "{mode:?}: {:?}", started.elapsed());
+        }
     }
 
     #[tokio::test]

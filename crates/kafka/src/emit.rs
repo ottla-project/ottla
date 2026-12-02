@@ -16,6 +16,28 @@ const STALL: Duration = Duration::from_secs(5);
 /// Records per backward round when a filter is set.
 const SCAN_CHUNK: usize = 500;
 
+/// How long a read that just fetched `bytes` waits to stay at `rate` bytes per second.
+fn delay(rate: u64, bytes: usize) -> Duration {
+    Duration::from_secs_f64(bytes as f64 / rate.max(1) as f64)
+}
+
+/// A read's byte rate cap, and the receiver whose departure ends a wait early.
+#[derive(Clone, Copy)]
+pub(crate) struct Throttle<'a> {
+    pub rate: u64,
+    pub tx: &'a Sender<MessageEvent>,
+}
+
+impl Throttle<'_> {
+    async fn pace(&self, records: &[ConsumerRecord]) {
+        let bytes = records.iter().map(|r| r.key.as_ref().map_or(0, |b| b.len()) + r.value.as_ref().map_or(0, |b| b.len())).sum();
+        tokio::select! {
+            () = tokio::time::sleep(delay(self.rate, bytes)) => {}
+            () = self.tx.closed() => {}
+        }
+    }
+}
+
 /// A partition's readable span and the resolved seek point within it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Span {
@@ -72,7 +94,7 @@ fn message(r: ConsumerRecord, limit: usize, decode: &Decoders) -> Message {
 /// The whole record at one offset; `None` when it is gone (deleted, compacted) or was never there.
 pub(crate) async fn one(consumer: &Consumer, topic: &str, partition: i32, offset: i64, decode: &Decoders) -> Result<Option<Message>> {
     consumer.assign(topic, vec![partition]).await?;
-    let mut scan = Scan::start(consumer, topic, Ranges::from([(partition, (offset, offset.saturating_add(1)))])).await?;
+    let mut scan = Scan::start(consumer, topic, Ranges::from([(partition, (offset, offset.saturating_add(1)))]), None).await?;
     while let Some(records) = scan.next().await? {
         if let Some(r) = records.into_iter().next() {
             return Ok(Some(message(r, usize::MAX, decode)));
@@ -96,20 +118,21 @@ struct Scan<'a> {
     topic: &'a str,
     ranges: Ranges,
     pending: HashSet<i32>,
+    throttle: Option<Throttle<'a>>,
     progress: Instant,
     stalled: bool,
 }
 
 impl<'a> Scan<'a> {
     /// Every range's partition must already be assigned.
-    async fn start(consumer: &'a Consumer, topic: &'a str, ranges: Ranges) -> Result<Self> {
+    async fn start(consumer: &'a Consumer, topic: &'a str, ranges: Ranges, throttle: Option<Throttle<'a>>) -> Result<Self> {
         let ranges: Ranges = ranges.into_iter().filter(|(_, (from, to))| to > from).collect();
         for (p, (from, _)) in &ranges {
             consumer.seek(topic, *p, *from).await?;
         }
         let parts: Vec<i32> = ranges.keys().copied().collect();
         consumer.resume(topic, &parts).await;
-        Ok(Self { consumer, topic, pending: parts.into_iter().collect(), ranges, progress: Instant::now(), stalled: false })
+        Ok(Self { consumer, topic, pending: parts.into_iter().collect(), ranges, throttle, progress: Instant::now(), stalled: false })
     }
 
     /// The next records in range (possibly none yet); `None` once every range is read or the scan stalls.
@@ -122,6 +145,11 @@ impl<'a> Scan<'a> {
             return Ok(None);
         }
         let mut records = self.consumer.poll(POLL).await?;
+        if let Some(t) = &self.throttle {
+            t.pace(&records).await;
+            // The wait is not a stall.
+            self.progress = Instant::now();
+        }
         records.retain(|r| self.ranges.get(&r.partition).is_some_and(|(from, to)| (*from..*to).contains(&r.offset)));
         if !records.is_empty() {
             self.progress = Instant::now();
@@ -152,7 +180,16 @@ fn passes(q: &MessageQuery, r: &ConsumerRecord) -> bool {
 }
 
 /// Runs one query to completion. Returns early, without error, when the receiver goes away.
-pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, Span>, q: &MessageQuery, tx: &Sender<MessageEvent>) -> Result<()> {
+/// `rate` caps the bytes per second fetched, when set.
+pub(crate) async fn run(
+    consumer: &Consumer,
+    topic: &str,
+    spans: BTreeMap<i32, Span>,
+    q: &MessageQuery,
+    rate: Option<u64>,
+    tx: &Sender<MessageEvent>,
+) -> Result<()> {
+    let throttle = rate.map(|rate| Throttle { rate, tx });
     let parts: Vec<i32> = spans.keys().copied().collect();
     consumer.assign(topic, parts.clone()).await?;
     consumer.pause(topic, &parts).await;
@@ -173,7 +210,11 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
             }
             consumer.resume(topic, &parts).await;
             while !tx.is_closed() {
-                for r in consumer.poll(POLL).await? {
+                let records = consumer.poll(POLL).await?;
+                if let Some(t) = &throttle {
+                    t.pace(&records).await;
+                }
+                for r in records {
                     if passes(q, &r) && tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES, &q.decode))).await.is_err() {
                         return Ok(());
                     }
@@ -182,7 +223,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
             return Ok(());
         }
         Mode::Forward => {
-            let mut scan = Scan::start(consumer, topic, spans.iter().map(|(p, s)| (*p, (s.at, s.end))).collect()).await?;
+            let mut scan = Scan::start(consumer, topic, spans.iter().map(|(p, s)| (*p, (s.at, s.end))).collect(), throttle).await?;
             'scan: while let Some(records) = scan.next().await? {
                 let any = !records.is_empty();
                 for r in records {
@@ -216,7 +257,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                 if ranges.is_empty() {
                     break;
                 }
-                let mut scan = Scan::start(consumer, topic, ranges.clone()).await?;
+                let mut scan = Scan::start(consumer, topic, ranges.clone(), throttle).await?;
                 let mut batch = Vec::new();
                 while let Some(records) = scan.next().await? {
                     batch.extend(records);
@@ -280,6 +321,12 @@ mod tests {
         assert_eq!(total(2), 2);
         assert_eq!(total(10), 9);
         assert_eq!(total(1), 1);
+    }
+
+    #[test]
+    fn delay_is_bytes_over_rate() {
+        assert_eq!(delay(1000, 500), Duration::from_millis(500));
+        assert_eq!(delay(1000, 0), Duration::ZERO);
     }
 
     #[test]
