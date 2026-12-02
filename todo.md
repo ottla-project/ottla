@@ -15,15 +15,16 @@
 
 ## 0. 검증
 - [x] krafka 연결: PLAINTEXT (로컬 Kafka 4.1)
-- [ ] krafka 연결: SASL(PLAIN, SCRAM), mTLS
-- [ ] 클라우드 인증: MSK IAM, OAUTHBEARER 토큰 제공자(Azure/GCP)
+- [x] krafka 연결: SASL PLAIN·SCRAM-SHA-512 (SASL+StandardAuthorizer 컨테이너에서 확인, ACL·SCRAM 관리 포함)
+- [ ] krafka 연결: TLS·mTLS (`[clusters.tls]` 구현, 실제 브로커 미검증)
+- [ ] 클라우드 인증: MSK IAM(정적 키·환경 변수), OAUTHBEARER(`token`·`token_file`·`token_command`) 구현, 실제 클라우드 미검증
 - [x] 그룹 없는 컨슈머로 역방향 조회 (assign + seek)
 - [ ] SSE 부하, RSS 측정
 
 ## 1. 뼈대
 - [x] 워크스페이스, crate 구조 (`ottla-kafka`, `ottla-server`)
 - [ ] CI
-- [x] 설정 로더 (`ottla.toml`)
+- [x] 설정 로더 (`ottla.toml`, `${ENV}` 치환)
 - [x] 클러스터 팩토리 (`KafkaBackend` trait, 지연 연결)
 - [x] 인증: 비활성, 로그인 폼 (argon2id 고정, 세션 쿠키, `ottla hash-password`)
 - [x] RBAC 골격: 권한 모델(리소스 11종), `Access` 추출기, 목록 필터링
@@ -73,7 +74,7 @@
 ## 5. 관리
 - [x] 토픽 생성·삭제·설정 변경, 파티션 증가, 레코드 삭제(퍼지) (`Admin` trait, `crates/kafka/src/admin.rs`; 로컬 4.1에서 확인)
 - [x] 브로커 설정, 로그 디렉터리
-- [x] ACL(Authorizer 없는 로컬에서는 목록·생성 미검증), SCRAM(ASCII 비밀번호만, SASLprep 없음)
+- [x] ACL, SCRAM(ASCII 비밀번호만, SASLprep 없음)
 - [x] 쿼터
 - [x] 파티션 재할당(목록·시작·취소, 선호 리더 선출 API; 단일 브로커라 실제 이동은 미검증)
 - [x] 오프셋 리셋(earliest·latest·offset·timestamp·shift), 그룹 삭제

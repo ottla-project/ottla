@@ -48,7 +48,7 @@ impl AppState {
         let backend = entry
             .backend
             .get_or_try_init(|| async {
-                let b = KrafkaBackend::connect(&entry.config.bootstrap).await?.throttled(entry.config.message_bytes_per_sec);
+                let b = KrafkaBackend::connect(&entry.config.bootstrap, &entry.config.security).await?.throttled(entry.config.message_bytes_per_sec);
                 Ok::<_, ottla_kafka::Error>(Arc::new(Cached::new(b, METADATA_TTL)) as Arc<dyn KafkaBackend>)
             })
             .await?;

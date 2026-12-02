@@ -5,6 +5,21 @@ name = "local"
 bootstrap = "localhost:9092"
 # message_bytes_per_sec = 1048576   # cap on each message read; default none
 #
+# Connection security. ${NAME} anywhere in this file is replaced with that environment variable.
+#
+# [clusters.sasl]
+# mechanism = "scram-sha-512"       # plain, scram-sha-256, scram-sha-512, oauthbearer, aws-msk-iam
+# username = "ottla"
+# password = "${KAFKA_PASSWORD}"
+# # oauthbearer: one of token, token_file, token_command (file and command are read again as tokens expire)
+# # aws-msk-iam: region, and access_key_id + secret_access_key or the AWS_* environment variables
+#
+# [clusters.tls]                    # present = TLS; empty = system roots
+# ca_cert = "/etc/ottla/ca.pem"
+# client_cert = "/etc/ottla/client.pem"   # with client_key, mutual TLS
+# client_key = "/etc/ottla/client.key"
+# insecure = false                  # true skips server certificate verification
+#
 # Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
 # type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
 #         mask (keep the shape: X for upper case, x lower, n digit, - other)

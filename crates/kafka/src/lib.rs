@@ -5,9 +5,11 @@ mod cache;
 mod emit;
 mod krafka_backend;
 pub mod model;
+mod security;
 
 pub use cache::Cached;
 pub use krafka_backend::KrafkaBackend;
+pub use security::Security;
 use model::*;
 use tokio::sync::mpsc::Sender;
 

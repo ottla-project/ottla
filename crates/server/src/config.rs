@@ -22,6 +22,9 @@ pub struct ClusterConfig {
     /// Cap on each message read, in key and value bytes per second; 0 means none.
     #[serde(default)]
     pub message_bytes_per_sec: u64,
+    /// `[clusters.sasl]` and `[clusters.tls]`.
+    #[serde(flatten)]
+    pub security: ottla_kafka::Security,
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,
@@ -49,6 +52,23 @@ pub struct UserConfig {
     pub password_hash: String,
 }
 
+/// Replaces `${NAME}` with the environment variable, so secrets can stay out of the file. Comment lines are left alone.
+fn expand_env(text: &str, var: impl Fn(&str) -> Option<String>) -> anyhow::Result<String> {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let mut rest = line;
+        while let (false, Some(start)) = (line.trim_start().starts_with('#'), rest.find("${")) {
+            let end = rest[start..].find('}').ok_or_else(|| anyhow::anyhow!("unclosed ${{ in config"))? + start;
+            let name = &rest[start + 2..end];
+            out.push_str(&rest[..start]);
+            out.push_str(&var(name).ok_or_else(|| anyhow::anyhow!("config refers to ${{{name}}}, which is not set"))?);
+            rest = &rest[end + 1..];
+        }
+        out.push_str(rest);
+    }
+    Ok(out)
+}
+
 fn default_listen() -> String {
     "127.0.0.1:8080".into()
 }
@@ -62,7 +82,7 @@ impl Config {
     pub fn load() -> anyhow::Result<Self> {
         let path = std::env::var("OTTLA_CONFIG").unwrap_or_else(|_| "ottla.toml".into());
         let text = std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
-        Self::parse(&text)
+        Self::parse(&expand_env(&text, |name| std::env::var(name).ok())?)
     }
 
     fn parse(text: &str) -> anyhow::Result<Self> {
@@ -89,6 +109,19 @@ mod tests {
 
     fn with_hash(hash: &str) -> anyhow::Result<Config> {
         Config::parse(&format!("clusters = []\n[auth]\ntype = \"form\"\n[[auth.users]]\nname = \"a\"\npassword_hash = '{hash}'\n"))
+    }
+
+    #[test]
+    fn expands_environment_references_outside_comments() {
+        let var = |n: &str| (n == "PW").then(|| "s3".to_string());
+        assert_eq!(expand_env("a = \"${PW}-${PW}\"\n# ${NOPE}\n", var).unwrap(), "a = \"s3-s3\"\n# ${NOPE}\n");
+        assert!(expand_env("a = \"${NOPE}\"", var).is_err());
+    }
+
+    #[test]
+    fn reads_cluster_security() {
+        let cfg = Config::parse("[[clusters]]\nname = \"a\"\nbootstrap = \"b:9092\"\n[clusters.sasl]\nmechanism = \"plain\"\nusername = \"u\"\npassword = \"p\"\n[clusters.tls]\n").unwrap();
+        assert!(cfg.clusters[0].security.sasl.is_some() && cfg.clusters[0].security.tls.is_some());
     }
 
     #[test]

@@ -20,8 +20,9 @@ pub struct KrafkaBackend {
 }
 
 impl KrafkaBackend {
-    pub async fn connect(bootstrap: &str) -> Result<Self> {
-        let kafka = Kafka::builder(bootstrap).client_id("ottla").connect().await?;
+    pub async fn connect(bootstrap: &str, security: &crate::Security) -> Result<Self> {
+        let auth = security.auth().map_err(Error::Invalid)?;
+        let kafka = Kafka::builder(bootstrap).client_id("ottla").security(auth).connect().await?;
         let admin = kafka.admin();
         Ok(Self { kafka, admin, throttle: None, producer: OnceCell::new() })
     }
@@ -293,7 +294,7 @@ mod tests {
     async fn seeded(per_partition: &[usize]) -> (FakeBroker, KrafkaBackend) {
         let broker = FakeBroker::start().await.unwrap();
         broker.create_topic(TOPIC, per_partition.len() as i32);
-        let backend = KrafkaBackend::connect(&broker.bootstrap_servers()).await.unwrap();
+        let backend = KrafkaBackend::connect(&broker.bootstrap_servers(), &Default::default()).await.unwrap();
         let producer = backend.kafka.producer().build().await.unwrap();
         for (p, n) in per_partition.iter().enumerate() {
             for i in 0..*n {
