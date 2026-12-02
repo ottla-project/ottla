@@ -52,7 +52,7 @@
   - [ ] 테스트 브로커 이름을 버전별로: `ottla-kafka` → `ottla-kafka41`(9092 유지), `ottla-kafka-sasl` → `ottla-kafka41-sasl`. `docker rename` 전에 `ottla-connect`·`ottla-ksql`이 물고 있는 네트워크 컨테이너 ID가 `ottla-kafka`의 것인지 확인
   - [ ] `ottla-kafka42` 추가해 lag 대체 계산 확인 (3.9는 호환성 문제가 나올 때)
   - [ ] 미확인: 브로커 여러 대(코디네이터 이동), SASL/ACL 아래의 share 그룹, 4.2 이하의 lag 대체 계산
-- [ ] streams 그룹 상세
+- [x] streams 그룹 상세: 토폴로지(Topology 탭)·멤버 태스크(active/standby/warmup, 조정 중 표시)·오프셋·lag. 멤버의 파티션은 active 태스크의 소스 토픽으로 계산 (Kafka 4.4.0 WordCount, `group.protocol=streams`로 확인)
 - [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
 - [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)
 - [x] 변경 시 캐시 무효화 (토픽·그룹 목록, lag)

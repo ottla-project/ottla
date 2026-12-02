@@ -85,6 +85,37 @@ pub struct GroupDetail {
     pub members_known: bool,
     pub members: Vec<GroupMember>,
     pub offsets: Vec<GroupOffset>,
+    /// Streams groups only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topology: Option<Topology>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Topology {
+    pub epoch: i32,
+    pub subtopologies: Vec<Subtopology>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subtopology {
+    pub id: String,
+    pub source_topics: Vec<String>,
+    pub repartition_source_topics: Vec<String>,
+    pub repartition_sink_topics: Vec<String>,
+    pub changelog_topics: Vec<String>,
+}
+
+/// A streams member's tasks, each named `<subtopology>_<partition>`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberTasks {
+    pub active: Vec<String>,
+    pub standby: Vec<String>,
+    pub warmup: Vec<String>,
+    /// False while the member still moves towards its target assignment.
+    pub reconciled: bool,
+    pub topology_epoch: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,6 +126,9 @@ pub struct GroupMember {
     pub host: String,
     pub instance_id: Option<String>,
     pub assignments: Vec<Assignment>,
+    /// Streams groups only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<MemberTasks>,
 }
 
 #[derive(Debug, Clone, Serialize)]

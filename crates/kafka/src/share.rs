@@ -95,7 +95,7 @@ fn decode(body: Bytes, id: &str) -> Result<ShareGroup> {
         r.tags()?; // assignment
         r.tags()?; // member
         assignments.sort_by(|a, b| a.topic.cmp(&b.topic));
-        members.push(GroupMember { member_id, client_id, host, instance_id: None, assignments });
+        members.push(GroupMember { member_id, client_id, host, instance_id: None, assignments, tasks: None });
     }
     members.sort_by(|a, b| (&a.client_id, &a.member_id).cmp(&(&b.client_id, &b.member_id)));
     Ok(ShareGroup { assignor, members })

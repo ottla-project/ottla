@@ -152,8 +152,11 @@ impl KafkaBackend for KrafkaBackend {
         let group = self.groups().await?.into_iter().find(|g| g.id == id).ok_or_else(not_found)?;
         let share = group.group_type.as_deref() == Some("share");
 
-        let (mut assignor, mut members, mut members_known) = (None, vec![], true);
-        if share {
+        let (mut assignor, mut members, mut members_known, mut topology) = (None, vec![], true, None);
+        if group.group_type.as_deref() == Some("streams") {
+            let d = self.admin.describe_streams_groups([id], Default::default()).await?.remove(id).ok_or_else(not_found)??;
+            (topology, members) = crate::streams::detail(d);
+        } else if share {
             match crate::share::describe(&self.kafka, group.coordinator, id).await? {
                 Some(d) => (assignor, members) = (Some(d.assignor), d.members),
                 None => members_known = false,
@@ -175,6 +178,7 @@ impl KafkaBackend for KrafkaBackend {
                         .into_iter()
                         .map(|a| Assignment { topic: a.topic_name, partitions: a.partitions })
                         .collect(),
+                    tasks: None,
                 })
                 .collect();
         }
@@ -203,7 +207,7 @@ impl KafkaBackend for KrafkaBackend {
                 .collect()
         };
         offsets.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.partition.cmp(&b.partition)));
-        Ok(GroupDetail { group, assignor, members_known, members, offsets })
+        Ok(GroupDetail { group, assignor, members_known, members, offsets, topology })
     }
 
     async fn messages(&self, topic: &str, q: MessageQuery, tx: Sender<MessageEvent>) -> Result<()> {

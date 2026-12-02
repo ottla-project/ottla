@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { del, enc, get, type Group, type GroupDetail, type GroupLag, post } from '../api';
+import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
 import { ConfigTable } from '../config';
 import { Confirm, Empty, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
@@ -74,12 +74,36 @@ function Offsets(props: { c: string; g: GroupDetail }) {
   );
 }
 
+function tasks(t: MemberTasks, epoch: number) {
+  const part = (label: string, ids: string[]) => (ids.length ? [`${label} ${ids.join(' ')}`] : []);
+  const notes = [...(t.reconciled ? [] : ['reconciling']), ...(t.topologyEpoch < epoch ? [`topology epoch ${t.topologyEpoch}`] : [])];
+  return [...part('active', t.active), ...part('standby', t.standby), ...part('warmup', t.warmup), ...notes].join(' · ') || '–';
+}
+
+function TopologyView(props: { c: string; t: Topology }) {
+  const topics = (names: string[]) => (
+    <td class="mono"><For each={names} fallback="–">{(n) => <div><a href={`/c/${enc(props.c)}/topics/${enc(n)}`}>{n}</a></div>}</For></td>
+  );
+  return (
+    <Show when={props.t.subtopologies.length} fallback={<Empty>The group has no topology yet. It appears when a member joins.</Empty>}>
+      <table>
+        <thead><tr><th>Subtopology</th><th>Source topics</th><th>Repartition sources</th><th>Repartition sinks</th><th>Changelogs</th></tr></thead>
+        <tbody>
+          <For each={props.t.subtopologies}>
+            {(s) => <tr><td class="mono">{s.id}</td>{topics(s.sourceTopics)}{topics(s.repartitionSourceTopics)}{topics(s.repartitionSinkTopics)}{topics(s.changelogTopics)}</tr>}
+          </For>
+        </tbody>
+      </table>
+    </Show>
+  );
+}
+
 function Members(props: { g: GroupDetail }) {
   return (
     <Show when={props.g.membersKnown} fallback={<Empty>This broker cannot describe the members of {props.g.groupType} groups.</Empty>}>
       <Show when={props.g.members.length} fallback={<Empty>No active members. The group is empty.</Empty>}>
         <table>
-          <thead><tr><th>Member ID</th><th>Client ID</th><th>Host</th><th>Assigned partitions</th></tr></thead>
+          <thead><tr><th>Member ID</th><th>Client ID</th><th>Host</th><Show when={props.g.topology}><th>Tasks</th></Show><th>Assigned partitions</th></tr></thead>
           <tbody>
             <For each={props.g.members}>
               {(m) => (
@@ -87,6 +111,7 @@ function Members(props: { g: GroupDetail }) {
                   <td class="mono">{m.memberId}</td>
                   <td>{m.clientId}</td>
                   <td class="mono">{m.host}</td>
+                  <Show when={m.tasks}>{(t) => <td class="mono">{tasks(t(), props.g.topology!.epoch)}</td>}</Show>
                   <td class="mono">{m.assignments.map((a) => `${a.topic}[${a.partitions.join(',')}]`).join(' ') || '–'}</td>
                 </tr>
               )}
@@ -188,9 +213,10 @@ export function GroupPage() {
           <Stat label="Total lag" value={num(lag())} />
           <Stat label="Coordinator" value={group().coordinator} />
         </div>
-        <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ['reset', 'Reset offsets'], ['config', 'Config']]} />
+        <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ...(group().topology ? [['topology', 'Topology'] as [string, string]] : []), ['reset', 'Reset offsets'], ['config', 'Config']]} />
         <Show when={!params.tab}><Offsets c={params.c!} g={group()} /></Show>
         <Show when={params.tab === 'members'}><Members g={group()} /></Show>
+        <Show when={params.tab === 'topology' && group().topology}>{(t) => <TopologyView c={params.c!} t={t()} />}</Show>
         <Show when={params.tab === 'reset'}><Reset path={path()} g={group()} onDone={reload} /></Show>
         <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
       </Load>

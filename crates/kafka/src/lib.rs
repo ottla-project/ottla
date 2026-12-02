@@ -7,6 +7,7 @@ mod krafka_backend;
 pub mod model;
 pub mod security;
 mod share;
+mod streams;
 
 pub use cache::Cached;
 pub use krafka_backend::KrafkaBackend;
