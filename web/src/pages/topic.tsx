@@ -220,8 +220,8 @@ function Messages(props: { c: string; t: Data }) {
       <div class="row meta">
         <Show when={streaming()}><Mark status="running">{mode() === 'tailing' ? 'Live' : 'Streaming'}</Mark></Show>
         <span>{num(rows().length)} messages · {num(bytes())} B</span>
-        <Show when={filter().trim() && mode() !== 'tailing'}><span>{num(scanned())} scanned</span></Show>
-        <Show when={!streaming()}><span>{(elapsed() / 1000).toFixed(2)} s</span></Show>
+        <Show when={filter().trim() && mode() !== 'tailing'}><span>· {num(scanned())} scanned</span></Show>
+        <Show when={!streaming()}><span>· {(elapsed() / 1000).toFixed(2)} s</span></Show>
         <Show when={mode() === 'tailing' && rows().length >= LIVE_CAP}><span>showing newest {num(LIVE_CAP)}</span></Show>
       </div>
       <Show when={error()}><div class="notice danger" role="alert">{error()}</div></Show>
