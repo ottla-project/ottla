@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use krafka::Kafka;
 use krafka::admin::{AdminClient, GroupType, OffsetSpec, TopicPartition};
 
+use krafka::producer::{Producer, Record};
+use tokio::sync::OnceCell;
 use tokio::sync::mpsc::Sender;
 
 use crate::emit::{self, Span};
@@ -13,13 +15,15 @@ pub struct KrafkaBackend {
     kafka: Kafka,
     admin: AdminClient,
     throttle: Option<u64>,
+    /// Built on the first produce.
+    producer: OnceCell<Producer>,
 }
 
 impl KrafkaBackend {
     pub async fn connect(bootstrap: &str) -> Result<Self> {
         let kafka = Kafka::builder(bootstrap).client_id("ottla").connect().await?;
         let admin = kafka.admin();
-        Ok(Self { kafka, admin, throttle: None })
+        Ok(Self { kafka, admin, throttle: None, producer: OnceCell::new() })
     }
 
     /// Caps how many key and value bytes per second each message read fetches; 0 means no cap.
@@ -245,6 +249,31 @@ impl KafkaBackend for KrafkaBackend {
         consumer.close().await?;
         result?.ok_or_else(|| Error::NotFound(format!("message {topic}-{partition}@{offset}")))
     }
+
+    async fn produce(&self, topic: &str, r: ProduceRecord) -> Result<Produced> {
+        let producer = self.producer.get_or_try_init(|| self.kafka.producer().build()).await?;
+        let mut record = match r.value {
+            Some(v) => Record::new(topic, v),
+            None => Record::new(topic, Vec::new()).without_value(),
+        };
+        if let Some(k) = r.key {
+            record = record.key(k);
+        }
+        if let Some(p) = r.partition {
+            record = record.partition(p);
+        }
+        if let Some(t) = r.timestamp {
+            record = record.timestamp(t);
+        }
+        for (k, v) in r.headers {
+            record = match v {
+                Some(v) => record.header(k, v),
+                None => record.null_header(k),
+            };
+        }
+        let m = producer.send(record).await?;
+        Ok(Produced { partition: m.partition, offset: m.offset, timestamp: m.timestamp })
+    }
 }
 
 #[cfg(test)]
@@ -252,7 +281,6 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::Duration;
 
-    use krafka::producer::Record;
     use krafka::testing::FakeBroker;
     use tokio::sync::mpsc;
 
@@ -277,7 +305,7 @@ mod tests {
     }
 
     fn query(mode: Mode, seek: Option<Seek>, limit: usize) -> MessageQuery {
-        MessageQuery { mode, partitions: vec![], seek, until: None, limit, filter: None, decode: Decoders::default() }
+        MessageQuery { mode, partitions: vec![], seek, until: None, limit, filter: None, decode: Decoders::default(), full: false }
     }
 
     /// Values in arrival order, and the closing event.
@@ -471,6 +499,28 @@ mod tests {
             assert_eq!(read(&b, query(mode, None, 100)).await.0.len(), 10);
             assert!(started.elapsed() >= Duration::from_millis(290), "{mode:?}: {:?}", started.elapsed());
         }
+    }
+
+    #[tokio::test]
+    async fn produces_keys_headers_and_tombstones() {
+        let (_broker, b) = seeded(&[0]).await;
+        let rec = ProduceRecord { key: Some(b"k".to_vec()), value: Some(b"v".to_vec()), headers: vec![("h".into(), Some(b"x".to_vec())), ("n".into(), None)], ..Default::default() };
+        let p = b.produce(TOPIC, rec).await.unwrap();
+        assert_eq!((p.partition, p.offset), (0, 0));
+        b.produce(TOPIC, ProduceRecord { key: Some(b"k".to_vec()), partition: Some(0), ..Default::default() }).await.unwrap();
+
+        let m = b.message(TOPIC, 0, 0, &Decoders::default()).await.unwrap();
+        assert_eq!((m.key.as_deref(), m.value.as_deref()), (Some("k"), Some("v")));
+        assert_eq!(m.headers.iter().map(|h| (h.key.as_str(), h.value.as_deref())).collect::<Vec<_>>(), [("h", Some("x")), ("n", None)]);
+        assert_eq!(b.message(TOPIC, 0, 1, &Decoders::default()).await.unwrap().value, None);
+    }
+
+    #[tokio::test]
+    async fn full_reads_skip_the_preview_cut() {
+        let (_broker, b) = seeded(&[0]).await;
+        b.produce(TOPIC, ProduceRecord { value: Some(vec![b'x'; 5000]), ..Default::default() }).await.unwrap();
+        let (values, _) = read(&b, MessageQuery { full: true, ..query(Mode::Forward, None, 1) }).await;
+        assert_eq!(values[0].len(), 5000);
     }
 
     #[tokio::test]

@@ -197,6 +197,7 @@ pub(crate) async fn run(
     let mut left = q.limit.max(1);
     let mut partial = false;
     let mut scanned = 0u64;
+    let preview = if q.full { usize::MAX } else { PREVIEW_BYTES };
     // False once the receiver is gone. Unfiltered reads have nothing to report between records.
     let alive = async |scanned: u64| match q.filter {
         Some(_) => tx.send(MessageEvent::Progress { scanned }).await.is_ok(),
@@ -215,7 +216,7 @@ pub(crate) async fn run(
                     t.pace(&records).await;
                 }
                 for r in records {
-                    if passes(q, &r) && tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES, &q.decode))).await.is_err() {
+                    if passes(q, &r) && tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
                         return Ok(());
                     }
                 }
@@ -232,7 +233,7 @@ pub(crate) async fn run(
                     if !passes(q, &r) {
                         continue;
                     }
-                    if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES, &q.decode))).await.is_err() {
+                    if tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
                         return Ok(());
                     }
                     left -= 1;
@@ -275,7 +276,7 @@ pub(crate) async fn run(
                     if !passes(q, &r) {
                         continue;
                     }
-                    if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES, &q.decode))).await.is_err() {
+                    if tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
                         return Ok(());
                     }
                     left -= 1;

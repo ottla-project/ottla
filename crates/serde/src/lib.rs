@@ -94,6 +94,31 @@ impl Serde {
     }
 }
 
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    let s = s.trim();
+    (s.len().is_multiple_of(2) && s.is_ascii()).then_some(())?;
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect()
+}
+
+impl Serde {
+    /// The bytes a producer writes for `text`; only the formats that are plain values can be written.
+    pub fn encode(self, text: &str) -> Result<Vec<u8>, String> {
+        let bad = || format!("not a valid {self:?} value: {text:?}");
+        let t = text.trim();
+        match self {
+            Self::String => Ok(text.as_bytes().to_vec()),
+            Self::Base64 => base64::engine::general_purpose::STANDARD.decode(t).map_err(|_| bad()),
+            Self::Hex => unhex(t).ok_or_else(bad),
+            Self::Int32 => t.parse::<i32>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
+            Self::Int64 => t.parse::<i64>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
+            Self::UInt32 => t.parse::<u32>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
+            Self::UInt64 => t.parse::<u64>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
+            Self::Uuid => unhex(&t.replace('-', "")).filter(|b| b.len() == 16).ok_or_else(bad),
+            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde or uuid")),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Part;
@@ -112,6 +137,14 @@ mod tests {
         assert_eq!(UInt64.decode(VALUE, &u64::MAX.to_be_bytes()).unwrap(), "18446744073709551615");
         let id: Vec<u8> = (0..16).collect();
         assert_eq!(Uuid.decode(VALUE, &id).unwrap(), "00010203-0405-0607-0809-0a0b0c0d0e0f");
+    }
+
+    #[test]
+    fn encode_is_the_inverse_of_decode() {
+        for (s, text) in [(String, "héllo"), (Base64, "AP8="), (Hex, "00ff"), (Int32, "-2"), (UInt32, "4294967294"), (Int64, "-2"), (UInt64, "18446744073709551615"), (Uuid, "00010203-0405-0607-0809-0a0b0c0d0e0f")] {
+            assert_eq!(s.decode(VALUE, &s.encode(text).unwrap()).unwrap(), text, "{s:?}");
+        }
+        assert!(Int32.encode("x").is_err() && Hex.encode("abc").is_err() && Uuid.encode("00").is_err() && Msgpack.encode("1").is_err());
     }
 
     #[test]

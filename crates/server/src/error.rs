@@ -26,6 +26,7 @@ impl From<ottla_kafka::Error> for ApiError {
     fn from(e: ottla_kafka::Error) -> Self {
         let status = match e {
             ottla_kafka::Error::NotFound(_) => StatusCode::NOT_FOUND,
+            ottla_kafka::Error::Invalid(_) => StatusCode::BAD_REQUEST,
             ottla_kafka::Error::Kafka(_) => StatusCode::BAD_GATEWAY,
         };
         Self(status, e.to_string())

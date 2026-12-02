@@ -18,6 +18,9 @@ use crate::masking::{Mask, Masks};
 use crate::rbac::{Action, Resource};
 use crate::state::AppState;
 
+mod export;
+mod produce;
+
 type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
 
@@ -31,7 +34,8 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}", get(overview))
         .route("/clusters/{c}/topics", get(topics))
         .route("/clusters/{c}/topics/{name}", get(topic))
-        .route("/clusters/{c}/topics/{name}/messages", get(messages))
+        .route("/clusters/{c}/topics/{name}/messages", get(messages).post(produce::produce))
+        .route("/clusters/{c}/topics/{name}/messages/export", get(export::csv))
         .route("/clusters/{c}/topics/{name}/messages/{partition}/{offset}", get(message))
         .route("/clusters/{c}/groups", get(groups))
         .route("/clusters/{c}/groups/{id}", get(group))
@@ -175,7 +179,8 @@ struct MessagesQuery {
 }
 
 impl MessagesQuery {
-    fn parse(self, masks: Masks) -> Result<MessageQuery, ApiError> {
+    /// `max` caps the page size.
+    fn parse(self, masks: Masks, max: usize) -> Result<MessageQuery, ApiError> {
         fn num<T: std::str::FromStr>(s: &str) -> Result<T, ApiError> {
             s.trim().parse().map_err(|_| ApiError::bad_request(format!("not a number: {s:?}")))
         }
@@ -201,7 +206,7 @@ impl MessagesQuery {
             _ => return Err(ApiError::bad_request("give at most one of toOffset, toTimestamp")),
         };
         let decode = decoders(self.key_serde, self.value_serde, masks);
-        Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None, decode })
+        Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, max), filter: None, decode, full: false })
     }
 }
 
@@ -216,7 +221,7 @@ async fn messages(
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
-    let mut query = q.parse(masks)?;
+    let mut query = q.parse(masks, 1000)?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     tokio::spawn(async move {

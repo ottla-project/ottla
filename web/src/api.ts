@@ -38,4 +38,11 @@ export function post<T>(path: string, body?: unknown): Promise<T> {
   return request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
 }
 
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return request(path, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+export const put = <T>(path: string, body?: unknown) => send<T>('PUT', path, body);
+export const patch = <T>(path: string, body?: unknown) => send<T>('PATCH', path, body);
+export const del = <T>(path: string, body?: unknown) => send<T>('DELETE', path, body);
+
 export const enc = encodeURIComponent;

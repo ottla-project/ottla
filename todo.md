@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 발행, CSV 내보내기)
+- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 5단계 관리)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -31,7 +31,7 @@
 - [ ] 감사 로그: 토픽 싱크
 - [ ] OpenAPI 생성, 프론트 타입 생성 파이프라인
 - [x] 프론트 셸: 라우팅, 레이아웃, 목록/상세 공통 컴포넌트
-- [ ] 폼, 드로어, 확인 대화상자 컴포넌트
+- [x] 폼, 드로어, 확인 대화상자 컴포넌트 (`Field`, `Drawer`, `Confirm`, `useTask`)
 - [x] 프론트를 바이너리에 내장 (`rust-embed`)
 - [ ] 세션 저장소 영속화 (현재 메모리, 재시작 시 로그아웃)
 
@@ -61,8 +61,8 @@
 - [x] `__consumer_offsets` serde: Kafka 4.1 메시지 정의(`consumer_offsets.json`)로 해석, 값 디코더는 키도 받는다. 로컬 4.1에서 확인
 - [ ] 내장 serde 나머지: Protobuf file(설정 필요), Struct, classic 그룹의 subscription·assignment bytes 해석
 - [x] 데이터 마스킹 (`[[clusters.masking]]`: remove·replace·mask, 필드 이름·토픽 glob; serde 뒤·자르기 전에 적용, CEL 필터도 마스킹된 값을 본다; 헤더 제외)
-- [ ] 발행
-- [ ] CSV 내보내기
+- [x] 발행 (`POST .../messages`, 쓰기 가능한 serde: string·base64·hex·정수·uuid, 헤더, tombstone; 우측 드로어)
+- [x] CSV 내보내기 (`GET .../messages/export`, 조회와 같은 조건, 자르지 않음, 최대 100만 행)
 
 ## 4. 스키마
 - [ ] Schema Registry CRUD, 호환성

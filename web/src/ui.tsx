@@ -1,6 +1,6 @@
 import { useLinkState } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import { Errored, For, Loading } from 'solid-js';
+import { createSignal, Errored, For, Loading, Show } from 'solid-js';
 
 /** Anchor with an `active` class; `end` limits it to the exact path. */
 export function Link(props: { href: string; end?: boolean; children: JSX.Element }) {
@@ -64,4 +64,77 @@ export function time(ms: number) {
   const d = new Date(ms);
   const p = (n: number, w = 2) => String(n).padStart(w, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+}
+
+/** Side panel for a short task that should not leave the list behind it. */
+export function Drawer(props: { title: string; onClose: () => void; children: JSX.Element }) {
+  return (
+    <div class="scrim" onClick={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
+      <aside class="drawer" role="dialog" aria-label={props.title}>
+        <div class="head">
+          <h2>{props.title}</h2>
+          <button type="button" onClick={props.onClose}>Close</button>
+        </div>
+        {props.children}
+      </aside>
+    </div>
+  );
+}
+
+export function Field(props: { label: string; hint?: string; children: JSX.Element }) {
+  return (
+    <label class="field">
+      <span>{props.label}</span>
+      {props.children}
+      <Show when={props.hint}><span class="meta">{props.hint}</span></Show>
+    </label>
+  );
+}
+
+/** Runs `run`, tracking whether it is in flight and what it failed with. */
+export function useTask() {
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string>();
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await f();
+      return true;
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run };
+}
+
+/** Confirmation for a destructive action; with `expect`, the name must be typed first. */
+export function Confirm(props: { title: string; children?: JSX.Element; expect?: string; action: string; onConfirm: () => Promise<unknown>; onClose: () => void }) {
+  const [typed, setTyped] = createSignal('');
+  const task = useTask();
+  const go = async (e: Event) => {
+    e.preventDefault();
+    if (await task.run(props.onConfirm)) props.onClose();
+  };
+  return (
+    <div class="scrim center" onClick={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === 'Escape' && props.onClose()}>
+      <form class="dialog" role="alertdialog" aria-label={props.title} onSubmit={go}>
+        <h2>{props.title}</h2>
+        {props.children}
+        <Show when={props.expect}>
+          <Field label={`Type ${props.expect} to confirm`}>
+            <input type="text" class="mono" autofocus value={typed()} onInput={(e) => setTyped(e.currentTarget.value)} />
+          </Field>
+        </Show>
+        <Show when={task.error()}><div class="notice danger" role="alert">{task.error()}</div></Show>
+        <div class="row end">
+          <button type="button" onClick={props.onClose}>Cancel</button>
+          <button type="submit" class="danger" disabled={task.busy() || (!!props.expect && typed() !== props.expect)}>{props.action}</button>
+        </div>
+      </form>
+    </div>
+  );
 }

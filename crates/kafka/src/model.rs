@@ -132,7 +132,7 @@ pub struct Message {
     pub fallback: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Header {
     pub key: String,
     pub value: Option<String>,
@@ -206,6 +206,26 @@ pub struct MessageQuery {
     pub limit: usize,
     pub filter: Option<RecordFilter>,
     pub decode: Decoders,
+    /// Whole keys, values and headers instead of previews.
+    pub full: bool,
+}
+
+/// A record to write. No partition means the producer's partitioner picks one.
+#[derive(Debug, Clone, Default)]
+pub struct ProduceRecord {
+    pub partition: Option<i32>,
+    pub key: Option<Vec<u8>>,
+    pub value: Option<Vec<u8>>,
+    pub headers: Vec<(String, Option<Vec<u8>>)>,
+    /// Epoch milliseconds; the producer's clock when absent.
+    pub timestamp: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Produced {
+    pub partition: i32,
+    pub offset: i64,
+    pub timestamp: i64,
 }
 
 #[derive(Debug, Clone)]

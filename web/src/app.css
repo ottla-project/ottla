@@ -36,11 +36,15 @@ h2 { font-size: 15px; font-weight: 600; line-height: 1.35; margin: 20px 0 8px; }
 .row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 
 button, .btn { height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); font: inherit; cursor: pointer; border-radius: 0; }
-button:hover { background: var(--block); }
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+button:hover, a.btn:hover { background: var(--block); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 button.primary:hover { background: var(--primary-hover); }
 input[type="text"], input[type="password"], input[type="search"], input[type="number"], input[type="datetime-local"], select { height: 28px; padding: 4px 6px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); font: inherit; border-radius: 0; }
+textarea { padding: 6px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); font: 12px/1.45 var(--mono); border-radius: 0; resize: vertical; min-height: 64px; }
+button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.row.end { justify-content: flex-end; margin: 12px 0 0; }
 label.check { display: inline-flex; align-items: center; gap: 4px; }
 
 .tabs { display: flex; border-bottom: 1px solid var(--line-strong); margin-bottom: 12px; }
@@ -80,3 +84,14 @@ pre { margin: 0 0 8px; padding: 8px; background: var(--block); font: 12px/1.45 v
 .login { width: 320px; margin: 18vh auto 0; padding: 20px; border: 1px solid var(--ink); display: flex; flex-direction: column; gap: 12px; }
 .login label { display: flex; flex-direction: column; gap: 4px; }
 .login .notice { margin: 0; }
+
+/* Drawer, dialog, form */
+.scrim { position: fixed; inset: 0; background: rgb(24 24 27 / 0.32); z-index: 10; display: flex; justify-content: flex-end; }
+.scrim.center { justify-content: center; align-items: flex-start; padding-top: 16vh; }
+.drawer { width: min(520px, 100vw); height: 100%; background: var(--canvas); border-left: 1px solid var(--ink); padding: 16px 20px; overflow: auto; }
+.drawer h2, .dialog h2 { margin: 0; }
+.dialog { width: min(440px, calc(100vw - 32px)); background: var(--canvas); border: 1px solid var(--ink); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field > span:first-child { font-size: 12px; font-weight: 600; }
+.field input, .field select, .field textarea { width: 100%; }
+.form { max-width: 640px; }

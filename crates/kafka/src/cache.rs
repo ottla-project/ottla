@@ -75,6 +75,10 @@ impl<B: KafkaBackend> KafkaBackend for Cached<B> {
     async fn message(&self, topic: &str, partition: i32, offset: i64, decode: &Decoders) -> Result<Message> {
         self.inner.message(topic, partition, offset, decode).await
     }
+
+    async fn produce(&self, topic: &str, record: ProduceRecord) -> Result<Produced> {
+        self.inner.produce(topic, record).await
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
-import { enc, get, type Message, type MessagesDone, type Topic as Data } from '../api';
-import { Empty, Load, Mark, num, Page, Stat, Tabs, time } from '../ui';
+import { enc, get, type Message, type MessagesDone, post, type Topic as Data } from '../api';
+import { Drawer, Empty, Field, Load, Mark, num, Page, Stat, Tabs, time, useTask } from '../ui';
 
 function pretty(s: string | null) {
   if (s == null) return 'null';
@@ -72,6 +72,88 @@ type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
 /** Empty is the default, string. */
 const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['avro-embedded', 'Avro (embedded)'], ['consumer-offsets', '__consumer_offsets'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync']];
+/** The serdes that can also write. */
+const WRITABLE = SERDES.slice(0, 8);
+
+type Produced = { partition: number; offset: number; timestamp: number };
+
+function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () => void }) {
+  const [partition, setPartition] = createSignal('');
+  const [keySerde, setKeySerde] = createSignal('');
+  const [valueSerde, setValueSerde] = createSignal('');
+  const [key, setKey] = createSignal('');
+  const [value, setValue] = createSignal('');
+  const [noKey, setNoKey] = createSignal(true);
+  const [tombstone, setTombstone] = createSignal(false);
+  const [headers, setHeaders] = createSignal('');
+  const [keep, setKeep] = createSignal(false);
+  const [last, setLast] = createSignal<Produced>();
+  const task = useTask();
+
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const ok = await task.run(async () => {
+      const hs = headers().split('\n').filter((l) => l.trim()).map((l) => {
+        const i = l.indexOf(':');
+        if (i < 1) throw new Error(`Header line needs "name: value": ${l}`);
+        return { key: l.slice(0, i).trim(), value: l.slice(i + 1).trim() };
+      });
+      const body = {
+        partition: partition() === '' ? undefined : Number(partition()),
+        key: noKey() ? null : key(),
+        value: tombstone() ? null : value(),
+        headers: hs,
+        keySerde: keySerde() || undefined,
+        valueSerde: valueSerde() || undefined,
+      };
+      setLast(await post<Produced>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages`, body));
+    });
+    if (!ok) return;
+    props.onDone();
+    if (!keep()) props.onClose();
+  };
+
+  return (
+    <Drawer title="Produce message" onClose={props.onClose}>
+      <form onSubmit={submit}>
+        <Field label="Partition">
+          <select value={partition()} onChange={(e) => setPartition(e.currentTarget.value)}>
+            <option value="">By key (partitioner)</option>
+            <For each={props.t.partitions}>{(x) => <option value={String(x.id)}>Partition {x.id}</option>}</For>
+          </select>
+        </Field>
+        <Field label="Key">
+          <div class="row" style={{ margin: 0 }}>
+            <select aria-label="Key serde" style={{ width: 'auto' }} value={keySerde()} onChange={(e) => setKeySerde(e.currentTarget.value)}>
+              <For each={WRITABLE}>{([v, label]) => <option value={v}>{label}</option>}</For>
+            </select>
+            <label class="check"><input type="checkbox" checked={noKey()} onChange={(e) => setNoKey(e.currentTarget.checked)} />No key</label>
+          </div>
+          <Show when={!noKey()}><textarea aria-label="Key" rows="2" value={key()} onInput={(e) => setKey(e.currentTarget.value)} /></Show>
+        </Field>
+        <Field label="Value">
+          <div class="row" style={{ margin: 0 }}>
+            <select aria-label="Value serde" style={{ width: 'auto' }} value={valueSerde()} onChange={(e) => setValueSerde(e.currentTarget.value)}>
+              <For each={WRITABLE}>{([v, label]) => <option value={v}>{label}</option>}</For>
+            </select>
+            <label class="check"><input type="checkbox" checked={tombstone()} onChange={(e) => setTombstone(e.currentTarget.checked)} />Tombstone (null)</label>
+          </div>
+          <Show when={!tombstone()}><textarea aria-label="Value" rows="10" value={value()} onInput={(e) => setValue(e.currentTarget.value)} /></Show>
+        </Field>
+        <Field label="Headers" hint="One per line: name: value">
+          <textarea rows="3" value={headers()} onInput={(e) => setHeaders(e.currentTarget.value)} />
+        </Field>
+        <Show when={task.error()}><div class="notice danger" role="alert">{task.error()}</div></Show>
+        <Show when={last()}>{(p) => <div class="notice">Written to partition {p().partition} at offset {num(p().offset)}.</div>}</Show>
+        <div class="row end">
+          <label class="check"><input type="checkbox" checked={keep()} onChange={(e) => setKeep(e.currentTarget.checked)} />Keep open</label>
+          <button type="submit" class="primary" disabled={task.busy()}>Produce</button>
+        </div>
+      </form>
+    </Drawer>
+  );
+}
+
 /** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
 const LIVE_CAP = 1000;
 
@@ -100,6 +182,9 @@ function Messages(props: { c: string; t: Data }) {
   // Records read across the pages loaded so far; differs from the row count under a filter.
   const [scanned, setScanned] = createSignal(0);
   const [open, setOpen] = createSignal<string>();
+  const [producing, setProducing] = createSignal(false);
+  // The last query run, for exporting the same view.
+  const [exportQs, setExportQs] = createSignal('');
 
   let es: EventSource | undefined;
   let buf: Message[] = [];
@@ -158,6 +243,11 @@ function Messages(props: { c: string; t: Data }) {
     if (valueSerde()) url.set('valueSerde', valueSerde());
     nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
 
+    if (!cursor) {
+      const ex = new URLSearchParams(qs);
+      ex.delete('limit');
+      setExportQs(ex.toString());
+    }
     started = performance.now();
     setStreaming(true);
     es = new EventSource(`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages?${qs}`);
@@ -257,7 +347,13 @@ function Messages(props: { c: string; t: Data }) {
         <Show when={filter().trim() && mode() !== 'tailing'}><span>· {num(scanned())} scanned</span></Show>
         <Show when={!streaming()}><span>· {(elapsed() / 1000).toFixed(2)} s</span></Show>
         <Show when={mode() === 'tailing' && rows().length >= LIVE_CAP}><span>showing newest {num(LIVE_CAP)}</span></Show>
+        <span class="grow" />
+        <Show when={mode() !== 'tailing'}>
+          <a class="btn" href={`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages/export?${exportQs()}`} download title="Everything the query matches, not just the loaded page">Export CSV</a>
+        </Show>
+        <button type="button" onClick={() => setProducing(true)}>Produce</button>
       </div>
+      <Show when={producing()}><Produce c={props.c} t={props.t} onClose={() => setProducing(false)} onDone={() => mode() !== 'tailing' && run()} /></Show>
       <Show when={error()}><div class="notice danger" role="alert">{error()}</div></Show>
       <Show when={done()?.partial}><div class="notice">Some partitions did not answer in time. The result is incomplete.</div></Show>
       <Show

@@ -14,6 +14,8 @@ use tokio::sync::mpsc::Sender;
 pub enum Error {
     #[error("{0} not found")]
     NotFound(String),
+    #[error("{0}")]
+    Invalid(String),
     #[error(transparent)]
     Kafka(#[from] krafka::KrafkaError),
 }
@@ -33,4 +35,5 @@ pub trait KafkaBackend: Send + Sync {
     async fn messages(&self, topic: &str, query: MessageQuery, tx: Sender<MessageEvent>) -> Result<()>;
     /// One record, untruncated.
     async fn message(&self, topic: &str, partition: i32, offset: i64, decode: &Decoders) -> Result<Message>;
+    async fn produce(&self, topic: &str, record: ProduceRecord) -> Result<Produced>;
 }
