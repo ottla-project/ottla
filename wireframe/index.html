@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>ottla wireframe</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 -apple-system,system-ui,sans-serif;color:#222;background:#f6f6f6}
+a{color:inherit}
+header{height:44px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid #999;background:#fff;position:sticky;top:0;z-index:2}
+header .logo{font-weight:700;text-decoration:none}
+header .sp{flex:1}
+.wrap{display:flex;min-height:calc(100vh - 44px)}
+nav{width:190px;flex:none;border-right:1px solid #999;background:#fff;padding:10px 0}
+nav a{display:block;padding:6px 16px;text-decoration:none}
+nav a.on{background:#222;color:#fff}
+nav hr{border:0;border-top:1px solid #ccc;margin:8px 0}
+main{flex:1;padding:16px 22px;min-width:0}
+.crumbs{color:#777;font-size:12px}
+.head{display:flex;justify-content:space-between;align-items:center;margin:4px 0 12px}
+h1{font-size:19px;margin:0}
+h2{font-size:14px;margin:18px 0 6px}
+.btn,.inp,.badge{display:inline-block;border:1px solid #666;border-radius:3px;padding:3px 9px;margin-right:6px;background:#fff;white-space:nowrap}
+.btn.p{background:#222;color:#fff}
+.inp{color:#888;min-width:60px}
+.badge{border-radius:10px;font-size:11px;padding:0 7px;margin:0 4px 0 0}
+.bar{display:flex;flex-wrap:wrap;gap:4px 0;align-items:center;margin:8px 0}
+.tabs{border-bottom:1px solid #999;margin-bottom:12px}
+.tabs a{display:inline-block;padding:6px 12px;text-decoration:none;border:1px solid transparent;border-bottom:0;margin-bottom:-1px}
+.tabs a.on{border-color:#999;background:#f6f6f6;font-weight:600}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{border:1px solid #bbb;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#e9e9e9;font-weight:600}
+td.m{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat{border:1px solid #999;background:#fff;padding:8px 14px;min-width:120px}
+.stat .l{color:#777;font-size:11px}.stat .v{font-size:18px;font-weight:600}
+.box{border:1px dashed #888;background:repeating-linear-gradient(45deg,#fff,#fff 8px,#f0f0f0 8px,#f0f0f0 16px);display:flex;align-items:center;justify-content:center;color:#666;margin-bottom:10px}
+.note{border-left:3px solid #c80;background:#fff7e0;padding:5px 10px;margin:8px 0;font-size:12px;color:#553}
+.pager{text-align:right;margin-top:8px;color:#666}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cols{display:flex;gap:14px}.cols>div{flex:1;min-width:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{border:1px solid #999;background:#fff;padding:12px;text-decoration:none;display:block}
+.form div{margin:8px 0}.form label{display:inline-block;width:170px;color:#555}
+tr.d{display:none}tr.d.open{display:table-row}
+tr.r{cursor:pointer}
+pre{margin:0;font:12px ui-monospace,Menlo,monospace;background:#f3f3f3;padding:8px;border:1px solid #ccc;overflow:auto}
+.login{width:320px;margin:120px auto;border:1px solid #999;background:#fff;padding:24px}
+</style></head><body><div id="app"></div>
+<script>
+function a(h,t){return '<a href="#'+h+'">'+t+'</a>'}
+function table(cols,rows){var s='<table><thead><tr>';cols.forEach(function(c){s+='<th>'+c+'</th>'});s+='</tr></thead><tbody>';rows.forEach(function(r){s+='<tr>';r.forEach(function(c){s+='<td>'+c+'</td>'});s+='</tr>'});return s+'</tbody></table>'}
+function stats(xs){return '<div class="stats">'+xs.map(function(x){return '<div class="stat"><div class="l">'+x[0]+'</div><div class="v">'+x[1]+'</div></div>'}).join('')+'</div>'}
+function btn(t,p){return '<span class="btn'+(p?' p':'')+'">'+t+'</span>'}
+function inp(t,w){return '<span class="inp" style="width:'+(w||160)+'px">'+t+'</span>'}
+function sel(t){return '<span class="inp">'+t+' ▾</span>'}
+function bar(){return '<div class="bar">'+[].slice.call(arguments).join('')+'</div>'}
+function box(t,h){return '<div class="box" style="height:'+(h||120)+'px">'+t+'</div>'}
+function note(t){return '<div class="note">'+t+'</div>'}
+function badge(t){return '<span class="badge">'+t+'</span>'}
+function pager(n){return '<div class="pager">1–50 / '+n+' '+btn('‹')+btn('›')+'</div>'}
+function tabs(base,list,cur){return '<div class="tabs">'+list.map(function(x){return '<a class="'+(x[0]==cur?'on':'')+'" href="#'+base+(x[0]?'/'+x[0]:'')+'">'+x[1]+'</a>'}).join('')+'</div>'}
+function page(crumbs,title,actions,body){return '<div class="crumbs">'+crumbs+'</div><div class="head"><h1>'+title+'</h1><div>'+(actions||'')+'</div></div>'+body}
+function field(l,v){return '<div><label>'+l+'</label>'+v+'</div>'}
+function tg(el){el.nextElementSibling.classList.toggle('open')}
+
+function login(){return '<div class="login"><h1>ottla</h1><div class="form">'+field('Username',inp('',120))+field('Password',inp('',120))+'</div>'+bar(btn('Sign in',1))+'<hr>'+bar(btn('Continue with Google'),btn('GitHub'),btn('SSO'))+note('인증 방식에 따라 폼 / OAuth 버튼 / 둘 다 표시. 인증 비활성이면 이 화면 없음.')+a('/','→ 들어가기')+'</div>'}
+
+function clusters(){
+  var cs=[['prod-kr','online','4.1.0',6,1240,'12.4k msg/s'],['stg-kr','online','4.0.1',3,310,'800 msg/s'],['dev','offline','3.9.0',1,42,'-']];
+  return page('','Clusters',a('/settings/clusters',btn('+ Add cluster',1)),
+   stats([['Clusters',3],['Online',2],['Offline',1]])+
+   '<div class="cards">'+cs.map(function(c){return '<a class="card" href="#/c/'+c[0]+'"><b>'+c[0]+'</b> '+badge(c[1])+'<br>Kafka '+c[2]+'<br>Brokers '+c[3]+' · Topics '+c[4]+'<br>In '+c[5]+'<br>'+badge('SR')+badge('Connect')+badge('ksqlDB')+'</a>'}).join('')+'</div>'+
+   note('첫 화면. 클러스터가 1개면 바로 Overview로 이동. 연결은 카드 클릭 시 지연 연결.'))}
+
+function overview(c){var p='/c/'+c;return page(c,'Overview','',
+  stats([['Brokers',6],['Controller','broker 2'],['Topics','1,240'],['Partitions','18,330'],['Under-replicated',3],['Offline partitions',0],['Consumer groups',212]])+
+  '<div class="grid">'+box('Bytes in / out (시계열)',150)+box('Messages in /s (시계열)',150)+'</div>'+
+  '<div class="cols"><div><h2>Problems</h2>'+table(['Type','Target','Detail'],[['Under-replicated',a(p+'/topics/orders','orders')+' p3','ISR 2/3'],['Lag high',a(p+'/groups/billing','billing'),'lag 1.2M']])+'</div>'+
+  '<div><h2>Cluster</h2>'+table(['',''],[['Kafka version','4.1.0'],['Cluster ID','x7Qk…'],['KRaft quorum','3 voters, leader 2'],['Finalized features','metadata.version=4.1, share.version=1 …']])+'</div></div>'+
+  note('Problems 표는 문제 있는 대상만 모아서 바로 이동. 메트릭 소스가 없으면 그래프 자리에 설정 안내.'))}
+
+function brokers(c,t){var p='/c/'+c;
+  var body=t=='reassign'?
+   bar(btn('+ New reassignment',1))+table(['Topic','Partition','Replicas (adding / removing)','Progress',''],[['orders',3,'[1,2,4] (+4 / -3)','62%',btn('Cancel')]])+note('진행 중인 재할당 목록. 새 재할당은 토픽·파티션 선택 → 대상 브로커 지정 → 미리보기 → 실행.'):
+   table(['ID','Host','Rack','Role','Leaders','Replicas','Disk','Skew','Status'],[[a(p+'/brokers/1','1'),'kafka-1:9092','a','broker',3050,9165,'412 GB','+0.2%','online'],[a(p+'/brokers/2','2'),'kafka-2:9092','b','broker, controller',3061,9165,'408 GB','-0.1%','online'],[a(p+'/brokers/3','3'),'kafka-3:9092','c','broker',3012,9165,'420 GB','+0.4%','online']]);
+  return page(c,'Brokers','',tabs(p+'/brokers',[['','Brokers'],['~reassign','Reassignments']],t=='reassign'?'~reassign':'')+body)}
+
+function broker(c,id,t){var p='/c/'+c,b=p+'/brokers/'+id;var body;
+  if(t=='config') body=bar(inp('Search config',220),sel('Source: all'),btn('Show overrides only'))+table(['Name','Value','Source',''],[['log.retention.hours','168','DEFAULT_CONFIG',btn('Edit')],['num.io.threads','16','DYNAMIC_BROKER_CONFIG',btn('Edit')],['ssl.keystore.password','••••','STATIC (sensitive)','']])+note('동적 설정만 수정 가능. 읽기 전용·민감 값은 표시만.');
+  else if(t=='logdirs') body=table(['Log dir','Topics','Partitions','Size','Error'],[['/data/kafka-1',1240,3050,'412 GB','-']])+note('행을 펼치면 토픽·파티션별 크기. 파티션을 다른 log dir로 이동 가능.');
+  else if(t=='metrics') body='<div class="grid">'+box('Bytes in/out')+box('Request rate')+box('Network / IO idle %')+box('Under-replicated')+'</div>';
+  else body=stats([['Leaders',3050],['Replicas',9165],['Disk','412 GB'],['Rack','a']])+table(['',''],[['Host','kafka-'+id+':9092'],['Listeners','PLAINTEXT, SASL_SSL'],['Role','broker']]);
+  return page(a(p+'/brokers','Brokers'),'Broker '+id,'',tabs(b,[['','Overview'],['config','Config'],['logdirs','Log dirs'],['metrics','Metrics']],t)+body)}
+
+function topics(c){var p='/c/'+c;
+  return page(c,'Topics',a(p+'/topics/~new',btn('+ Create topic',1)),
+   bar(inp('Search name (full-text)',260),btn('☐ Show internal'),sel('Status: all'),btn('Columns'))+
+   bar(badge('2 selected'),btn('Delete'),btn('Purge messages'),btn('Copy'))+
+   table(['☐','Name','Partitions','RF','Out of sync','Messages','Size','In /s','Cleanup'],[
+    ['☑',a(p+'/topics/orders','orders'),12,3,1,'84.2M','31 GB','1.2k','delete'],
+    ['☑',a(p+'/topics/payments','payments'),6,3,0,'12.0M','4 GB','310','delete'],
+    ['☐',a(p+'/topics/users','users'),3,3,0,'1.1M','220 MB','4','compact'],
+    ['☐',a(p+'/topics/__consumer_offsets','__consumer_offsets')+' '+badge('internal'),50,3,0,'-','1 GB','-','compact']])+pager('1,240')+
+   note('서버 페이징·정렬·검색 + 가상 스크롤. 수만 개 토픽 기준. 모든 목록 화면이 이 패턴(검색 바 + 표 + 일괄 작업 + 페이저)을 공유.'))}
+
+function topicNew(c){var p='/c/'+c;return page(a(p+'/topics','Topics'),'Create topic','',
+  '<div class="form">'+field('Name',inp('',240))+field('Partitions',inp('1',60))+field('Replication factor',inp('3',60))+field('Cleanup policy',sel('delete'))+field('Retention',sel('7 days')+inp('custom ms',100))+field('Max message bytes',inp('1048576',100))+field('Min in-sync replicas',inp('2',60))+'</div>'+
+  '<h2>Custom configs</h2>'+bar(sel('config name'),inp('value'),btn('+ Add'))+bar(btn('Create',1),btn('Cancel'))+
+  note('폼 패턴. 수정·복제도 같은 폼 재사용. 검증 오류는 필드 옆에.'))}
+
+function msgRow(o,pt,ts,k,v){return '<tr class="r" onclick="tg(this)"><td>▸</td><td>'+pt+'</td><td>'+o+'</td><td>'+ts+'</td><td class="m">'+k+'</td><td class="m">'+v+'</td></tr><tr class="d"><td colspan="6">'+
+  '<div class="tabs"><a class="on">Value</a><a>Key</a><a>Headers (2)</a><a>Metadata</a></div><pre>{\n  "orderId": "'+k+'",\n  "amount": 12900,\n  "items": [ … ]\n}</pre>'+bar(btn('Copy'),btn('Download'),btn('Republish'),sel('View as: JSON'))+'</td></tr>'}
+
+function topic(c,n,t){var p='/c/'+c,b=p+'/topics/'+encodeURIComponent(n);var body;
+  if(t=='messages') body=
+   bar(sel('Mode: Newest first'),sel('Partitions: all (12)'),sel('Seek: offset / timestamp'),inp('value',110),sel('Key serde: String'),sel('Value serde: SchemaRegistry'))+
+   bar(inp('Filter (CEL)  e.g. value.amount &gt; 10000 &amp;&amp; key.startsWith("A")',430),inp('Contains text',150),btn('Saved filters'),btn('Run',1),btn('Stop'))+
+   bar(badge('● streaming'),'scanned 48,210 · matched 132 · 1.8 s · 61 MB ',btn('Export CSV'),btn('Columns'))+
+   '<table><thead><tr><th></th><th>Partition</th><th>Offset</th><th>Timestamp</th><th>Key</th><th>Value (preview)</th></tr></thead><tbody>'+
+   msgRow(912233,3,'12-02 11:02:11.201','A-1001','{"orderId":"A-1001","amount":12900,"items":[…')+
+   msgRow(912232,3,'12-02 11:02:10.877','A-1000','{"orderId":"A-1000","amount":45000,"items":[…')+
+   msgRow(550121,7,'12-02 11:02:10.412','A-0999','{"orderId":"A-0999","amount":18000,"items":[…')+'</tbody></table>'+
+   note('행 클릭 → 펼침. 목록에는 앞부분만 오고 펼칠 때 전체 요청. Mode: Newest first / Oldest first / Live tail / Range. SSE로 배치 수신, Stop 또는 화면 이탈 시 서버 컨슈머 종료. 가상 스크롤. 마스킹 규칙 적용 시 필드가 가려져 표시.')+
+   note('Produce message 버튼 → 우측 드로어: partition, key/value serde, key, value 에디터, headers, 스키마 검증.');
+  else if(t=='consumers') body=table(['Group','Type','State','Members','Lag'],[[a(p+'/groups/billing','billing'),badge('consumer'),'Stable',4,'1,204,311'],[a(p+'/groups/audit-share','audit-share'),badge('share'),'Stable',2,'-']]);
+  else if(t=='config') body=bar(inp('Search config',220),btn('Show overrides only'))+table(['Name','Value','Default',''],[['retention.ms','604800000','604800000',btn('Edit')],['cleanup.policy','delete','delete',btn('Edit')],['min.insync.replicas','2 (override)','1',btn('Edit')+btn('Reset')]]);
+  else if(t=='stats') body=bar(btn('Run analysis',1),'last run 12-01 09:10 · 84.2M msgs scanned')+stats([['Messages','84.2M'],['Null keys','0.2%'],['Avg key','12 B'],['Avg value','1.4 KB'],['Max value','812 KB']])+'<div class="grid">'+box('Size distribution')+box('Messages per hour')+'</div>'+table(['Partition','Messages','Min ts','Max ts','Distinct keys'],[[0,'7.0M','11-25','12-02','1.1M']])+note('백그라운드 작업. 진행률 표시, 취소 가능.');
+  else body=stats([['Partitions',12],['RF',3],['Under-replicated',1],['Messages','84.2M'],['Size','31 GB'],['Cleanup','delete']])+
+   table(['Partition','Leader','Replicas','ISR','First offset','Last offset','Messages','Size',''],[[0,1,'1,2,3','1,2,3',0,'7,012,331','7.0M','2.6 GB',btn('⋯')],[3,2,'2,3,1','2,3',120,'6,912,233','6.9M','2.5 GB',btn('⋯')]])+
+   note('⋯ 메뉴: 메시지 보기(해당 파티션), 레코드 삭제(offset 이전), 재할당, 리더 선출.');
+  return page(a(p+'/topics','Topics'),n,btn('Produce message',1)+btn('Edit')+btn('⋯ (Add partitions, Purge, Clone, Delete)'),
+   tabs(b,[['','Overview'],['messages','Messages'],['consumers','Consumers'],['config','Config'],['stats','Statistics']],t)+body)}
+
+function groups(c){var p='/c/'+c;
+  return page(c,'Consumer groups','',
+   bar(inp('Search group',240),sel('Type: all'),sel('State: all'))+
+   table(['Group','Type','Protocol','State','Members','Topics','Lag','Coordinator'],[
+    [a(p+'/groups/billing','billing'),badge('consumer'),'KIP-848','Stable',4,2,'1,204,311',2],
+    [a(p+'/groups/legacy-etl','legacy-etl'),badge('classic'),'range','Rebalancing',2,1,'310',1],
+    [a(p+'/groups/audit-share','audit-share'),badge('share'),'-','Stable',2,1,'-',3],
+    [a(p+'/groups/enrich-app','enrich-app'),badge('streams'),'KIP-1071','Stable',3,5,'22',1]])+pager('212')+
+   note('Type: classic / consumer(KIP-848) / share / streams. 타입에 따라 상세 화면의 탭이 달라짐.'))}
+
+function group(c,id,t){var p='/c/'+c,b=p+'/groups/'+id;var body;
+  if(t=='members') body=table(['Member ID','Client ID','Host','Assigned partitions','Epoch'],[['consumer-1-…','billing-svc','10.0.1.12','orders[0-5]',41],['consumer-2-…','billing-svc','10.0.1.13','orders[6-11]',41]])+note('streams group: Topology / Tasks 탭 추가. share group: 파티션별 start offset·delivery 상태 표시.');
+  else if(t=='reset') body='<div class="form">'+field('Topic',sel('orders'))+field('Partitions',sel('all'))+field('Reset to',sel('Earliest / Latest / Timestamp / Offset / Shift by'))+field('Value',inp(''))+'</div>'+table(['Partition','Current','New','Diff'],[[0,'7,011,000','0','-7,011,000']])+bar(btn('Reset offsets',1))+note('미리보기(dry-run) 후 실행. 그룹이 비활성(Empty)일 때만 가능, 아니면 비활성화 이유 표시.');
+  else body=stats([['State','Stable'],['Members',4],['Total lag','1,204,311'],['Coordinator',2]])+box('Lag over time',110)+table(['Topic','Partition','Committed','End','Lag','Member'],[[a(p+'/topics/orders','orders'),0,'7,011,000','7,012,331','1,331','consumer-1'],['orders',3,'5,709,000','6,912,233','1,203,233','consumer-1']]);
+  return page(a(p+'/groups','Consumer groups'),id+' '+badge('consumer'),btn('Delete group'),
+   tabs(b,[['','Offsets & lag'],['members','Members'],['reset','Reset offsets']],t)+body)}
+
+function schemas(c){var p='/c/'+c;
+  return page(c,'Schemas',btn('+ Create schema',1)+btn('Global compatibility: BACKWARD'),
+   bar(inp('Search subject',240),sel('Type: all'))+
+   table(['Subject','Type','Latest version','ID','Compatibility'],[[a(p+'/schemas/orders-value','orders-value'),'AVRO',7,1042,'BACKWARD'],[a(p+'/schemas/users-value','users-value'),'PROTOBUF',3,988,'FULL'],[a(p+'/schemas/events-value','events-value'),'JSON',1,1100,'(global)']])+pager('430'))}
+
+function schema(c,id){var p='/c/'+c;
+  return page(a(p+'/schemas','Schemas'),id,btn('Edit (new version)',1)+btn('Check compatibility')+btn('Delete'),
+   bar(sel('Version: 7 (latest)'),sel('Compare with: 6'),sel('Compatibility: BACKWARD'),badge('AVRO'),'ID 1042')+
+   '<div class="cols"><div><h2>v6</h2>'+box('schema',220)+'</div><div><h2>v7</h2>'+box('schema (diff 강조)',220)+'</div></div>'+
+   '<h2>References</h2>'+table(['Name','Subject','Version'],[['common.Money',a(p+'/schemas/money','money'),2]])+
+   '<h2>Used by</h2>'+table(['Topic'],[[a(p+'/topics/orders','orders')]]))}
+
+function connect(c){var p='/c/'+c;
+  return page(c,'Kafka Connect',btn('+ Create connector',1),
+   tabs(p+'/connect',[['','Connectors'],['~clusters','Connect clusters'],['~plugins','Plugins']],'')+
+   bar(inp('Search connector',240),sel('Connect: all'),sel('State: all'),sel('Type: all'))+
+   table(['Name','Connect','Type','Plugin','Topics','State','Tasks (running/failed)'],[[a(p+'/connect/pg-orders-source','pg-orders-source'),'main','source','PostgresConnector','orders','RUNNING','2 / 0'],[a(p+'/connect/s3-sink','s3-sink'),'main','sink','S3SinkConnector','orders, payments','FAILED','1 / 2']])+
+   note('Create: 플러그인 선택 → 설정 폼(플러그인 config 정의 기반) 또는 JSON 편집 → 검증 → 생성.'))}
+
+function connector(c,id,t){var p='/c/'+c,b=p+'/connect/'+id;var body;
+  if(t=='config') body=bar(btn('Form'),btn('JSON'),btn('Save',1))+box('config editor (검증 오류 인라인)',220);
+  else if(t=='topics') body=table(['Topic'],[[a(p+'/topics/orders','orders')]]);
+  else body=stats([['State','RUNNING'],['Type','source'],['Tasks','2 / 0'],['Worker','connect-1:8083']])+table(['Task','State','Worker','Trace',''],[[0,'RUNNING','connect-1','',btn('Restart')],[1,'FAILED','connect-2','org.apache.kafka… (펼침)',btn('Restart')]]);
+  return page(a(p+'/connect','Kafka Connect'),id,btn('Pause')+btn('Resume')+btn('Restart')+btn('Reset offsets')+btn('Delete'),tabs(b,[['','Tasks'],['config','Config'],['topics','Topics']],t)+body)}
+
+function ksql(c){return page(c,'ksqlDB','',
+  '<div class="cols"><div style="flex:0 0 220px"><h2>Streams</h2>'+table(['Name','Topic'],[['ORDERS_S','orders']])+'<h2>Tables</h2>'+table(['Name','Topic'],[['USERS_T','users']])+'</div><div>'+
+  box('SQL editor',110)+bar(btn('Run',1),btn('Stop'),btn('Clear'),sel('Stream properties'),btn('History'))+
+  table(['ORDERID','AMOUNT','ROWTIME'],[['A-1001',12900,'11:02:11'],['A-1000',45000,'11:02:10']])+note('push 쿼리 결과는 SSE 스트리밍, 가상 스크롤.')+'</div></div>')}
+
+function acls(c,t){var p='/c/'+c;
+  var body=t=='~users'?bar(btn('+ Create user',1))+table(['User','Mechanisms',''],[['billing-svc','SCRAM-SHA-512',btn('Change password')+btn('Delete')]]):
+   bar(inp('Search principal / resource',260),sel('Resource type: all'),sel('Operation: all'),sel('Permission: all'))+table(['Principal','Resource','Pattern','Operation','Permission','Host',''],[['User:billing-svc','TOPIC orders','LITERAL','READ','ALLOW','*',btn('Delete')],['User:etl','TOPIC logs-','PREFIXED','WRITE','ALLOW','*',btn('Delete')]])+note('Create ACL → 드로어: 직접 입력 또는 프리셋(Consumer / Producer / Streams app).');
+  return page(c,'ACLs',btn('+ Create ACL',1),tabs(p+'/acls',[['','ACLs'],['~users','SCRAM users']],t||'')+body)}
+
+function quotas(c){return page(c,'Quotas',btn('+ Create quota',1),
+  bar(sel('Entity: user / client-id / ip'),inp('Search'))+table(['User','Client ID','IP','Produce B/s','Fetch B/s','Request %',''],[['billing-svc','(default)','-','10 MB','20 MB','50',btn('Edit')+btn('Delete')]]))}
+
+function metrics(c){return page(c,'Metrics','',
+  bar(sel('Last 1h'),sel('Refresh: 30s'),sel('Broker: all'),sel('Topic: all'))+'<div class="grid">'+box('Bytes in/out')+box('Messages in')+box('Request latency')+box('Consumer lag (top 10)')+box('Under-replicated / offline')+box('Disk usage')+'</div>'+
+  note('Prometheus가 설정된 경우 PromQL 템플릿 그래프. 없으면 자체 추론 메트릭의 현재 값만.'))}
+
+function settings(t){var body;
+  if(t=='auth') body=table(['',''],[['Type','OAUTH2 (google)'],['Session','8h']])+note('읽기 전용 요약. 변경은 설정 파일 또는 동적 설정이 켜진 경우 폼.');
+  else if(t=='roles') body=table(['Role','Subjects','Clusters','Permissions'],[['admin','group:platform','*','all'],['dev-readonly','domain:example.com','stg-kr, dev','topic: VIEW, MESSAGES_READ · consumer: VIEW']])+note('현재 로그인 사용자의 유효 권한도 표시. 권한 없는 버튼은 숨김, 권한 없는 메뉴는 사이드바에서 제외.');
+  else if(t=='audit') body=bar(inp('Search',200),sel('User: all'),sel('Action: all'),sel('Last 24h'))+table(['Time','User','Cluster','Action','Resource','Result'],[['11:02:11','vince','prod-kr','TOPIC_DELETE','tmp-test','OK'],['10:58:40','etl-bot','prod-kr','MESSAGES_READ','orders','DENIED']]);
+  else if(t=='plugins') body=bar(btn('+ Upload .wasm',1))+table(['Name','Version','Topics pattern',''],[['proto-custom','0.2.0','events-.*',btn('Remove')]]);
+  else body=bar(btn('+ Add cluster',1))+table(['Name','Bootstrap','Auth','SR','Connect','ksqlDB',''],[['prod-kr','kafka-1:9092,…','SASL_SSL / SCRAM','✓','✓ (1)','✓',btn('Edit')+btn('Test')+btn('Remove')]])+
+   '<h2>Add / edit cluster (wizard)</h2>'+bar(badge('1 Kafka'),badge('2 Auth / TLS'),badge('3 Schema Registry'),badge('4 Connect'),badge('5 ksqlDB'),badge('6 Metrics'),badge('7 Serde / masking'),badge('8 Review'))+note('각 단계에서 Test connection. 동적 설정이 꺼져 있으면 읽기 전용.');
+  return page('','Settings','',tabs('/settings',[['clusters','Clusters'],['auth','Authentication'],['roles','Roles'],['audit','Audit log'],['plugins','Serde plugins']],t)+body)}
+
+var NAV=[['','Overview'],['brokers','Brokers'],['topics','Topics'],['groups','Consumer groups'],['schemas','Schemas'],['connect','Kafka Connect'],['ksql','ksqlDB'],['acls','ACLs'],['quotas','Quotas'],['metrics','Metrics']];
+function route(){
+  var s=location.hash.replace('#','').split('/').filter(Boolean),c=null,k='',html;
+  if(s[0]=='login'){document.getElementById('app').innerHTML=login();return}
+  if(s[0]=='settings') html=settings(s[1]||'clusters');
+  else if(s[0]=='c'&&s[1]){c=s[1];k=s[2]||'';var id=s[3]?decodeURIComponent(s[3]):'',t=s[4]||'';
+    if(!k) html=overview(c);
+    else if(k=='brokers') html=(id&&id[0]!='~')?broker(c,id,t):brokers(c,id.slice(1));
+    else if(k=='topics') html=id=='~new'?topicNew(c):id?topic(c,id,t):topics(c);
+    else if(k=='groups') html=id?group(c,id,t):groups(c);
+    else if(k=='schemas') html=id?schema(c,id):schemas(c);
+    else if(k=='connect') html=(id&&id[0]!='~')?connector(c,id,t):connect(c);
+    else if(k=='ksql') html=ksql(c);
+    else if(k=='acls') html=acls(c,id);
+    else if(k=='quotas') html=quotas(c);
+    else html=metrics(c);
+  } else html=clusters();
+  var nav='';
+  if(c) nav=NAV.map(function(n){return '<a class="'+(n[0]==k?'on':'')+'" href="#/c/'+c+(n[0]?'/'+n[0]:'')+'">'+n[1]+'</a>'}).join('')+'<hr>';
+  nav+=a('/','All clusters')+a('/settings','Settings');
+  document.getElementById('app').innerHTML='<header><a class="logo" href="#/">ottla</a>'+(c?sel('Cluster: '+c):'')+'<span class="sp"></span>'+inp('Search topics, groups, schemas…  ⌘K',300)+sel('vince')+a('/login','Sign out')+'</header><div class="wrap"><nav>'+nav+'</nav><main>'+html+'</main></div>';
+  window.scrollTo(0,0);
+}
+window.onhashchange=route;route();
+</script></body></html>

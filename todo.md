@@ -1,0 +1,97 @@
+# TODO
+
+단계 정의는 `plan.md`. 완료하면 체크.
+
+## 작업 규칙
+- 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
+
+## 다음 세션에서 이어서
+- [ ] 로그인 해시를 argon2id로 고정
+  - 현재: `Argon2::default()`라 새 해시는 이미 argon2id v19 (`crates/server/src/auth.rs`)
+  - 할 일: `Algorithm::Argon2id`를 코드에 명시, 설정 로드 시 `$argon2id$`가 아닌 `password_hash`는 오류로 거부, 검증도 argon2id만 허용, 테스트 추가
+- [ ] 로그인 폼 제출을 브라우저에서 직접 확인 (자동화로는 미확인, API는 확인됨)
+- [ ] 3단계 착수: 메시지 조회 SSE 스트리밍 → 아래 "3. 메시지"
+
+## 화면 기획
+- [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
+- [x] 디자인 시스템: `DESIGN.md` 채택 (토큰은 `web/src/app.css`)
+- [ ] 리뷰 반영, 확정
+
+## 0. 검증
+- [x] krafka 연결: PLAINTEXT (로컬 Kafka 4.1)
+- [ ] krafka 연결: SASL(PLAIN, SCRAM), mTLS
+- [ ] 클라우드 인증: MSK IAM, OAUTHBEARER 토큰 제공자(Azure/GCP)
+- [x] 그룹 없는 컨슈머로 역방향 조회 (assign + seek)
+- [ ] SSE 부하, RSS 측정
+
+## 1. 뼈대
+- [x] 워크스페이스, crate 구조 (`ottla-kafka`, `ottla-server`)
+- [ ] CI
+- [x] 설정 로더 (`ottla.toml`)
+- [x] 클러스터 팩토리 (`KafkaBackend` trait, 지연 연결)
+- [x] 인증: 비활성, 로그인 폼 (argon2, 세션 쿠키, `ottla hash-password`)
+- [x] RBAC 골격: 권한 모델(리소스 11종), `Access` 추출기, 목록 필터링
+- [x] 감사 로그: 콘솔 (`audit` 타깃)
+- [ ] 감사 로그: 토픽 싱크
+- [ ] OpenAPI 생성, 프론트 타입 생성 파이프라인
+- [x] 프론트 셸: 라우팅, 레이아웃, 목록/상세 공통 컴포넌트
+- [ ] 폼, 드로어, 확인 대화상자 컴포넌트
+- [x] 프론트를 바이너리에 내장 (`rust-embed`)
+- [ ] 세션 저장소 영속화 (현재 메모리, 재시작 시 로그아웃)
+
+## 2. 코어 조회
+- [x] 클러스터, 브로커 (기본 정보)
+- [x] 토픽 목록(서버 페이징·검색)·상세(파티션)
+- [x] 컨슈머 그룹 목록
+- [x] 컨슈머 그룹 상세: 오프셋·lag·멤버 (classic, consumer)
+- [ ] share 그룹(오프셋만 구현, 미검증)·streams 그룹 상세, 그룹 목록의 lag 합계
+- [ ] 토픽 상세의 Consumers 탭
+- [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)
+- [ ] 통계 스케줄러, 변경 시 캐시 무효화
+
+## 3. 메시지
+- [x] 최신 N건 조회 (비스트리밍, 미리보기 2 KB)
+- [ ] emitter: Forward, Backward, Tailing, Range (SSE)
+- [ ] 커서, 스로틀, 역압
+- [ ] CEL 필터
+- [ ] 내장 serde
+- [ ] 데이터 마스킹
+- [ ] 발행
+- [ ] CSV 내보내기
+
+## 4. 스키마
+- [ ] Schema Registry CRUD, 호환성
+- [ ] SR serde: Avro, Protobuf, JSON Schema, 참조 해석
+- [ ] WASM serde 플러그인
+
+## 5. 관리
+- [ ] 토픽 생성·삭제·설정 변경, 파티션 증가
+- [ ] 브로커 설정, 로그 디렉터리
+- [ ] ACL, SCRAM
+- [ ] 쿼터
+- [ ] 파티션 재할당
+- [ ] 오프셋 리셋, 그룹 삭제
+- [ ] 토픽 분석
+
+## 6. 연동
+- [ ] Kafka Connect
+- [ ] ksqlDB
+- [ ] 메트릭: 스크래핑, 추론 메트릭, 노출, PushGateway, remote write
+- [ ] 그래프
+- [ ] 전문 검색
+
+## 7. 부가
+- [ ] LDAP/AD
+- [ ] OAuth2/OIDC
+- [ ] 역할 추출기: Cognito, GitHub, Google, 일반 OAuth, LDAP, AD
+- [ ] 동적 설정 UI, 설정 마법사
+- [ ] remote MCP: Streamable HTTP 엔드포인트, 인증(토큰/OAuth) + RBAC + 감사 적용, 읽기 도구부터
+- [ ] ODD
+- [ ] Docker 이미지, Helm 차트
+
+## 후순위
+- [ ] `ottla` CLI (`argocd` CLI 방식: 서버 API 클라이언트, 로그인·컨텍스트). REST API와 API 토큰 인증이 선행
+
+## 결정
+- 구버전 Kafka(3.9 미만) 미지원
+- UI 문구 영어, 라이트 테마만 (`DESIGN.md`)
