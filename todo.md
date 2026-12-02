@@ -41,7 +41,15 @@
 - [x] 토픽 목록(서버 페이징·검색)·상세(파티션)
 - [x] 컨슈머 그룹 목록
 - [x] 컨슈머 그룹 상세: 오프셋·lag·멤버 (classic, consumer)
-- [ ] share 그룹(오프셋만 구현, 미검증)·streams 그룹 상세, 그룹 목록의 lag 합계
+- [ ] share 그룹 지원 (필수). 현재: 목록에 타입 표시, 상세는 오프셋만, 전부 미검증
+  - [ ] 로컬 테스트 브로커를 Kafka 4.4로 올리기 (`ottla-kafka`; 이미지 태그 존재 여부·share 기능 활성화 설정 확인)
+  - [ ] share 컨슈머를 붙여 실제 그룹으로 검증: 목록·상세·오프셋
+  - [ ] 멤버·할당 표시 (krafka가 ShareGroupDescribe를 지원하는지 확인, 없으면 직접 요청하거나 업스트림 기여)
+  - [ ] lag: share 그룹은 커밋 오프셋이 아니라 SPSO(share-partition start offset) 기준, 그룹 목록의 lag 합계에도 반영
+  - [ ] 오프셋 리셋(AlterShareGroupOffsets)·오프셋 삭제·그룹 삭제
+  - [ ] 그룹 설정 (`share.*` 그룹 config) 조회·수정
+  - [ ] `/metrics`·MCP·CLI에서도 share 그룹이 맞게 나오는지
+- [ ] streams 그룹 상세
 - [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
 - [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)
 - [x] 변경 시 캐시 무효화 (토픽·그룹 목록, lag)
