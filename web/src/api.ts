@@ -1,4 +1,11 @@
-export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean };
+export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean };
+export type ConnectorRow = { connect: string; name: string; kind: string | null; class: string | null; state: string | null; tasks: number; failedTasks: number; topics: string | null };
+export type ConnectorTask = { id: number; state: string; worker_id: string; trace?: string };
+export type ConnectorDetail = {
+  info: { name: string; type?: string; config: Record<string, string> };
+  status: { connector: { state: string; worker_id: string; trace?: string }; tasks: ConnectorTask[]; type?: string };
+  topics: string[];
+};
 export type SchemaVersion = { subject: string; version: number; id: number; schemaType: string; schema: string; references: { name: string; subject: string; version: number }[] };
 export type SchemaDetail = { subject: string; compatibility: string; versions: SchemaVersion[] };
 export type Broker = { id: number; host: string; port: number; rack: string | null };

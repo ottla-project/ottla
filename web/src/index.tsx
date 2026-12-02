@@ -3,8 +3,10 @@ import { render } from '@solidjs/web';
 import './app.css';
 import { AclPage } from './pages/acls';
 import { Broker, Brokers } from './pages/brokers';
+import { Connect, Connector } from './pages/connect';
 import { Clusters } from './pages/clusters';
 import { GroupPage, Groups } from './pages/groups';
+import { Ksql } from './pages/ksql';
 import { Login } from './pages/login';
 import { Overview } from './pages/overview';
 import { Quotas } from './pages/quotas';
@@ -23,6 +25,9 @@ const Router = createRouter({
     { path: '/c/:c/brokers/:id/:tab?', component: Broker },
     { path: '/c/:c/acls/:tab?', component: AclPage },
     { path: '/c/:c/quotas', component: Quotas },
+    { path: '/c/:c/connect/:tab?', component: Connect, matchFilters: { tab: /^~/ } },
+    { path: '/c/:c/connect/:connect/:name/:tab?', component: Connector },
+    { path: '/c/:c/ksql', component: Ksql },
     { path: '/c/:c/schemas', component: Schemas },
     { path: '/c/:c/schemas/:subject', component: Schema },
     { path: '/c/:c/topics', component: Topics },

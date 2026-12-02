@@ -3,6 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
+use ottla_integr::connect::Connect;
+use ottla_integr::ksql::Ksql;
 use tokio::sync::OnceCell;
 
 use crate::auth::Auth;
@@ -19,6 +21,8 @@ pub struct ClusterEntry {
     pub config: ClusterConfig,
     backend: OnceCell<Arc<dyn KafkaBackend>>,
     registry: Option<Arc<Registry>>,
+    connects: Vec<(String, Arc<Connect>)>,
+    ksql: Option<Arc<Ksql>>,
 }
 
 pub struct AppState {
@@ -31,7 +35,13 @@ pub struct AppState {
 impl AppState {
     pub fn new(cfg: Config) -> anyhow::Result<Self> {
         let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
-        let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry { registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))), config, backend: OnceCell::new() }).collect();
+        let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry {
+            registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
+            connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
+            ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
+            config,
+            backend: OnceCell::new(),
+        }).collect();
         Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles) })
     }
 
@@ -50,6 +60,19 @@ impl AppState {
 
     pub fn registry(&self, cluster: &str) -> Result<Arc<Registry>, ApiError> {
         self.entry(cluster)?.registry.clone().ok_or_else(|| ApiError::not_found(format!("schema registry of cluster {cluster}")))
+    }
+
+    pub fn connects(&self, cluster: &str) -> Result<&[(String, Arc<Connect>)], ApiError> {
+        Ok(&self.entry(cluster)?.connects)
+    }
+
+    pub fn connect(&self, cluster: &str, name: &str) -> Result<Arc<Connect>, ApiError> {
+        let found = self.connects(cluster)?.iter().find(|(n, _)| n == name);
+        found.map(|(_, c)| c.clone()).ok_or_else(|| ApiError::not_found(format!("connect cluster {name}")))
+    }
+
+    pub fn ksql(&self, cluster: &str) -> Result<Arc<Ksql>, ApiError> {
+        self.entry(cluster)?.ksql.clone().ok_or_else(|| ApiError::not_found(format!("ksqlDB of cluster {cluster}")))
     }
 
     /// Connects on first use; a failed connect is retried on the next call.

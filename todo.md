@@ -82,8 +82,8 @@
 - [ ] 토픽 분석
 
 ## 6. 연동
-- [ ] Kafka Connect
-- [ ] ksqlDB
+- [x] Kafka Connect: 커넥터 목록·상세·생성·설정·일시정지/재개/정지/재시작·태스크 재시작·삭제, 플러그인, 비밀 값 마스킹 (cp-kafka-connect 7.9에서 확인)
+- [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
 - [ ] 메트릭: 스크래핑, 추론 메트릭, 노출, PushGateway, remote write
 - [ ] 그래프
 - [ ] 전문 검색

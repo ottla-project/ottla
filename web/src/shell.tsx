@@ -7,7 +7,7 @@ import { Link } from './ui';
 /** `needs` names the integration a cluster must have configured for the entry to show. */
 const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
   ['', 'Overview'], ['brokers', 'Brokers'], ['topics', 'Topics'], ['groups', 'Consumer groups'],
-  ['schemas', 'Schemas', 'schemaRegistry'], ['connect', 'Kafka Connect'], ['ksql', 'ksqlDB'], ['acls', 'ACLs'],
+  ['schemas', 'Schemas', 'schemaRegistry'], ['connect', 'Kafka Connect', 'connect'], ['ksql', 'ksqlDB', 'ksql'], ['acls', 'ACLs'],
   ['quotas', 'Quotas'], ['metrics', 'Metrics'],
 ];
 

@@ -1,0 +1,159 @@
+use axum::Json;
+use axum::extract::{Path, State};
+use futures_util::future::join_all;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use super::{R, S};
+use crate::auth::Access;
+use crate::error::ApiError;
+use crate::rbac::{Action, Resource};
+
+type Done = Result<(), ApiError>;
+
+/// Shown in place of a secret; sent back unchanged it means "keep the stored value".
+const MASKED: &str = "******";
+
+fn secret(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    ["password", "secret", "token", "credential", "passphrase"].iter().any(|w| k.contains(w)) || k.ends_with(".key") || k.ends_with("jaas.config")
+}
+
+fn mask(config: &mut Value) {
+    for (k, v) in config.as_object_mut().into_iter().flatten() {
+        if secret(k) && !v.is_null() {
+            *v = MASKED.into();
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    connect: String,
+    name: String,
+    /// source or sink
+    kind: Option<String>,
+    class: Option<String>,
+    state: Option<String>,
+    tasks: usize,
+    failed_tasks: usize,
+    topics: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Listing {
+    connectors: Vec<Row>,
+    /// Connect clusters that did not answer, with why.
+    errors: Vec<(String, String)>,
+}
+
+/// Connectors of every Connect cluster; one that is down is reported, not fatal.
+pub async fn list(State(s): S, a: Access, Path(c): Path<String>) -> R<Listing> {
+    a.cluster(&c)?;
+    let visible = s.connects(&c)?.iter().filter(|(name, _)| a.allowed(&c, Resource::Connect, Action::View, name));
+    let results = join_all(visible.map(async |(name, client)| (name.clone(), client.connectors().await))).await;
+    let mut out = Listing { connectors: vec![], errors: vec![] };
+    for (connect, r) in results {
+        let map = match r {
+            Ok(Value::Object(map)) => map,
+            Ok(_) => Map::new(),
+            Err(e) => {
+                out.errors.push((connect, e.to_string()));
+                continue;
+            }
+        };
+        for (name, v) in map {
+            if !a.allowed(&c, Resource::Connector, Action::View, &name) {
+                continue;
+            }
+            let text = |p: &str| v.pointer(p).and_then(Value::as_str).map(str::to_string);
+            let tasks = v.pointer("/status/tasks").and_then(Value::as_array).cloned().unwrap_or_default();
+            out.connectors.push(Row {
+                kind: text("/status/type").or_else(|| text("/info/type")),
+                class: text("/info/config/connector.class"),
+                state: text("/status/connector/state"),
+                failed_tasks: tasks.iter().filter(|t| t.get("state").and_then(Value::as_str) == Some("FAILED")).count(),
+                tasks: tasks.len(),
+                topics: text("/info/config/topics").or_else(|| text("/info/config/topics.regex")).or_else(|| text("/info/config/topic")),
+                connect: connect.clone(),
+                name,
+            });
+        }
+    }
+    out.connectors.sort_by(|a, b| (&a.connect, &a.name).cmp(&(&b.connect, &b.name)));
+    Ok(Json(out))
+}
+
+pub async fn clusters(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<String>> {
+    a.cluster(&c)?;
+    Ok(Json(s.connects(&c)?.iter().map(|(n, _)| n.clone()).filter(|n| a.allowed(&c, Resource::Connect, Action::View, n)).collect()))
+}
+
+pub async fn plugins(State(s): S, a: Access, Path((c, connect)): Path<(String, String)>) -> R<Value> {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
+    Ok(Json(s.connect(&c, &connect)?.plugins().await?))
+}
+
+#[derive(Deserialize)]
+pub struct Create {
+    name: String,
+    config: Value,
+}
+
+pub async fn create(State(s): S, a: Access, Path((c, connect)): Path<(String, String)>, Json(b): Json<Create>) -> Done {
+    a.check(&c, Resource::Connector, Action::Create, &b.name)?;
+    Ok(s.connect(&c, &connect)?.create(&b.name, &b.config).await?)
+}
+
+/// `{info, status, topics}`, secrets masked.
+pub async fn detail(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> R<Value> {
+    a.check(&c, Resource::Connector, Action::View, &name)?;
+    let mut v = s.connect(&c, &connect)?.connector(&name).await?;
+    if let Some(config) = v.pointer_mut("/info/config") {
+        mask(config);
+    }
+    Ok(Json(v))
+}
+
+/// Replaces the whole config; masked values keep what is stored.
+pub async fn set_config(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>, Json(mut config): Json<Value>) -> Done {
+    a.check(&c, Resource::Connector, Action::Edit, &name)?;
+    let client = s.connect(&c, &connect)?;
+    if config.as_object().is_some_and(|m| m.values().any(|v| v == MASKED)) {
+        let stored = client.config(&name).await?;
+        for (k, v) in config.as_object_mut().into_iter().flatten() {
+            if v == MASKED {
+                *v = stored.get(k).cloned().unwrap_or(json!(null));
+            }
+        }
+    }
+    Ok(client.set_config(&name, &config).await?)
+}
+
+pub async fn delete(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> Done {
+    a.check(&c, Resource::Connector, Action::Delete, &name)?;
+    Ok(s.connect(&c, &connect)?.delete(&name).await?)
+}
+
+pub async fn act(State(s): S, a: Access, Path((c, connect, name, action)): Path<(String, String, String, String)>) -> Done {
+    a.check(&c, Resource::Connector, Action::Operate, &name)?;
+    Ok(s.connect(&c, &connect)?.act(&name, &action).await?)
+}
+
+pub async fn restart_task(State(s): S, a: Access, Path((c, connect, name, task)): Path<(String, String, String, i32)>) -> Done {
+    a.check(&c, Resource::Connector, Action::Operate, &name)?;
+    Ok(s.connect(&c, &connect)?.restart_task(&name, task).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn masks_secret_looking_keys_only() {
+        let mut c = json!({ "connection.password": "p", "sasl.jaas.config": "x", "ssl.key": "k", "topics": "a", "key.converter": "c", "aws.secret.access.key": "s" });
+        mask(&mut c);
+        assert_eq!(c, json!({ "connection.password": MASKED, "sasl.jaas.config": MASKED, "ssl.key": MASKED, "topics": "a", "key.converter": "c", "aws.secret.access.key": MASKED }));
+    }
+}

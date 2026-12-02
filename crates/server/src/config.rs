@@ -26,9 +26,20 @@ pub struct ClusterConfig {
     #[serde(flatten)]
     pub security: ottla_kafka::Security,
     pub schema_registry: Option<ottla_integr::Endpoint>,
+    /// Kafka Connect clusters, `[[clusters.connect]]`.
+    #[serde(default)]
+    pub connect: Vec<ConnectConfig>,
+    pub ksql: Option<ottla_integr::Endpoint>,
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ConnectConfig {
+    pub name: String,
+    #[serde(flatten)]
+    pub endpoint: ottla_integr::Endpoint,
 }
 
 #[derive(Debug, Default, Deserialize)]

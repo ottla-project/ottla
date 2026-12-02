@@ -20,7 +20,9 @@ use crate::registry::Registry;
 use crate::state::AppState;
 
 mod admin;
+mod connect;
 mod export;
+mod ksql;
 mod produce;
 mod schemas;
 
@@ -60,6 +62,15 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schemas/{subject}/compatibility", put(schemas::set_compatibility))
         .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
+        .route("/clusters/{c}/connect", get(connect::list))
+        .route("/clusters/{c}/connect-clusters", get(connect::clusters))
+        .route("/clusters/{c}/connect/{connect}/plugins", get(connect::plugins))
+        .route("/clusters/{c}/connect/{connect}/connectors", post(connect::create))
+        .route("/clusters/{c}/connect/{connect}/connectors/{name}", get(connect::detail).delete(connect::delete))
+        .route("/clusters/{c}/connect/{connect}/connectors/{name}/config", put(connect::set_config))
+        .route("/clusters/{c}/connect/{connect}/connectors/{name}/tasks/{task}/restart", post(connect::restart_task))
+        .route("/clusters/{c}/connect/{connect}/connectors/{name}/{action}", post(connect::act))
+        .route("/clusters/{c}/ksql", get(ksql::info).post(ksql::run))
         .route("/clusters/{c}/quotas", get(admin::quotas).post(admin::alter_quota))
         .fallback(|| async { ApiError::not_found("endpoint") })
 }
@@ -71,11 +82,13 @@ struct ClusterRef {
     bootstrap: String,
     /// Which integrations are configured, so the frontend can hide the rest.
     schema_registry: bool,
+    connect: bool,
+    ksql: bool,
 }
 
 async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
     let visible = s.configs().filter(|c| a.sees_cluster(&c.name));
-    Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some() }).collect())
+    Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some(), connect: !c.connect.is_empty(), ksql: c.ksql.is_some() }).collect())
 }
 
 #[derive(Serialize)]
