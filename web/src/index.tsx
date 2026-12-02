@@ -11,6 +11,7 @@ import { Quotas } from './pages/quotas';
 import { Planned } from './pages/planned';
 import { Topic } from './pages/topic';
 import { Topics } from './pages/topics';
+import { Schema, Schemas } from './pages/schemas';
 import { Shell } from './shell';
 
 const Router = createRouter({
@@ -22,6 +23,8 @@ const Router = createRouter({
     { path: '/c/:c/brokers/:id/:tab?', component: Broker },
     { path: '/c/:c/acls/:tab?', component: AclPage },
     { path: '/c/:c/quotas', component: Quotas },
+    { path: '/c/:c/schemas', component: Schemas },
+    { path: '/c/:c/schemas/:subject', component: Schema },
     { path: '/c/:c/topics', component: Topics },
     { path: '/c/:c/topics/:name/:tab?', component: Topic },
     { path: '/c/:c/groups', component: Groups },

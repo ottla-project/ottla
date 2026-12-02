@@ -25,6 +25,7 @@ pub struct ClusterConfig {
     /// `[clusters.sasl]` and `[clusters.tls]`.
     #[serde(flatten)]
     pub security: ottla_kafka::Security,
+    pub schema_registry: Option<ottla_integr::Endpoint>,
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,

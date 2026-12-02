@@ -1,4 +1,6 @@
-export type ClusterRef = { name: string; bootstrap: string };
+export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean };
+export type SchemaVersion = { subject: string; version: number; id: number; schemaType: string; schema: string; references: { name: string; subject: string; version: number }[] };
+export type SchemaDetail = { subject: string; compatibility: string; versions: SchemaVersion[] };
 export type Broker = { id: number; host: string; port: number; rack: string | null };
 export type Overview = { clusterId: string; controllerId: number; brokers: Broker[]; topics: number; groups: number };
 export type TopicSummary = {

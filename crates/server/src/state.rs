@@ -10,6 +10,7 @@ use crate::config::{ClusterConfig, Config};
 use crate::error::ApiError;
 use crate::masking::Masks;
 use crate::rbac::Rbac;
+use crate::registry::Registry;
 
 /// How stale cluster-wide listings may be.
 const METADATA_TTL: Duration = Duration::from_secs(5);
@@ -17,6 +18,7 @@ const METADATA_TTL: Duration = Duration::from_secs(5);
 pub struct ClusterEntry {
     pub config: ClusterConfig,
     backend: OnceCell<Arc<dyn KafkaBackend>>,
+    registry: Option<Arc<Registry>>,
 }
 
 pub struct AppState {
@@ -29,7 +31,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(cfg: Config) -> anyhow::Result<Self> {
         let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
-        let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry { config, backend: OnceCell::new() }).collect();
+        let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry { registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))), config, backend: OnceCell::new() }).collect();
         Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles) })
     }
 
@@ -42,9 +44,17 @@ impl AppState {
         self.index.get(cluster).map_or_else(Masks::default, |i| Masks::for_topic(&self.clusters[*i].config.masking, topic))
     }
 
+    fn entry(&self, name: &str) -> Result<&ClusterEntry, ApiError> {
+        self.index.get(name).map(|i| &self.clusters[*i]).ok_or_else(|| ApiError::not_found(format!("cluster {name}")))
+    }
+
+    pub fn registry(&self, cluster: &str) -> Result<Arc<Registry>, ApiError> {
+        self.entry(cluster)?.registry.clone().ok_or_else(|| ApiError::not_found(format!("schema registry of cluster {cluster}")))
+    }
+
     /// Connects on first use; a failed connect is retried on the next call.
     pub async fn backend(&self, name: &str) -> Result<Arc<dyn KafkaBackend>, ApiError> {
-        let entry = self.index.get(name).map(|i| &self.clusters[*i]).ok_or_else(|| ApiError::not_found(format!("cluster {name}")))?;
+        let entry = self.entry(name)?;
         let backend = entry
             .backend
             .get_or_try_init(|| async {

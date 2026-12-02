@@ -16,11 +16,13 @@ use crate::error::ApiError;
 use crate::filter::Filter;
 use crate::masking::{Mask, Masks};
 use crate::rbac::{Action, Resource};
+use crate::registry::Registry;
 use crate::state::AppState;
 
 mod admin;
 mod export;
 mod produce;
+mod schemas;
 
 type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
@@ -52,19 +54,28 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/acls", get(admin::acls).post(admin::create_acl).delete(admin::delete_acl))
         .route("/clusters/{c}/scram", get(admin::scram_users))
         .route("/clusters/{c}/scram/{user}", put(admin::upsert_scram).delete(admin::delete_scram))
+        .route("/clusters/{c}/schemas", get(schemas::list))
+        .route("/clusters/{c}/schemas/{subject}", get(schemas::detail).post(schemas::register).delete(schemas::delete))
+        .route("/clusters/{c}/schemas/{subject}/check", post(schemas::check))
+        .route("/clusters/{c}/schemas/{subject}/compatibility", put(schemas::set_compatibility))
+        .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
+        .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
         .route("/clusters/{c}/quotas", get(admin::quotas).post(admin::alter_quota))
         .fallback(|| async { ApiError::not_found("endpoint") })
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ClusterRef {
     name: String,
     bootstrap: String,
+    /// Which integrations are configured, so the frontend can hide the rest.
+    schema_registry: bool,
 }
 
 async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
     let visible = s.configs().filter(|c| a.sees_cluster(&c.name));
-    Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone() }).collect())
+    Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some() }).collect())
 }
 
 #[derive(Serialize)]
@@ -128,19 +139,23 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
 
 /// Serde, then mask. Under a mask nothing may fall back to the backend's raw text,
 /// so bytes that do not fit the serde are masked as plain text instead.
-fn decoders(key: Format, value: Format, masks: Masks) -> Decoders {
-    fn decoder(f: Format, mask: Option<Mask>, value: bool) -> Option<Decoder> {
+fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Arc<Registry>>) -> Decoders {
+    let decoder = |f: Format, mask: Option<Mask>, value: bool| -> Option<Decoder> {
+        let framed = registry.filter(|_| f == Format::SchemaRegistry).map(|r| r.decoder());
         // Unmasked String is the backend's default rendering.
         (f != Format::String || mask.is_some()).then(|| {
             Arc::new(move |b: &[u8], key: Option<&[u8]>| {
-                let text = f.decode(if value { Part::Value { key } } else { Part::Key }, b);
+                let text = match &framed {
+                    Some(d) => d(b, key),
+                    None => f.decode(if value { Part::Value { key } } else { Part::Key }, b),
+                };
                 match &mask {
                     Some(m) => Some(m.apply(&text.unwrap_or_else(|| String::from_utf8_lossy(b).into_owned()))),
                     None => text,
                 }
             }) as Decoder
         })
-    }
+    };
     Decoders { key: decoder(key, masks.key, false), value: decoder(value, masks.value, true) }
 }
 
@@ -155,13 +170,18 @@ mod tests {
             masking: Vec<crate::masking::Rule>,
         }
         let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\ntopic_values = \"*\"").unwrap();
-        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"));
+        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"), None);
         let value = d.value.unwrap();
         assert_eq!(value(&7i32.to_be_bytes(), None).unwrap(), "n");
         assert_eq!(value(b"Ab1", None).unwrap(), "Xxn");
         // Keys are not covered here: a misfit is reported, to be shown as text.
         assert_eq!(d.key.unwrap()(b"Ab1", None), None);
     }
+}
+
+/// The cluster's registry when either side asks for it; an error when it does and none is configured.
+fn registry_for(s: &AppState, cluster: &str, key: Format, value: Format) -> Result<Option<Arc<Registry>>, ApiError> {
+    [key, value].contains(&Format::SchemaRegistry).then(|| s.registry(cluster)).transpose()
 }
 
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
@@ -194,7 +214,7 @@ struct MessagesQuery {
 
 impl MessagesQuery {
     /// `max` caps the page size.
-    fn parse(self, masks: Masks, max: usize) -> Result<MessageQuery, ApiError> {
+    fn parse(self, masks: Masks, max: usize, registry: Option<&Arc<Registry>>) -> Result<MessageQuery, ApiError> {
         fn num<T: std::str::FromStr>(s: &str) -> Result<T, ApiError> {
             s.trim().parse().map_err(|_| ApiError::bad_request(format!("not a number: {s:?}")))
         }
@@ -219,7 +239,7 @@ impl MessagesQuery {
             (None, None) => None,
             _ => return Err(ApiError::bad_request("give at most one of toOffset, toTimestamp")),
         };
-        let decode = decoders(self.key_serde, self.value_serde, masks);
+        let decode = decoders(self.key_serde, self.value_serde, masks, registry);
         Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, max), filter: None, decode, full: false })
     }
 }
@@ -235,7 +255,8 @@ async fn messages(
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
-    let mut query = q.parse(masks, 1000)?;
+    let registry = registry_for(&s, &c, q.key_serde, q.value_serde)?;
+    let mut query = q.parse(masks, 1000, registry.as_ref())?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     tokio::spawn(async move {
@@ -276,7 +297,8 @@ async fn message(
     Query(q): Query<SerdeQuery>,
 ) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name));
+    let registry = registry_for(&s, &c, q.key_serde, q.value_serde)?;
+    let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name), registry.as_ref());
     Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))
 }
 

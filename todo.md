@@ -67,8 +67,9 @@
 - [x] CSV 내보내기 (`GET .../messages/export`, 조회와 같은 조건, 자르지 않음, 최대 100만 행)
 
 ## 4. 스키마
-- [ ] Schema Registry CRUD, 호환성
-- [ ] SR serde: Avro, Protobuf, JSON Schema, 참조 해석
+- [x] Schema Registry CRUD, 호환성 (`ottla-integr`, `schema_registry = { url }`; Redpanda SR에서 확인; 버전 diff)
+- [x] SR serde: Avro, Protobuf, JSON Schema, 참조 해석 (`schema-registry` serde, 읽기 전용; Avro만 실제 SR로 확인, Protobuf·참조는 단위 테스트)
+- [ ] SR serde로 발행 (인코딩)
 - [ ] WASM serde 플러그인
 
 ## 5. 관리

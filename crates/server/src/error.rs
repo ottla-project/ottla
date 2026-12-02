@@ -33,6 +33,19 @@ impl From<ottla_kafka::Error> for ApiError {
     }
 }
 
+impl From<ottla_integr::Error> for ApiError {
+    fn from(e: ottla_integr::Error) -> Self {
+        let status = match &e {
+            // The service's own verdict on the request passes through; anything else is its failure.
+            ottla_integr::Error::Status { status, .. } if (400..500).contains(status) => StatusCode::from_u16(*status).unwrap_or(StatusCode::BAD_REQUEST),
+            _ => StatusCode::BAD_GATEWAY,
+        };
+        // 401 and 403 here are about ottla's own credentials for the service, not the caller's session.
+        let status = if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) { StatusCode::BAD_GATEWAY } else { status };
+        Self(status, e.to_string())
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()

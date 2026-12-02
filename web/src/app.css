@@ -95,3 +95,5 @@ pre { margin: 0 0 8px; padding: 8px; background: var(--block); font: 12px/1.45 v
 .field > span:first-child { font-size: 12px; font-weight: 600; }
 .field input, .field select, .field textarea { width: 100%; }
 .form { max-width: 640px; }
+pre .add { background: var(--success-subtle); color: var(--success); }
+pre .del { background: var(--danger-subtle); color: var(--danger); }

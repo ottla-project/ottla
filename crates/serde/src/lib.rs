@@ -6,6 +6,7 @@ mod mm2;
 mod msgpack;
 mod protobuf;
 mod reader;
+pub mod registry;
 
 use std::fmt::Write;
 
@@ -52,6 +53,9 @@ pub enum Serde {
     Mm2Checkpoint,
     #[serde(rename = "mm2-offset-sync")]
     Mm2OffsetSync,
+    /// Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`]).
+    #[serde(rename = "schema-registry")]
+    SchemaRegistry,
 }
 
 fn base64(b: &[u8]) -> String {
@@ -90,6 +94,7 @@ impl Serde {
             Self::Mm2Heartbeat => mm2::heartbeat(part, b)?.to_string(),
             Self::Mm2Checkpoint => mm2::checkpoint(part, b)?.to_string(),
             Self::Mm2OffsetSync => mm2::offset_sync(part, b)?.to_string(),
+            Self::SchemaRegistry => return None,
         })
     }
 }

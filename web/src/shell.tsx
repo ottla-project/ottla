@@ -4,9 +4,10 @@ import { createMemo, Errored, For, Loading, Show } from 'solid-js';
 import { type ClusterRef, enc, get, type Me, post } from './api';
 import { Link } from './ui';
 
-const NAV: [path: string, label: string][] = [
+/** `needs` names the integration a cluster must have configured for the entry to show. */
+const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
   ['', 'Overview'], ['brokers', 'Brokers'], ['topics', 'Topics'], ['groups', 'Consumer groups'],
-  ['schemas', 'Schemas'], ['connect', 'Kafka Connect'], ['ksql', 'ksqlDB'], ['acls', 'ACLs'],
+  ['schemas', 'Schemas', 'schemaRegistry'], ['connect', 'Kafka Connect'], ['ksql', 'ksqlDB'], ['acls', 'ACLs'],
   ['quotas', 'Quotas'], ['metrics', 'Metrics'],
 ];
 
@@ -53,7 +54,13 @@ export function Shell(props: { children?: JSX.Element }) {
           {(c) => (
             <>
               <div class="label">Cluster</div>
-              <For each={NAV}>{([path, label]) => <Link href={'/c/' + enc(c()) + (path && '/' + path)} end={!path}>{label}</Link>}</For>
+              <Errored fallback={() => null}>
+                <Loading>
+                  <For each={NAV.filter(([, , needs]) => !needs || clusters().find((x) => x.name === c())?.[needs])}>
+                    {([path, label]) => <Link href={'/c/' + enc(c()) + (path && '/' + path)} end={!path}>{label}</Link>}
+                  </For>
+                </Loading>
+              </Errored>
             </>
           )}
         </Show>

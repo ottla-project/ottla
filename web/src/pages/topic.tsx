@@ -72,7 +72,7 @@ function Detail(props: { c: string; topic: string; m: Message; keySerde: string;
 type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
 /** Empty is the default, string. */
-const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['avro-embedded', 'Avro (embedded)'], ['consumer-offsets', '__consumer_offsets'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync']];
+const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['avro-embedded', 'Avro (embedded)'], ['consumer-offsets', '__consumer_offsets'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync'], ['schema-registry', 'Schema Registry']];
 /** The serdes that can also write. */
 const WRITABLE = SERDES.slice(0, 8);
 

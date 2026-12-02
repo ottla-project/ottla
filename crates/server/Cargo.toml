@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dependencies]
 ottla-kafka = { path = "../kafka" }
 ottla-serde = { path = "../serde" }
+ottla-integr = { path = "../integr" }
+futures-util = "0.3"
 anyhow = "1"
 axum = "0.8"
 serde = { version = "1", features = ["derive"] }

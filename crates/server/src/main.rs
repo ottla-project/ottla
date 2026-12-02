@@ -5,6 +5,7 @@ mod error;
 mod filter;
 mod masking;
 mod rbac;
+mod registry;
 mod state;
 mod web;
 
