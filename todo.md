@@ -6,9 +6,6 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 로그인 해시를 argon2id로 고정
-  - 현재: `Argon2::default()`라 새 해시는 이미 argon2id v19 (`crates/server/src/auth.rs`)
-  - 할 일: `Algorithm::Argon2id`를 코드에 명시, 설정 로드 시 `$argon2id$`가 아닌 `password_hash`는 오류로 거부, 검증도 argon2id만 허용, 테스트 추가
 - [ ] 로그인 폼 제출을 브라우저에서 직접 확인 (자동화로는 미확인, API는 확인됨)
 - [ ] 3단계 착수: 메시지 조회 SSE 스트리밍 → 아래 "3. 메시지"
 
@@ -29,7 +26,7 @@
 - [ ] CI
 - [x] 설정 로더 (`ottla.toml`)
 - [x] 클러스터 팩토리 (`KafkaBackend` trait, 지연 연결)
-- [x] 인증: 비활성, 로그인 폼 (argon2, 세션 쿠키, `ottla hash-password`)
+- [x] 인증: 비활성, 로그인 폼 (argon2id 고정, 세션 쿠키, `ottla hash-password`)
 - [x] RBAC 골격: 권한 모델(리소스 11종), `Access` 추출기, 목록 필터링
 - [x] 감사 로그: 콘솔 (`audit` 타깃)
 - [ ] 감사 로그: 토픽 싱크

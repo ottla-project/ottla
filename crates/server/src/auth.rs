@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use argon2::Argon2;
+use argon2::{Algorithm, Argon2, Params, Version};
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use axum::Json;
@@ -21,12 +21,25 @@ use crate::state::AppState;
 
 const COOKIE_NAME: &str = "ottla_session";
 
+fn argon2id() -> Argon2<'static> {
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::DEFAULT)
+}
+
+/// The only accepted hash: a well-formed argon2id PHC string.
+fn parse_hash(hash: &str) -> Option<PasswordHash> {
+    PasswordHash::new(hash).ok().filter(|h| h.algorithm.as_str() == "argon2id")
+}
+
+pub fn is_argon2id(hash: &str) -> bool {
+    parse_hash(hash).is_some()
+}
+
 pub fn hash_password(password: &str) -> anyhow::Result<String> {
-    Ok(Argon2::default().hash_password(password.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?.to_string())
+    Ok(argon2id().hash_password(password.as_bytes()).map_err(|e| anyhow::anyhow!("{e}"))?.to_string())
 }
 
 fn verify(password: &str, hash: &str) -> bool {
-    PasswordHash::new(hash).is_ok_and(|h| Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
+    parse_hash(hash).is_some_and(|h| argon2id().verify_password(password.as_bytes(), &h).is_ok())
 }
 
 pub enum Auth {
@@ -191,4 +204,32 @@ pub async fn me(State(s): State<Arc<AppState>>, parts: Parts) -> Json<Me> {
         Auth::Disabled => Me { auth_enabled: false, user: None },
         Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session_user(t)) },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn other(alg: Algorithm) -> String {
+        Argon2::new(alg, Version::V0x13, Params::DEFAULT).hash_password(b"pw").unwrap().to_string()
+    }
+
+    #[test]
+    fn hashes_and_verifies_argon2id() {
+        let h = hash_password("pw").unwrap();
+        assert!(h.starts_with("$argon2id$v=19$"));
+        assert!(is_argon2id(&h));
+        assert!(verify("pw", &h));
+        assert!(!verify("nope", &h));
+    }
+
+    #[test]
+    fn rejects_other_algorithms_even_with_the_right_password() {
+        for alg in [Algorithm::Argon2i, Algorithm::Argon2d] {
+            let h = other(alg);
+            assert!(!is_argon2id(&h));
+            assert!(!verify("pw", &h));
+        }
+        assert!(!is_argon2id("plaintext"));
+    }
 }

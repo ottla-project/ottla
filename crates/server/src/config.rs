@@ -55,10 +55,40 @@ impl Config {
     pub fn load() -> anyhow::Result<Self> {
         let path = std::env::var("OTTLA_CONFIG").unwrap_or_else(|_| "ottla.toml".into());
         let text = std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
-        let cfg: Self = toml::from_str(&text)?;
+        Self::parse(&text)
+    }
+
+    fn parse(text: &str) -> anyhow::Result<Self> {
+        let cfg: Self = toml::from_str(text)?;
         for role in &cfg.roles {
             role.validate()?;
         }
+        if let AuthConfig::Form { users, .. } = &cfg.auth {
+            for u in users {
+                anyhow::ensure!(
+                    crate::auth::is_argon2id(&u.password_hash),
+                    "auth.users: password_hash of {:?} is not an argon2id hash; create one with `ottla hash-password`",
+                    u.name
+                );
+            }
+        }
         Ok(cfg)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_hash(hash: &str) -> anyhow::Result<Config> {
+        Config::parse(&format!("clusters = []\n[auth]\ntype = \"form\"\n[[auth.users]]\nname = \"a\"\npassword_hash = '{hash}'\n"))
+    }
+
+    #[test]
+    fn accepts_only_argon2id_password_hashes() {
+        assert!(with_hash(&crate::auth::hash_password("pw").unwrap()).is_ok());
+        let err = with_hash("$argon2i$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$9sTbSlTio3Biev89thdrlKKiCaYsjjYVJxGAL3swxpQ").unwrap_err();
+        assert!(err.to_string().contains("argon2id"), "{err}");
+        assert!(with_hash("secret").is_err());
     }
 }
