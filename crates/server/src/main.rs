@@ -6,6 +6,7 @@ mod error;
 mod filter;
 mod masking;
 mod mcp;
+mod metrics;
 mod rbac;
 mod registry;
 mod state;
@@ -39,6 +40,8 @@ async fn main() -> anyhow::Result<()> {
 
     let app = Router::new()
         .nest("/api", api::router())
+        .route("/healthz", axum::routing::get(|| async { "ok" }))
+        .route("/metrics", axum::routing::get(metrics::get))
         .route("/mcp", axum::routing::post(mcp::post).get(mcp::get))
         .fallback(web::serve)
         .layer(TraceLayer::new_for_http())

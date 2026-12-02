@@ -155,6 +155,24 @@ function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () =>
   );
 }
 
+/** Kept in this browser. */
+function stored<T>(key: string, initial: T) {
+  let saved = initial;
+  try {
+    saved = JSON.parse(localStorage.getItem(key) ?? 'null') ?? initial;
+  } catch {
+    // Unreadable storage only costs the saved value.
+  }
+  const [box, set] = createSignal({ v: saved });
+  return [() => box().v, (v: T) => (localStorage.setItem(key, JSON.stringify(v)), set({ v }))] as const;
+}
+
+const COLUMNS = ['Partition', 'Offset', 'Timestamp', 'Key', 'Value', 'Headers'] as const;
+/** Clipped cells take their width from the header. */
+const WIDTH: Record<string, string> = { Key: '18%', Value: '48%', Headers: '18%' };
+type Column = (typeof COLUMNS)[number];
+type SavedFilter = { name: string; filter: string };
+
 /** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
 const LIVE_CAP = 1000;
 
@@ -171,6 +189,11 @@ function Messages(props: { c: string; t: Data }) {
   const [untilBy, setUntilBy] = createSignal<SeekBy>(init.has('toOffset') ? 'offset' : init.has('toTs') ? 'timestamp' : '');
   const [until, setUntil] = createSignal(init.get('toOffset') ?? init.get('toTs') ?? '');
   const [keySerde, setKeySerde] = createSignal(init.get('keySerde') ?? '');
+  // Plain text to look for in the key or value; a shorthand for the CEL it becomes.
+  const [text, setText] = createSignal(init.get('q') ?? '');
+  const [saved, setSaved] = stored<SavedFilter[]>('ottla.filters', []);
+  const [columns, setColumns] = stored<Column[]>('ottla.columns', ['Partition', 'Offset', 'Timestamp', 'Key', 'Value']);
+  const shows = (c: Column) => columns().includes(c);
   const [valueSerde, setValueSerde] = createSignal(init.get('valueSerde') ?? '');
   const [filter, setFilter] = createSignal(init.get('filter') ?? '');
 
@@ -229,7 +252,9 @@ function Messages(props: { c: string; t: Data }) {
     if (cursor) qs.set('cursor', Object.entries(cursor).map(([p, o]) => p + ':' + o).join(','));
     else if (!Number.isNaN(seek)) qs.set(seekBy(), String(seek));
     if (!Number.isNaN(to)) qs.set(untilBy() === 'offset' ? 'toOffset' : 'toTimestamp', String(to));
-    if (filter().trim()) qs.set('filter', filter());
+    const needle = JSON.stringify(text().trim());
+    const cel = [text().trim() && `(keyText.contains(${needle}) || valueText.contains(${needle}))`, filter().trim() && `(${filter()})`].filter(Boolean).join(' && ');
+    if (cel) qs.set('filter', cel);
     if (keySerde()) qs.set('keySerde', keySerde());
     if (valueSerde()) qs.set('valueSerde', valueSerde());
 
@@ -240,6 +265,7 @@ function Messages(props: { c: string; t: Data }) {
     if (!Number.isNaN(seek)) url.set(seekBy() === 'offset' ? 'offset' : 'ts', at());
     if (!Number.isNaN(to)) url.set(untilBy() === 'offset' ? 'toOffset' : 'toTs', until());
     if (filter().trim()) url.set('filter', filter());
+    if (text().trim()) url.set('q', text());
     if (keySerde()) url.set('keySerde', keySerde());
     if (valueSerde()) url.set('valueSerde', valueSerde());
     nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
@@ -282,6 +308,15 @@ function Messages(props: { c: string; t: Data }) {
   });
 
   const id = (m: Message) => m.partition + ':' + m.offset;
+  const save = () => {
+    const name = prompt('Name for this filter')?.trim();
+    if (name) setSaved([...saved().filter((f) => f.name !== name), { name, filter: filter() }].sort((a, b) => a.name.localeCompare(b.name)));
+  };
+  const pick = (v: string) => {
+    if (v === '+') save();
+    else if (v.startsWith('-')) setSaved(saved().filter((f) => f.name !== v.slice(1)));
+    else if (v) change(() => setFilter(saved().find((f) => f.name === v)!.filter));
+  };
 
   return (
     <>
@@ -328,6 +363,7 @@ function Messages(props: { c: string; t: Data }) {
         <select aria-label="Value serde" value={valueSerde()} onChange={(e) => change(() => setValueSerde(e.currentTarget.value))}>
           <For each={SERDES}>{([v, label]) => <option value={v}>Value: {label}</option>}</For>
         </select>
+        <input type="search" aria-label="Contains text" placeholder="Contains text" title="Looks in the key and the value" style={{ width: '160px' }} value={text()} onInput={(e) => setText(e.currentTarget.value)} />
         <input
           type="text"
           class="mono grow"
@@ -338,6 +374,12 @@ function Messages(props: { c: string; t: Data }) {
           value={filter()}
           onInput={(e) => setFilter(e.currentTarget.value)}
         />
+        <select aria-label="Saved filters" value="" onChange={(e) => (pick(e.currentTarget.value), (e.currentTarget.value = ''))}>
+          <option value="">Saved filters</option>
+          <For each={saved()}>{(f) => <option value={f.name} title={f.filter}>{f.name}</option>}</For>
+          <Show when={filter().trim()}><option value="+">Save current…</option></Show>
+          <For each={saved()}>{(f) => <option value={'-' + f.name}>Delete {f.name}</option>}</For>
+        </select>
         <Show when={streaming()} fallback={<button class="primary" type="submit">Run</button>}>
           <button type="button" onClick={stop}>Stop</button>
         </Show>
@@ -345,13 +387,23 @@ function Messages(props: { c: string; t: Data }) {
       <div class="row meta">
         <Show when={streaming()}><Mark status="running">{mode() === 'tailing' ? 'Live' : 'Streaming'}</Mark></Show>
         <span>{num(rows().length)} messages · {num(bytes())} B</span>
-        <Show when={filter().trim() && mode() !== 'tailing'}><span>· {num(scanned())} scanned</span></Show>
+        <Show when={(filter().trim() || text().trim()) && mode() !== 'tailing'}><span>· {num(scanned())} scanned</span></Show>
         <Show when={!streaming()}><span>· {(elapsed() / 1000).toFixed(2)} s</span></Show>
         <Show when={mode() === 'tailing' && rows().length >= LIVE_CAP}><span>showing newest {num(LIVE_CAP)}</span></Show>
         <span class="grow" />
         <Show when={mode() !== 'tailing'}>
           <a class="btn" href={`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages/export?${exportQs()}`} download title="Everything the query matches, not just the loaded page">Export CSV</a>
         </Show>
+        <details class="menu">
+          <summary class="btn">Columns</summary>
+          <div>
+            <For each={COLUMNS}>
+              {(c) => (
+                <label class="check"><input type="checkbox" checked={shows(c)} onChange={(e) => setColumns(COLUMNS.filter((x) => (x === c ? e.currentTarget.checked : shows(x))))} />{c}</label>
+              )}
+            </For>
+          </div>
+        </details>
         <button type="button" onClick={() => setProducing(true)}>Produce</button>
       </div>
       <Show when={producing()}><Produce c={props.c} t={props.t} onClose={() => setProducing(false)} onDone={() => mode() !== 'tailing' && run()} /></Show>
@@ -363,22 +415,23 @@ function Messages(props: { c: string; t: Data }) {
       >
         <table>
           <thead>
-            <tr><th class="num">Partition</th><th class="num">Offset</th><th>Timestamp</th><th style={{ width: '18%' }}>Key</th><th style={{ width: '48%' }}>Value</th></tr>
+            <tr><For each={columns()}>{(c) => <th class={c === 'Partition' || c === 'Offset' ? 'num' : undefined} style={{ width: WIDTH[c] }}>{c}</th>}</For></tr>
           </thead>
           <tbody>
             <For each={rows()}>
               {(m) => (
                 <>
                   <tr class={['clickable', { open: open() === id(m) }]} onClick={() => setOpen(open() === id(m) ? undefined : id(m))}>
-                    <td class="num">{m.partition}</td>
-                    <td class="num">{num(m.offset)}</td>
-                    <td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td>
-                    <td class="mono clip">{m.key ?? <span class="meta">null</span>}</td>
-                    <td class="mono clip">{m.value ?? <span class="meta">null</span>}</td>
+                    <Show when={shows('Partition')}><td class="num">{m.partition}</td></Show>
+                    <Show when={shows('Offset')}><td class="num">{num(m.offset)}</td></Show>
+                    <Show when={shows('Timestamp')}><td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td></Show>
+                    <Show when={shows('Key')}><td class="mono clip">{m.key ?? <span class="meta">null</span>}</td></Show>
+                    <Show when={shows('Value')}><td class="mono clip">{m.value ?? <span class="meta">null</span>}</td></Show>
+                    <Show when={shows('Headers')}><td class="mono clip">{m.headers.map((h) => h.key + '=' + (h.value ?? 'null')).join(', ')}</td></Show>
                   </tr>
                   <Show when={open() === id(m)}>
                     <tr class="detail">
-                      <td colspan="5"><Load><Detail c={props.c} topic={props.t.name} m={m} keySerde={keySerde()} valueSerde={valueSerde()} /></Load></td>
+                      <td colspan={columns().length}><Load><Detail c={props.c} topic={props.t.name} m={m} keySerde={keySerde()} valueSerde={valueSerde()} /></Load></td>
                     </tr>
                   </Show>
                 </>

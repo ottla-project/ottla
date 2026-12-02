@@ -54,10 +54,11 @@
 - [x] 끝 경계(`toOffset`/`toTimestamp`, forward·backward 공통; 별도 Range 모드 대신)
 - [x] 스로틀 (클러스터별 `message_bytes_per_sec`, 읽기 하나당 상한)
 - [x] 행 펼침 시 전체 페이로드 요청 (`GET .../messages/{partition}/{offset}`, `truncated`일 때만)
-- [ ] 가상 스크롤, 컬럼 선택
+- [x] 컬럼 선택 (브라우저에 저장)
+- [ ] 가상 스크롤 (페이지 최대 1,000행이라 보류)
 - [x] emitter 통합 테스트 (krafka `test-broker` FakeBroker)
 - [x] CEL 필터 (`filter` 파라미터, `cel` 0.16; 변수 key·value·keyText·valueText·headers·partition·offset·timestamp; 스캔 수 표시)
-- [ ] 텍스트 포함 검색 단축 입력, 저장된 필터
+- [x] 텍스트 포함 검색 단축 입력(`q`), 저장된 필터 (브라우저 localStorage)
 - [x] 내장 serde 1차: String, Base64, Hex, Int/UInt 32·64, UUID (`ottla-serde`, `keySerde`/`valueSerde`, 안 맞으면 텍스트로 대체하고 `fallback` 표시)
 - [x] 내장 serde 2차: Avro embedded, MessagePack, Protobuf raw, MM2 3종(실제 MM2 토픽으로는 미검증). 디코더는 전체 바이트를 받고 결과 텍스트를 자른다
 - [x] `__consumer_offsets` serde: Kafka 4.1 메시지 정의(`consumer_offsets.json`)로 해석, 값 디코더는 키도 받는다. 로컬 4.1에서 확인
@@ -84,7 +85,8 @@
 ## 6. 연동
 - [x] Kafka Connect: 커넥터 목록·상세·생성·설정·일시정지/재개/정지/재시작·태스크 재시작·삭제, 플러그인, 비밀 값 마스킹 (cp-kafka-connect 7.9에서 확인)
 - [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
-- [ ] 메트릭: 스크래핑, 추론 메트릭, 노출, PushGateway, remote write
+- [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
+- [ ] 메트릭: JMX/Prometheus 스크래핑, PushGateway, remote write
 - [ ] 그래프
 - [ ] 전문 검색
 

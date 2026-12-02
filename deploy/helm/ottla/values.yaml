@@ -1,0 +1,33 @@
+image:
+  repository: ottla
+  tag: ""          # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+replicaCount: 1    # sessions live in one process; keep 1 unless auth is off
+
+# ottla.toml. ${NAME} is filled from the environment, so secrets stay out of this file.
+config: |
+  listen = "0.0.0.0:8080"
+
+  [[clusters]]
+  name = "local"
+  bootstrap = "kafka:9092"
+
+# A Secret whose keys become environment variables, for ${NAME} in the config.
+existingSecret: ""
+env: []
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  host: ottla.example.com
+  tls: []
+
+resources: {}
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
