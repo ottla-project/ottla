@@ -35,7 +35,7 @@ function Row(props: { e: ConfigEntry; path: string; editable: boolean; onChange:
   );
 }
 
-/** Config entries of a topic or broker at `path`, edited one entry at a time. */
+/** Config entries of a topic, broker or group at `path`, edited one entry at a time. */
 export function ConfigTable(props: { path: string; editable?: boolean }) {
   const [version, reload] = useReload();
   const entries = createMemo(() => (version(), get<ConfigEntry[]>(props.path)));

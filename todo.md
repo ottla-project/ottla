@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- 남은 것은 아래 체크되지 않은 항목뿐: 실제 클라우드 인증 검증, OpenAPI, share·streams 그룹, Protobuf file serde·WASM 플러그인, 메트릭 스크래핑, LDAP, 동적 설정 편집, ODD
+- 남은 것은 아래 체크되지 않은 항목뿐: 실제 클라우드 인증 검증, OpenAPI, streams 그룹, Protobuf file serde·WASM 플러그인, 메트릭 스크래핑, LDAP, 동적 설정 편집, ODD
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -41,14 +41,15 @@
 - [x] 토픽 목록(서버 페이징·검색)·상세(파티션)
 - [x] 컨슈머 그룹 목록
 - [x] 컨슈머 그룹 상세: 오프셋·lag·멤버 (classic, consumer)
-- [ ] share 그룹 지원 (필수). 현재: 목록에 타입 표시, 상세는 오프셋만, 전부 미검증
-  - [ ] 로컬 테스트 브로커를 Kafka 4.4로 올리기 (`ottla-kafka`; 이미지 태그 존재 여부·share 기능 활성화 설정 확인)
-  - [ ] share 컨슈머를 붙여 실제 그룹으로 검증: 목록·상세·오프셋
-  - [ ] 멤버·할당 표시 (krafka가 ShareGroupDescribe를 지원하는지 확인, 없으면 직접 요청하거나 업스트림 기여)
-  - [ ] lag: share 그룹은 커밋 오프셋이 아니라 SPSO(share-partition start offset) 기준, 그룹 목록의 lag 합계에도 반영
-  - [ ] 오프셋 리셋(AlterShareGroupOffsets)·오프셋 삭제·그룹 삭제
-  - [ ] 그룹 설정 (`share.*` 그룹 config) 조회·수정
-  - [ ] `/metrics`·MCP·CLI에서도 share 그룹이 맞게 나오는지
+- [x] share 그룹 지원: 목록·오프셋·lag·멤버·할당·리셋·오프셋 삭제·그룹 삭제·그룹 설정 (Kafka 4.4.0에서 확인)
+  - [x] 테스트 브로커: `ottla-kafka44` (apache/kafka:4.4.0, `localhost:9094`, share.version=2). `ottla-connect`·`ottla-ksql`이 `ottla-kafka`(4.1)의 네트워크를 쓰고 있어 교체하지 않고 따로 띄움
+  - [x] 멤버·할당: krafka 0.32.1에 ShareGroupDescribe가 없어 `internal` 기능의 연결 풀로 v1 요청을 직접 보냄 (`crates/kafka/src/share.rs`). 미지원 브로커는 멤버 없이 표시
+  - [x] lag: 브로커가 주는 share-partition lag(4.3+), 없으면 end − SPSO. 그룹 목록 합계·`/metrics`에 반영
+  - [x] 오프셋 리셋(AlterShareGroupOffsets), 토픽 단위 오프셋 삭제(`DELETE .../groups/{id}/offsets?topic=`, 일반 그룹도), 그룹 삭제
+  - [x] 그룹 설정 조회·수정 (`.../groups/{id}/config`, Config 탭; 모든 그룹 타입)
+  - [x] `/metrics`(`ottla_group_info`에 `type` 라벨)·MCP·CLI 확인
+  - [ ] krafka에 ShareGroupDescribe admin 호출 기여 후 `internal` 의존 제거
+  - [ ] 미확인: 브로커 여러 대(코디네이터 이동), SASL/ACL 아래의 share 그룹, 4.2 이하의 lag 대체 계산
 - [ ] streams 그룹 상세
 - [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
 - [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)

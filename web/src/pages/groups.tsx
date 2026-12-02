@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { del, enc, get, type Group, type GroupDetail, type GroupLag, post } from '../api';
+import { ConfigTable } from '../config';
 import { Confirm, Empty, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = {
@@ -46,12 +47,12 @@ export function Groups() {
 function Offsets(props: { c: string; g: GroupDetail }) {
   const share = () => props.g.groupType === 'share';
   return (
-    <Show when={props.g.offsets.length} fallback={<Empty>No committed offsets. They appear after the group commits.</Empty>}>
+    <Show when={props.g.offsets.length} fallback={<Empty>{share() ? 'No share-partition state. It appears once a member reads a topic.' : 'No committed offsets. They appear after the group commits.'}</Empty>}>
       <table>
         <thead>
           <tr>
             <th>Topic</th><th class="num">Partition</th><th class="num">{share() ? 'Start offset' : 'Committed'}</th>
-            <th class="num">End offset</th><th class="num">Lag</th><th>Member</th>
+            <th class="num">End offset</th><th class="num">Lag</th><Show when={!share()}><th>Member</th></Show>
           </tr>
         </thead>
         <tbody>
@@ -63,7 +64,7 @@ function Offsets(props: { c: string; g: GroupDetail }) {
                 <td class="num">{num(o.offset)}</td>
                 <td class="num">{num(o.endOffset)}</td>
                 <td class="num">{num(o.lag)}</td>
-                <td class="mono">{o.memberId ?? '–'}</td>
+                <Show when={!share()}><td class="mono">{o.memberId ?? '–'}</td></Show>
               </tr>
             )}
           </For>
@@ -75,7 +76,7 @@ function Offsets(props: { c: string; g: GroupDetail }) {
 
 function Members(props: { g: GroupDetail }) {
   return (
-    <Show when={props.g.membersKnown} fallback={<Empty>Members of {props.g.groupType} groups cannot be listed yet.</Empty>}>
+    <Show when={props.g.membersKnown} fallback={<Empty>This broker cannot describe the members of {props.g.groupType} groups.</Empty>}>
       <Show when={props.g.members.length} fallback={<Empty>No active members. The group is empty.</Empty>}>
         <table>
           <thead><tr><th>Member ID</th><th>Client ID</th><th>Host</th><th>Assigned partitions</th></tr></thead>
@@ -104,6 +105,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
   const [to, setTo] = createSignal('earliest');
   const [value, setValue] = createSignal('');
   const [result, setResult] = createSignal<Record<string, number>>();
+  const [forgetting, setForgetting] = createSignal(false);
   const task = useTask();
   const needsValue = () => ['offset', 'timestamp', 'shift'].includes(to());
   const submit = async (e: Event) => {
@@ -118,6 +120,12 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
     if (ok) props.onDone();
   };
   return (
+    <>
+      <Show when={forgetting()}>
+        <Confirm title="Delete offsets" expect={topic().trim()} action="Delete" onClose={() => setForgetting(false)} onConfirm={() => del(`${props.path}/offsets?topic=${enc(topic().trim())}`).then(props.onDone)}>
+          <div>Deletes what the group has stored for this topic; it starts over there. Kafka refuses while the group still reads the topic.</div>
+        </Confirm>
+      </Show>
     <form class="form" onSubmit={submit}>
       <Show when={props.g.members.length}>
         <div class="notice">The group has active members. Kafka only accepts a reset once every member has left.</div>
@@ -147,8 +155,12 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
       <Show when={result()}>
         {(r) => <div class="notice">New offsets: <span class="mono">{Object.entries(r()).map(([p, o]) => `${p}→${o}`).join(', ')}</span></div>}
       </Show>
-      <div class="row"><button type="submit" class="primary" disabled={task.busy()}>Reset offsets</button></div>
+      <div class="row">
+        <button type="submit" class="primary" disabled={task.busy()}>Reset offsets</button>
+        <button type="button" disabled={!topic().trim()} onClick={() => setForgetting(true)}>Delete offsets…</button>
+      </div>
     </form>
+    </>
   );
 }
 
@@ -165,7 +177,7 @@ export function GroupPage() {
     <Page crumbs={<a href={base()}>Consumer groups</a>} title={params.id} actions={<button onClick={() => setDeleting(true)}>Delete</button>}>
       <Show when={deleting()}>
         <Confirm title="Delete consumer group" expect={params.id!} action="Delete" onClose={() => setDeleting(false)} onConfirm={() => del(path()).then(() => nav(base()))}>
-          <div>Deletes the group and its committed offsets. Kafka refuses while the group has members.</div>
+          <div>Deletes the group and its offsets. Kafka refuses while the group has members.</div>
         </Confirm>
       </Show>
       <Load>
@@ -176,10 +188,11 @@ export function GroupPage() {
           <Stat label="Total lag" value={num(lag())} />
           <Stat label="Coordinator" value={group().coordinator} />
         </div>
-        <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ['reset', 'Reset offsets']]} />
+        <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ['reset', 'Reset offsets'], ['config', 'Config']]} />
         <Show when={!params.tab}><Offsets c={params.c!} g={group()} /></Show>
         <Show when={params.tab === 'members'}><Members g={group()} /></Show>
         <Show when={params.tab === 'reset'}><Reset path={path()} g={group()} onDone={reload} /></Show>
+        <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
       </Load>
     </Page>
   );

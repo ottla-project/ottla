@@ -49,7 +49,7 @@ fn tools() -> Value {
         tool("describe_topic", "Partitions of a topic: leader, replicas, ISR, offsets.", json!({ "cluster": cluster, "topic": { "type": "string" } }), &["cluster", "topic"]),
         tool("topic_config", "Config entries of a topic and where each value comes from.", json!({ "cluster": cluster, "topic": { "type": "string" } }), &["cluster", "topic"]),
         tool("list_consumer_groups", "Consumer groups of a cluster with type and state.", json!({ "cluster": cluster }), &["cluster"]),
-        tool("describe_consumer_group", "Members, committed offsets and lag of a group.", json!({ "cluster": cluster, "group": { "type": "string" } }), &["cluster", "group"]),
+        tool("describe_consumer_group", "Members, offsets and lag of a group; for a share group the offsets are share-partition start offsets.", json!({ "cluster": cluster, "group": { "type": "string" } }), &["cluster", "group"]),
         tool(
             "read_messages",
             "Reads up to 200 records of a topic. Keys and values are previews cut at 2 KB. Returns a cursor for the next page.",
