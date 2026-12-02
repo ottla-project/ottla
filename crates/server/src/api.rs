@@ -6,6 +6,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use ottla_kafka::model::*;
+use ottla_serde::Serde as Format;
 use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::{Stream, StreamExt};
@@ -106,6 +107,12 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
     Ok(Json(t.ok_or_else(|| ApiError::not_found(format!("topic {name}")))?))
 }
 
+fn decoders(key: Format, value: Format) -> Decoders {
+    // String is the backend's default rendering.
+    let decoder = |f: Format| (f != Format::String).then(|| Arc::new(move |b: &[u8]| f.decode(b)) as Decoder);
+    Decoders { key: decoder(key), value: decoder(value) }
+}
+
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
 const MESSAGE_BUFFER: usize = 64;
 
@@ -126,6 +133,10 @@ struct MessagesQuery {
     /// Epoch milliseconds; see [`Until::Timestamp`].
     to_timestamp: Option<i64>,
     limit: Option<usize>,
+    #[serde(default)]
+    key_serde: Format,
+    #[serde(default)]
+    value_serde: Format,
     /// CEL expression; see [`crate::filter`].
     filter: Option<String>,
 }
@@ -156,7 +167,8 @@ impl MessagesQuery {
             (None, None) => None,
             _ => return Err(ApiError::bad_request("give at most one of toOffset, toTimestamp")),
         };
-        Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None })
+        let decode = decoders(self.key_serde, self.value_serde);
+        Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None, decode })
     }
 }
 
@@ -195,9 +207,24 @@ async fn messages(
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
-async fn message(State(s): S, a: Access, Path((c, name, partition, offset)): Path<(String, String, i32, i64)>) -> R<Message> {
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SerdeQuery {
+    #[serde(default)]
+    key_serde: Format,
+    #[serde(default)]
+    value_serde: Format,
+}
+
+async fn message(
+    State(s): S,
+    a: Access,
+    Path((c, name, partition, offset)): Path<(String, String, i32, i64)>,
+    Query(q): Query<SerdeQuery>,
+) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    Ok(Json(s.backend(&c).await?.message(&name, partition, offset).await?))
+    let decode = decoders(q.key_serde, q.value_serde);
+    Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))
 }
 
 async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<GroupDetail> {

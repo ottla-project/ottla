@@ -47,12 +47,15 @@ function Partitions(props: { t: Data }) {
 }
 
 /** The list carries previews; a cut record is fetched whole when its row opens. */
-function Detail(props: { c: string; topic: string; m: Message }) {
+function Detail(props: { c: string; topic: string; m: Message; keySerde: string; valueSerde: string }) {
   const full = createMemo(() =>
-    props.m.truncated ? get<Message>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/messages/${props.m.partition}/${props.m.offset}`) : props.m,
+    props.m.truncated
+      ? get<Message>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/messages/${props.m.partition}/${props.m.offset}`, { keySerde: props.keySerde, valueSerde: props.valueSerde })
+      : props.m,
   );
   return (
     <>
+      <Show when={full().fallback}><div class="meta">Key or value does not fit the selected serde; shown as text.</div></Show>
       <div class="meta">Value · {num(full().valueSize)} B</div>
       <pre>{pretty(full().value)}</pre>
       <div class="meta">Key · {num(full().keySize)} B</div>
@@ -67,6 +70,8 @@ function Detail(props: { c: string; topic: string; m: Message }) {
 
 type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
+/** Empty is the default, string. */
+const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID']];
 /** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
 const LIVE_CAP = 1000;
 
@@ -82,6 +87,8 @@ function Messages(props: { c: string; t: Data }) {
   const [at, setAt] = createSignal(init.get('offset') ?? init.get('ts') ?? '');
   const [untilBy, setUntilBy] = createSignal<SeekBy>(init.has('toOffset') ? 'offset' : init.has('toTs') ? 'timestamp' : '');
   const [until, setUntil] = createSignal(init.get('toOffset') ?? init.get('toTs') ?? '');
+  const [keySerde, setKeySerde] = createSignal(init.get('keySerde') ?? '');
+  const [valueSerde, setValueSerde] = createSignal(init.get('valueSerde') ?? '');
   const [filter, setFilter] = createSignal(init.get('filter') ?? '');
 
   const [rows, setRows] = createSignal<Message[]>([]);
@@ -137,6 +144,8 @@ function Messages(props: { c: string; t: Data }) {
     else if (!Number.isNaN(seek)) qs.set(seekBy(), String(seek));
     if (!Number.isNaN(to)) qs.set(untilBy() === 'offset' ? 'toOffset' : 'toTimestamp', String(to));
     if (filter().trim()) qs.set('filter', filter());
+    if (keySerde()) qs.set('keySerde', keySerde());
+    if (valueSerde()) qs.set('valueSerde', valueSerde());
 
     const url = new URLSearchParams();
     if (mode() !== 'backward') url.set('mode', mode());
@@ -145,6 +154,8 @@ function Messages(props: { c: string; t: Data }) {
     if (!Number.isNaN(seek)) url.set(seekBy() === 'offset' ? 'offset' : 'ts', at());
     if (!Number.isNaN(to)) url.set(untilBy() === 'offset' ? 'toOffset' : 'toTs', until());
     if (filter().trim()) url.set('filter', filter());
+    if (keySerde()) url.set('keySerde', keySerde());
+    if (valueSerde()) url.set('valueSerde', valueSerde());
     nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
 
     started = performance.now();
@@ -220,6 +231,12 @@ function Messages(props: { c: string; t: Data }) {
             <For each={[50, 100, 500, 1000]}>{(n) => <option value={String(n)}>{n} per page</option>}</For>
           </select>
         </Show>
+        <select aria-label="Key serde" value={keySerde()} onChange={(e) => change(() => setKeySerde(e.currentTarget.value))}>
+          <For each={SERDES}>{([v, label]) => <option value={v}>Key: {label}</option>}</For>
+        </select>
+        <select aria-label="Value serde" value={valueSerde()} onChange={(e) => change(() => setValueSerde(e.currentTarget.value))}>
+          <For each={SERDES}>{([v, label]) => <option value={v}>Value: {label}</option>}</For>
+        </select>
         <input
           type="text"
           class="mono grow"
@@ -264,7 +281,7 @@ function Messages(props: { c: string; t: Data }) {
                   </tr>
                   <Show when={open() === id(m)}>
                     <tr class="detail">
-                      <td colspan="5"><Load><Detail c={props.c} topic={props.t.name} m={m} /></Load></td>
+                      <td colspan="5"><Load><Detail c={props.c} topic={props.t.name} m={m} keySerde={keySerde()} valueSerde={valueSerde()} /></Load></td>
                     </tr>
                   </Show>
                 </>

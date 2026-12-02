@@ -72,8 +72,8 @@ impl<B: KafkaBackend> KafkaBackend for Cached<B> {
         self.inner.messages(topic, query, tx).await
     }
 
-    async fn message(&self, topic: &str, partition: i32, offset: i64) -> Result<Message> {
-        self.inner.message(topic, partition, offset).await
+    async fn message(&self, topic: &str, partition: i32, offset: i64, decode: &Decoders) -> Result<Message> {
+        self.inner.message(topic, partition, offset, decode).await
     }
 }
 

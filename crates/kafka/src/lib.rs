@@ -32,5 +32,5 @@ pub trait KafkaBackend: Send + Sync {
     /// Stops as soon as the receiver is dropped.
     async fn messages(&self, topic: &str, query: MessageQuery, tx: Sender<MessageEvent>) -> Result<()>;
     /// One record, untruncated.
-    async fn message(&self, topic: &str, partition: i32, offset: i64) -> Result<Message>;
+    async fn message(&self, topic: &str, partition: i32, offset: i64, decode: &Decoders) -> Result<Message>;
 }

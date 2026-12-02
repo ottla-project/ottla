@@ -889,6 +889,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ottla-serde"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "serde",
+]
+
+[[package]]
 name = "ottla-server"
 version = "0.1.0"
 dependencies = [
@@ -899,6 +907,7 @@ dependencies = [
  "getrandom 0.4.3",
  "mime_guess",
  "ottla-kafka",
+ "ottla-serde",
  "rust-embed",
  "serde",
  "serde_json",

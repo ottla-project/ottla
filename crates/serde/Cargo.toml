@@ -1,0 +1,9 @@
+[package]
+name = "ottla-serde"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }

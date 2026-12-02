@@ -128,6 +128,8 @@ pub struct Message {
     pub headers: Vec<Header>,
     /// Key, value or a header was cut to a preview; fetch the single record for the rest.
     pub truncated: bool,
+    /// The key or value did not fit its decoder and is shown as text instead.
+    pub fallback: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -180,6 +182,16 @@ pub enum Until {
 
 pub type RecordFilter = Arc<dyn Fn(&RecordView) -> bool + Send + Sync>;
 
+/// Renders bytes as text; `None` when they do not fit the format.
+pub type Decoder = Arc<dyn Fn(&[u8]) -> Option<String> + Send + Sync>;
+
+/// Absent means lossy UTF-8.
+#[derive(Clone, Default)]
+pub struct Decoders {
+    pub key: Option<Decoder>,
+    pub value: Option<Decoder>,
+}
+
 #[derive(Clone)]
 pub struct MessageQuery {
     pub mode: Mode,
@@ -192,6 +204,7 @@ pub struct MessageQuery {
     /// Page size, counted in records that pass the filter; ignored when tailing.
     pub limit: usize,
     pub filter: Option<RecordFilter>,
+    pub decode: Decoders,
 }
 
 #[derive(Debug, Clone)]

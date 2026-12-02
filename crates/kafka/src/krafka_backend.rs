@@ -231,9 +231,9 @@ impl KafkaBackend for KrafkaBackend {
         result
     }
 
-    async fn message(&self, topic: &str, partition: i32, offset: i64) -> Result<Message> {
+    async fn message(&self, topic: &str, partition: i32, offset: i64, decode: &Decoders) -> Result<Message> {
         let consumer = self.kafka.consumer_without_group().build().await?;
-        let result = emit::one(&consumer, topic, partition, offset).await;
+        let result = emit::one(&consumer, topic, partition, offset, decode).await;
         consumer.close().await?;
         result?.ok_or_else(|| Error::NotFound(format!("message {topic}-{partition}@{offset}")))
     }
@@ -269,7 +269,7 @@ mod tests {
     }
 
     fn query(mode: Mode, seek: Option<Seek>, limit: usize) -> MessageQuery {
-        MessageQuery { mode, partitions: vec![], seek, until: None, limit, filter: None }
+        MessageQuery { mode, partitions: vec![], seek, until: None, limit, filter: None, decode: Decoders::default() }
     }
 
     /// Values in arrival order, and the closing event.
@@ -419,6 +419,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn decoders_render_and_fall_back_to_text() {
+        let (_broker, b) = seeded(&[1]).await;
+        let producer = b.kafka.producer().build().await.unwrap();
+        let _ = producer.send(Record::new(TOPIC, 42i64.to_be_bytes().to_vec()).partition(0)).await.unwrap();
+        let int64: Decoder = std::sync::Arc::new(|b| Some(i64::from_be_bytes(b.try_into().ok()?).to_string()));
+        let decode = Decoders { key: Some(int64.clone()), value: Some(int64) };
+
+        let (values, _) = read(&b, MessageQuery { decode: decode.clone(), ..query(Mode::Backward, None, 2) }).await;
+        assert_eq!(values, ["42", "0-0"]);
+        // A null key is not a failed decode.
+        assert!(!b.message(TOPIC, 0, 1, &decode).await.unwrap().fallback);
+        assert!(b.message(TOPIC, 0, 0, &decode).await.unwrap().fallback);
+    }
+
+    #[tokio::test]
     async fn fetches_one_record_whole() {
         let (_broker, b) = seeded(&[1]).await;
         let big = "x".repeat(5000);
@@ -427,7 +442,7 @@ mod tests {
 
         let (values, _) = read(&b, query(Mode::Backward, None, 1)).await;
         assert_eq!(values[0].len(), 2048);
-        let m = b.message(TOPIC, 0, 1).await.unwrap();
+        let m = b.message(TOPIC, 0, 1, &Decoders::default()).await.unwrap();
         assert_eq!(m.value.as_deref(), Some(big.as_str()));
         assert_eq!((m.headers[0].key.as_str(), m.headers[0].value.as_deref(), m.truncated), ("h", Some("v"), false));
     }

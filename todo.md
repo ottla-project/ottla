@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 내장 serde)
+- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 내장 serde 나머지, 스로틀)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -56,7 +56,8 @@
 - [x] emitter 통합 테스트 (krafka `test-broker` FakeBroker)
 - [x] CEL 필터 (`filter` 파라미터, `cel` 0.16; 변수 key·value·keyText·valueText·headers·partition·offset·timestamp; 스캔 수 표시)
 - [ ] 텍스트 포함 검색 단축 입력, 저장된 필터
-- [ ] 내장 serde
+- [x] 내장 serde 1차: String, Base64, Hex, Int/UInt 32·64, UUID (`ottla-serde`, `keySerde`/`valueSerde`, 안 맞으면 텍스트로 대체하고 `fallback` 표시)
+- [ ] 내장 serde 나머지: Avro embedded, Protobuf file/raw, MessagePack, `__consumer_offsets`, MM2 3종, Struct
 - [ ] 데이터 마스킹
 - [ ] 발행
 - [ ] CSV 내보내기
