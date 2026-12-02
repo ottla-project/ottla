@@ -10,6 +10,11 @@ use serde_json::Value as Json;
 
 use crate::reader::Reader;
 
+/// Frames a payload with its schema id.
+pub fn frame(id: u32, payload: &[u8]) -> Vec<u8> {
+    [&[0u8][..], &id.to_be_bytes(), payload].concat()
+}
+
 /// Splits framed bytes into the schema id and the payload.
 pub fn split(b: &[u8]) -> Option<(u32, &[u8])> {
     match b {
@@ -100,6 +105,27 @@ impl Parsed {
             }
         }
     }
+
+    /// The payload for JSON text. Avro takes plain JSON (a union value is written bare, not tagged);
+    /// Protobuf writes the schema's first message.
+    pub fn encode(&self, json: &str) -> Result<Vec<u8>, String> {
+        let value: Json = serde_json::from_str(json).map_err(|e| format!("not JSON: {e}"))?;
+        match self {
+            Self::Avro(schemas) => {
+                let schema = schemas.last().ok_or("no schema")?;
+                let resolved = apache_avro::types::Value::try_from(value).map_err(|e| e.to_string())?.resolve_schemata(schema, schemas.iter().collect()).map_err(|e| e.to_string())?;
+                #[allow(deprecated)]
+                apache_avro::to_avro_datum_schemata(schema, schemas.iter().collect(), resolved).map_err(|e| e.to_string())
+            }
+            Self::Json => Ok(value.to_string().into_bytes()),
+            Self::Protobuf(messages) => {
+                use prost_reflect::prost::Message;
+                let desc = messages.first().ok_or("the schema declares no message")?.clone();
+                let message = DynamicMessage::deserialize(desc, value).map_err(|e| e.to_string())?;
+                Ok([&[0u8][..], &message.encode_to_vec()].concat())
+            }
+        }
+    }
 }
 
 fn zigzag(n: u64) -> i64 {
@@ -156,6 +182,25 @@ mod tests {
         assert_eq!(p.decode(&[0, 0x0a, 1, b'z']).unwrap(), r#"{"x":"z"}"#);
         assert_eq!(p.decode(&[4, 2, 0, 0x08, 3]).unwrap(), r#"{"qty":3}"#);
         assert_eq!(p.decode(&[2, 8, 0]), None);
+    }
+
+    #[test]
+    fn encodes_what_it_decodes() {
+        let avro = Parsed::new("AVRO", r#"{"type":"record","name":"U","fields":[{"name":"name","type":"string"},{"name":"age","type":["null","int"],"default":null}]}"#, vec![]).unwrap();
+        for json in [r#"{"name":"amy","age":3}"#, r#"{"name":"amy","age":null}"#] {
+            assert_eq!(avro.decode(&avro.encode(json).unwrap()).unwrap(), json);
+        }
+        assert!(avro.encode(r#"{"name":1}"#).is_err());
+        assert!(avro.encode("nope").is_err());
+
+        let proto = Parsed::new("PROTOBUF", "syntax = \"proto3\"; message Order { string id = 1; int32 qty = 2; }", vec![]).unwrap();
+        let bytes = proto.encode(r#"{"id":"A","qty":2}"#).unwrap();
+        assert_eq!(bytes, [0, 0x0a, 1, b'A', 0x10, 2]);
+        assert_eq!(proto.decode(&bytes).unwrap(), r#"{"id":"A","qty":2}"#);
+        assert!(proto.encode(r#"{"nope":1}"#).is_err());
+
+        assert_eq!(Parsed::new("JSON", "{}", vec![]).unwrap().encode(r#"{ "a": 1 }"#).unwrap(), br#"{"a":1}"#);
+        assert_eq!(split(&frame(258, &[9])), Some((258, &[9u8][..])));
     }
 
     #[test]

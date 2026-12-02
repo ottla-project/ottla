@@ -29,13 +29,19 @@ pub struct Body {
 
 pub async fn produce(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Json(b): Json<Body>) -> R<Produced> {
     a.check(&c, Resource::Topic, Action::MessagesProduce, &name)?;
-    let encode = |f: Format, text: Option<String>, what: &str| {
-        text.map(|t| f.encode(&t).map_err(|e| ApiError::bad_request(format!("{what}: {e}")))).transpose()
+    // Schema Registry writes with the latest schema of the subject TopicNameStrategy gives: <topic>-key, <topic>-value.
+    let encode = async |f: Format, text: Option<String>, what: &str| -> Result<Option<Vec<u8>>, ApiError> {
+        let Some(t) = text else { return Ok(None) };
+        let bytes = match f {
+            Format::SchemaRegistry => s.registry(&c)?.encode(&format!("{name}-{what}"), &t).await,
+            _ => f.encode(&t),
+        };
+        bytes.map(Some).map_err(|e| ApiError::bad_request(format!("{what}: {e}")))
     };
     let record = ProduceRecord {
         partition: b.partition,
-        key: encode(b.key_serde, b.key, "key")?,
-        value: encode(b.value_serde, b.value, "value")?,
+        key: encode(b.key_serde, b.key, "key").await?,
+        value: encode(b.value_serde, b.value, "value").await?,
         headers: b.headers.into_iter().map(|h| (h.key, h.value.map(String::into_bytes))).collect(),
         timestamp: b.timestamp,
     };

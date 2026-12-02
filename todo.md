@@ -70,7 +70,7 @@
 ## 4. 스키마
 - [x] Schema Registry CRUD, 호환성 (`ottla-integr`, `schema_registry = { url }`; Redpanda SR에서 확인; 버전 diff)
 - [x] SR serde: Avro, Protobuf, JSON Schema, 참조 해석 (`schema-registry` serde, 읽기 전용; Avro만 실제 SR로 확인, Protobuf·참조는 단위 테스트)
-- [ ] SR serde로 발행 (인코딩)
+- [x] SR serde로 발행: `<topic>-key|value` 최신 스키마로 JSON 인코딩 (Avro·JSON·Protobuf 첫 메시지; Redpanda에서 Avro 확인)
 - [ ] WASM serde 플러그인
 
 ## 5. 관리

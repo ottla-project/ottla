@@ -55,6 +55,17 @@ impl Registry {
         parsed
     }
 
+    /// Frames JSON text in the latest schema of `subject`.
+    pub async fn encode(&self, subject: &str, json: &str) -> Result<Vec<u8>, String> {
+        let latest = self.client.version(subject, "latest").await.map_err(|e| format!("subject {subject}: {e}"))?;
+        let parsed = match self.cached(latest.id) {
+            Some(p) => p,
+            None => self.load(latest.id).await,
+        };
+        let payload = parsed.ok_or_else(|| format!("schema {} of {subject} is not usable", latest.id))?.encode(json)?;
+        Ok(registry::frame(latest.id, &payload))
+    }
+
     /// Decodes registry-framed bytes. A schema seen for the first time is fetched in place,
     /// blocking this worker thread for the round trip; after that it is a map lookup.
     pub fn decoder(self: &Arc<Self>) -> Decoder {

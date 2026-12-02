@@ -119,7 +119,7 @@ impl Serde {
             Self::UInt32 => t.parse::<u32>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
             Self::UInt64 => t.parse::<u64>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
             Self::Uuid => unhex(&t.replace('-', "")).filter(|b| b.len() == 16).ok_or_else(bad),
-            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde or uuid")),
+            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde, uuid or schema-registry")),
         }
     }
 }
