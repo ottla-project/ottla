@@ -2,7 +2,7 @@ import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
 import { ConfigTable } from '../config';
-import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function pretty(s: string | null) {
   if (s == null) return 'null';
@@ -494,6 +494,84 @@ function AddPartitions(props: { path: string; current: number; onClose: () => vo
   );
 }
 
+type Sizes = { min: number; max: number; sum: number };
+type AnalysisData = {
+  messages: number; cut: boolean; partial: boolean; minTimestamp: number | null; maxTimestamp: number | null;
+  nullKeys: number; nullValues: number; withHeaders: number; keySize: Sizes; valueSize: Sizes;
+  distinctKeys: number; distinctKeysCapped: boolean; topKeys: [string, number][];
+  partitions: Record<string, { messages: number; bytes: number; minOffset: number; maxOffset: number }>;
+  hourly: Record<string, number>;
+};
+
+function Analysis(props: { path: string }) {
+  const [sample, setSample] = createSignal(10000);
+  const [version, reload] = useReload();
+  const data = createMemo(() => (version(), get<AnalysisData>(props.path + '/analysis', { sample: String(sample()) })));
+  const size = (s: Sizes, n: number) => (n ? `${bytes(s.min)} / ${bytes(Math.round(s.sum / n))} / ${bytes(s.max)}` : '–');
+  const peak = () => Math.max(1, ...Object.values(data().hourly));
+  return (
+    <>
+      <div class="row">
+        <select aria-label="Sample" value={String(sample())} onChange={(e) => setSample(Number(e.currentTarget.value))}>
+          <For each={[1000, 10000, 50000, 200000]}>{(n) => <option value={String(n)}>Newest {num(n)}</option>}</For>
+        </select>
+        <button onClick={reload}>Run again</button>
+        <span class="meta">Reads the records themselves, so a large sample takes a while. Stops after 30 s.</span>
+      </div>
+      <Load>
+        <Show when={data().partial}><div class="notice">Some partitions did not answer in time. The result is incomplete.</div></Show>
+        <Show when={data().messages} fallback={<Empty>No messages.</Empty>}>
+          <div class="stats">
+            <Stat label={data().cut ? 'Messages (sample)' : 'Messages (all)'} value={num(data().messages)} />
+            <Stat label="Distinct keys" value={(data().distinctKeysCapped ? '≥ ' : '') + num(data().distinctKeys)} />
+            <Stat label="Null keys" value={num(data().nullKeys)} />
+            <Stat label="Tombstones" value={num(data().nullValues)} />
+            <Stat label="With headers" value={num(data().withHeaders)} />
+          </div>
+          <table>
+            <tbody>
+              <tr><th>Time span</th><td class="mono">{time(data().minTimestamp!)} – {time(data().maxTimestamp!)}</td></tr>
+              <tr><th>Key size, min / avg / max</th><td class="mono">{size(data().keySize, data().messages - data().nullKeys)}</td></tr>
+              <tr><th>Value size, min / avg / max</th><td class="mono">{size(data().valueSize, data().messages - data().nullValues)}</td></tr>
+              <tr><th>Total size</th><td class="mono">{bytes(data().keySize.sum + data().valueSize.sum)}</td></tr>
+            </tbody>
+          </table>
+          <h3>Partitions</h3>
+          <table>
+            <thead><tr><th class="num">Partition</th><th class="num">Messages</th><th class="num">Size</th><th class="num">First offset</th><th class="num">Last offset</th></tr></thead>
+            <tbody>
+              <For each={Object.entries(data().partitions)}>
+                {([p, s]) => <tr><td class="num">{p}</td><td class="num">{num(s.messages)}</td><td class="num">{bytes(s.bytes)}</td><td class="num">{num(s.minOffset)}</td><td class="num">{num(s.maxOffset)}</td></tr>}
+              </For>
+            </tbody>
+          </table>
+          <h3>Messages per hour</h3>
+          <table>
+            <tbody>
+              <For each={Object.entries(data().hourly)}>
+                {([h, n]) => (
+                  <tr>
+                    <td class="mono" style={{ width: '170px', 'white-space': 'nowrap' }}>{time(Number(h)).slice(0, 13)}:00</td>
+                    <td class="num" style={{ width: '90px' }}>{num(n)}</td>
+                    <td><div class="bar" style={{ width: (n / peak()) * 100 + '%' }} /></td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+          <Show when={data().topKeys.length}>
+            <h3>Most frequent keys</h3>
+            <table>
+              <thead><tr><th>Key</th><th class="num">Messages</th></tr></thead>
+              <tbody><For each={data().topKeys}>{([k, n]) => <tr><td class="mono clip">{k}</td><td class="num" style={{ width: '120px' }}>{num(n)}</td></tr>}</For></tbody>
+            </table>
+          </Show>
+        </Show>
+      </Load>
+    </>
+  );
+}
+
 export function Topic() {
   const params = useParams();
   const nav = useNavigate();
@@ -515,7 +593,7 @@ export function Topic() {
         </div>
       }
     >
-      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['config', 'Config']]} />
+      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['config', 'Config'], ['analysis', 'Analysis']]} />
       <Show when={dialog() === 'purge'}>
         <Confirm title="Purge topic" expect={params.name!} action="Purge" onClose={close} onConfirm={() => del(path() + '/messages').then(reload)}>
           <div>Deletes every record in every partition. Offsets keep counting from where they were.</div>
@@ -528,6 +606,7 @@ export function Topic() {
       </Show>
       <Show when={params.tab === 'consumers'}><Consumers c={params.c!} topic={params.name!} /></Show>
       <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
+      <Show when={params.tab === 'analysis'}><Analysis path={path()} /></Show>
       <Load>
         <Show when={dialog() === 'partitions'}>
           <AddPartitions path={path()} current={topic().partitions.length} onClose={close} onDone={() => (close(), reload())} />

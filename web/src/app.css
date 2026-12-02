@@ -102,3 +102,4 @@ details.menu { position: relative; }
 details.menu > summary { list-style: none; cursor: pointer; }
 details.menu > summary::-webkit-details-marker { display: none; }
 details.menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: grid; gap: 6px; padding: 10px 12px; background: var(--canvas); border: 1px solid var(--line-strong); border-radius: 6px; white-space: nowrap; }
+.bar { height: 10px; min-width: 1px; background: var(--primary); }

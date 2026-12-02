@@ -20,6 +20,7 @@ use crate::registry::Registry;
 use crate::state::AppState;
 
 pub(crate) mod admin;
+mod analysis;
 mod connect;
 mod export;
 mod ksql;
@@ -45,6 +46,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/topics/{name}/groups", get(admin::topic_groups))
         .route("/clusters/{c}/topics/{name}/messages", get(messages).post(produce::produce).delete(admin::delete_records))
         .route("/clusters/{c}/topics/{name}/messages/export", get(export::csv))
+        .route("/clusters/{c}/topics/{name}/analysis", get(analysis::run))
         .route("/clusters/{c}/topics/{name}/messages/{partition}/{offset}", get(message))
         .route("/clusters/{c}/groups", get(groups))
         .route("/clusters/{c}/groups/{id}", get(group).delete(admin::delete_group))

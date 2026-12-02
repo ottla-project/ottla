@@ -23,7 +23,7 @@
 
 ## 1. 뼈대
 - [x] 워크스페이스, crate 구조 (`ottla-kafka`, `ottla-server`)
-- [ ] CI
+- [x] CI: GitHub Actions (프론트 빌드, clippy, test, 이미지 빌드). rustfmt 검사는 코드가 기본 스타일과 달라 제외
 - [x] 설정 로더 (`ottla.toml`, `${ENV}` 치환)
 - [x] 클러스터 팩토리 (`KafkaBackend` trait, 지연 연결)
 - [x] 인증: 비활성, 로그인 폼 (argon2id 고정, 세션 쿠키, `ottla hash-password`)
@@ -80,7 +80,7 @@
 - [x] 쿼터
 - [x] 파티션 재할당(목록·시작·취소, 선호 리더 선출 API; 단일 브로커라 실제 이동은 미검증)
 - [x] 오프셋 리셋(earliest·latest·offset·timestamp·shift), 그룹 삭제
-- [ ] 토픽 분석
+- [x] 토픽 분석: 최신 N건 표본의 크기·null·고유 키·파티션별·시간대별 통계
 
 ## 6. 연동
 - [x] Kafka Connect: 커넥터 목록·상세·생성·설정·일시정지/재개/정지/재시작·태스크 재시작·삭제, 플러그인, 비밀 값 마스킹 (cp-kafka-connect 7.9에서 확인)
@@ -97,7 +97,7 @@
 - [ ] 동적 설정 UI, 설정 마법사
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)
 - [ ] ODD
-- [ ] Docker 이미지, Helm 차트
+- [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)
 
 ## 후순위
 - [ ] `ottla` CLI (`argocd` CLI 방식: 서버 API 클라이언트, 로그인·컨텍스트). REST API와 API 토큰 인증이 선행
