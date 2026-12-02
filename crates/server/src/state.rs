@@ -8,6 +8,7 @@ use tokio::sync::OnceCell;
 use crate::auth::Auth;
 use crate::config::{ClusterConfig, Config};
 use crate::error::ApiError;
+use crate::masking::Masks;
 use crate::rbac::Rbac;
 
 /// How stale cluster-wide listings may be.
@@ -34,6 +35,11 @@ impl AppState {
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {
         self.clusters.iter().map(|c| &c.config)
+    }
+
+    /// No masks for an unknown cluster: its reads fail anyway.
+    pub fn masks(&self, cluster: &str, topic: &str) -> Masks {
+        self.index.get(cluster).map_or_else(Masks::default, |i| Masks::for_topic(&self.clusters[*i].config.masking, topic))
     }
 
     /// Connects on first use; a failed connect is retried on the next call.

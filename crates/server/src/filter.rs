@@ -3,6 +3,8 @@
 //! Variables: `key` and `value` (parsed JSON when they are JSON, else text, null when absent),
 //! `keyText` and `valueText` (always text), `headers` (name to text), `partition`, `offset`,
 //! `timestamp` (epoch milliseconds).
+//!
+//! Where a mask covers the topic, the filter sees the masked key and value, so matching cannot probe what is hidden.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,40 +13,50 @@ use cel::{Context, Env, Program, RuntimeOptions, Value};
 use ottla_kafka::model::{RecordFilter, RecordView};
 use serde_json::Value as Json;
 
+use crate::masking::{Mask, Masks};
+
 /// Comprehension steps one record may cost, so a filter cannot stall a read.
 const MAX_ITERATIONS: u64 = 10_000;
 
 pub struct Filter {
     env: Arc<Env>,
     program: Program,
+    masks: Masks,
 }
 
-fn text(b: Option<&[u8]>) -> Json {
-    b.map_or(Json::Null, |b| Json::String(String::from_utf8_lossy(b).into_owned()))
+fn shown(b: Option<&[u8]>, mask: &Option<Mask>) -> Option<String> {
+    let s = String::from_utf8_lossy(b?);
+    Some(mask.as_ref().map_or_else(|| s.to_string(), |m| m.apply(&s)))
 }
 
-fn parsed(b: Option<&[u8]>) -> Json {
-    b.and_then(|b| serde_json::from_slice(b).ok()).unwrap_or_else(|| text(b))
+fn text(s: Option<&str>) -> Json {
+    s.map_or(Json::Null, Json::from)
+}
+
+fn parsed(s: Option<&str>) -> Json {
+    s.and_then(|s| serde_json::from_str(s).ok()).unwrap_or_else(|| text(s))
 }
 
 impl Filter {
-    pub fn compile(source: &str) -> Result<Self, String> {
+    pub fn compile(source: &str, masks: Masks) -> Result<Self, String> {
         let mut env = Env::stdlib();
         env.set_options(RuntimeOptions::default().with_max_iterations(MAX_ITERATIONS));
         let program = env.compile(source).map_err(|e| format!("filter: {e}"))?;
-        Ok(Self { env: Arc::new(env), program })
+        Ok(Self { env: Arc::new(env), program, masks })
     }
 
     /// A record matches only when the expression is `true`; an evaluation error
     /// (say, a field this record lacks) is a non-match, not a failed read.
     pub fn matches(&self, r: &RecordView) -> bool {
         let mut ctx = Context::with_env(self.env.clone());
-        let headers: HashMap<&str, Json> = r.headers.iter().map(|(k, v)| (*k, text(*v))).collect();
+        let headers: HashMap<&str, Json> = r.headers.iter().map(|(k, v)| (*k, text(shown(*v, &None).as_deref()))).collect();
+        let (key, value) = (shown(r.key, &self.masks.key), shown(r.value, &self.masks.value));
+        let (key, value) = (key.as_deref(), value.as_deref());
         let bound = ctx
-            .add_variable("key", parsed(r.key))
-            .and_then(|()| ctx.add_variable("value", parsed(r.value)))
-            .and_then(|()| ctx.add_variable("keyText", text(r.key)))
-            .and_then(|()| ctx.add_variable("valueText", text(r.value)))
+            .add_variable("key", parsed(key))
+            .and_then(|()| ctx.add_variable("value", parsed(value)))
+            .and_then(|()| ctx.add_variable("keyText", text(key)))
+            .and_then(|()| ctx.add_variable("valueText", text(value)))
             .is_ok()
             && ctx.add_variable("headers", headers).is_ok();
         ctx.add_variable_from_value("partition", r.partition as i64);
@@ -65,7 +77,22 @@ mod tests {
     fn matches(source: &str, key: Option<&str>, value: Option<&str>) -> bool {
         let headers = vec![("trace", Some(&b"abc"[..]))];
         let r = RecordView { partition: 2, offset: 40, timestamp: 1000, key: key.map(str::as_bytes), value: value.map(str::as_bytes), headers };
-        Filter::compile(source).unwrap().matches(&r)
+        Filter::compile(source, Masks::default()).unwrap().matches(&r)
+    }
+
+    #[test]
+    fn sees_only_the_masked_value() {
+        #[derive(serde::Deserialize)]
+        struct C {
+            masking: Vec<crate::masking::Rule>,
+        }
+        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\nfields = [\"card\"]\ntopic_values = \"*\"").unwrap();
+        let masks = Masks::for_topic(&c.masking, "t");
+        let value = br#"{"card":"A1","n":3}"#;
+        let r = RecordView { partition: 0, offset: 0, timestamp: 0, key: None, value: Some(value), headers: vec![] };
+        let matches = |source| Filter::compile(source, masks.clone()).unwrap().matches(&r);
+        assert!(matches("value.card == 'Xn' && value.n == 3"));
+        assert!(!matches("value.card == 'A1' || valueText.contains('A1')"));
     }
 
     #[test]
@@ -102,7 +129,7 @@ mod tests {
 
     #[test]
     fn syntax_errors_are_reported() {
-        let Err(e) = Filter::compile("value.amount >") else { panic!("compiled") };
+        let Err(e) = Filter::compile("value.amount >", Masks::default()) else { panic!("compiled") };
         assert!(e.starts_with("filter: "), "{e}");
     }
 }

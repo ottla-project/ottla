@@ -3,6 +3,7 @@ mod auth;
 mod config;
 mod error;
 mod filter;
+mod masking;
 mod rbac;
 mod state;
 mod web;

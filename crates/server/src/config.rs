@@ -1,5 +1,6 @@
 use serde::Deserialize;
 
+use crate::masking::Rule;
 use crate::rbac::Role;
 
 #[derive(Debug, Deserialize)]
@@ -21,6 +22,9 @@ pub struct ClusterConfig {
     /// Cap on each message read, in key and value bytes per second; 0 means none.
     #[serde(default)]
     pub message_bytes_per_sec: u64,
+    /// See [`crate::masking`].
+    #[serde(default)]
+    pub masking: Vec<Rule>,
 }
 
 #[derive(Debug, Default, Deserialize)]

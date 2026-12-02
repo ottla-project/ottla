@@ -4,6 +4,17 @@ listen = "127.0.0.1:8080"
 name = "local"
 bootstrap = "localhost:9092"
 # message_bytes_per_sec = 1048576   # cap on each message read; default none
+#
+# Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
+# type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
+#         mask (keep the shape: X for upper case, x lower, n digit, - other)
+# fields: names matched at any depth of JSON; every field when left out.
+#         Text that is not JSON is treated whole.
+#
+# [[clusters.masking]]
+# type = "mask"
+# fields = ["card", "ssn"]
+# topic_values = "payments*"        # topic glob for values; topic_keys for keys
 
 # Sign-in. Without this block everyone has full access.
 # Hash a password with: echo 'secret' | ottla hash-password

@@ -14,6 +14,7 @@ use tokio_stream::{Stream, StreamExt};
 use crate::auth::{self, Access};
 use crate::error::ApiError;
 use crate::filter::Filter;
+use crate::masking::{Mask, Masks};
 use crate::rbac::{Action, Resource};
 use crate::state::AppState;
 
@@ -107,12 +108,41 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
     Ok(Json(t.ok_or_else(|| ApiError::not_found(format!("topic {name}")))?))
 }
 
-fn decoders(key: Format, value: Format) -> Decoders {
-    // String is the backend's default rendering.
-    let text = |f: Format| f != Format::String;
-    Decoders {
-        key: text(key).then(|| Arc::new(move |b: &[u8], _: Option<&[u8]>| key.decode(Part::Key, b)) as Decoder),
-        value: text(value).then(|| Arc::new(move |b: &[u8], key: Option<&[u8]>| value.decode(Part::Value { key }, b)) as Decoder),
+/// Serde, then mask. Under a mask nothing may fall back to the backend's raw text,
+/// so bytes that do not fit the serde are masked as plain text instead.
+fn decoders(key: Format, value: Format, masks: Masks) -> Decoders {
+    fn decoder(f: Format, mask: Option<Mask>, value: bool) -> Option<Decoder> {
+        // Unmasked String is the backend's default rendering.
+        (f != Format::String || mask.is_some()).then(|| {
+            Arc::new(move |b: &[u8], key: Option<&[u8]>| {
+                let text = f.decode(if value { Part::Value { key } } else { Part::Key }, b);
+                match &mask {
+                    Some(m) => Some(m.apply(&text.unwrap_or_else(|| String::from_utf8_lossy(b).into_owned()))),
+                    None => text,
+                }
+            }) as Decoder
+        })
+    }
+    Decoders { key: decoder(key, masks.key, false), value: decoder(value, masks.value, true) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mask_also_covers_bytes_the_serde_rejects() {
+        #[derive(Deserialize)]
+        struct C {
+            masking: Vec<crate::masking::Rule>,
+        }
+        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\ntopic_values = \"*\"").unwrap();
+        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"));
+        let value = d.value.unwrap();
+        assert_eq!(value(&7i32.to_be_bytes(), None).unwrap(), "n");
+        assert_eq!(value(b"Ab1", None).unwrap(), "Xxn");
+        // Keys are not covered here: a misfit is reported, to be shown as text.
+        assert_eq!(d.key.unwrap()(b"Ab1", None), None);
     }
 }
 
@@ -145,7 +175,7 @@ struct MessagesQuery {
 }
 
 impl MessagesQuery {
-    fn parse(self) -> Result<MessageQuery, ApiError> {
+    fn parse(self, masks: Masks) -> Result<MessageQuery, ApiError> {
         fn num<T: std::str::FromStr>(s: &str) -> Result<T, ApiError> {
             s.trim().parse().map_err(|_| ApiError::bad_request(format!("not a number: {s:?}")))
         }
@@ -170,7 +200,7 @@ impl MessagesQuery {
             (None, None) => None,
             _ => return Err(ApiError::bad_request("give at most one of toOffset, toTimestamp")),
         };
-        let decode = decoders(self.key_serde, self.value_serde);
+        let decode = decoders(self.key_serde, self.value_serde, masks);
         Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None, decode })
     }
 }
@@ -184,8 +214,9 @@ async fn messages(
     Query(mut q): Query<MessagesQuery>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f));
-    let mut query = q.parse()?;
+    let masks = s.masks(&c, &name);
+    let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
+    let mut query = q.parse(masks)?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     tokio::spawn(async move {
@@ -226,7 +257,7 @@ async fn message(
     Query(q): Query<SerdeQuery>,
 ) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    let decode = decoders(q.key_serde, q.value_serde);
+    let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name));
     Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))
 }
 
