@@ -3,7 +3,7 @@ import { createMemo, For } from 'solid-js';
 import { enc, get, type Overview as Data } from '../api';
 import { Load, Mark, num, Page, Stat } from '../ui';
 
-function BrokerTable(props: { o: Data }) {
+function BrokerTable(props: { c: string; o: Data }) {
   return (
     <table>
       <thead><tr><th class="num">ID</th><th>Host</th><th>Rack</th><th>Role</th></tr></thead>
@@ -11,7 +11,7 @@ function BrokerTable(props: { o: Data }) {
         <For each={props.o.brokers}>
           {(b) => (
             <tr>
-              <td class="num">{b.id}</td>
+              <td class="num"><a href={`/c/${enc(props.c)}/brokers/${b.id}`}>{b.id}</a></td>
               <td class="mono">{b.host}:{b.port}</td>
               <td>{b.rack ?? '–'}</td>
               <td>{b.id === props.o.controllerId ? <Mark>controller</Mark> : ''}</td>
@@ -37,18 +37,8 @@ export function Overview() {
         </div>
         <div class="meta">Cluster ID {o().clusterId}</div>
         <h2>Brokers</h2>
-        <BrokerTable o={o()} />
+        <BrokerTable c={params.c!} o={o()} />
       </Load>
-    </Page>
-  );
-}
-
-export function Brokers() {
-  const params = useParams();
-  const o = createMemo(() => get<Data>('/clusters/' + enc(params.c!)));
-  return (
-    <Page crumbs={params.c} title="Brokers">
-      <Load><BrokerTable o={o()} /></Load>
     </Page>
   );
 }

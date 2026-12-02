@@ -1,7 +1,8 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
-import { enc, get, type Message, type MessagesDone, post, type Topic as Data } from '../api';
-import { Drawer, Empty, Field, Load, Mark, num, Page, Stat, Tabs, time, useTask } from '../ui';
+import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
+import { ConfigTable } from '../config';
+import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function pretty(s: string | null) {
   if (s == null) return 'null';
@@ -395,17 +396,91 @@ function Messages(props: { c: string; t: Data }) {
   );
 }
 
+function Consumers(props: { c: string; topic: string }) {
+  const groups = createMemo(() => get<TopicGroup[]>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/groups`));
+  return (
+    <Load>
+      <Show when={groups().length} fallback={<Empty>No group has committed offsets for this topic.</Empty>}>
+        <table>
+          <thead><tr><th>Group</th><th>State</th><th class="num">Lag</th></tr></thead>
+          <tbody>
+            <For each={groups()}>
+              {(g) => (
+                <tr>
+                  <td><a href={`/c/${enc(props.c)}/groups/${enc(g.id)}`}>{g.id}</a></td>
+                  <td>{g.state ?? 'Unknown'}</td>
+                  <td class="num">{num(g.lag)}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </Show>
+    </Load>
+  );
+}
+
+function AddPartitions(props: { path: string; current: number; onClose: () => void; onDone: () => void }) {
+  const [total, setTotal] = createSignal(String(props.current + 1));
+  const task = useTask();
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    if (await task.run(() => post(props.path + '/partitions', { total: Number(total()) }))) props.onDone();
+  };
+  return (
+    <Drawer title="Add partitions" onClose={props.onClose}>
+      <form onSubmit={submit}>
+        <div class="notice">Partitions can only be added. Records with the same key may land on a different partition afterwards.</div>
+        <Field label="Total partitions" hint={`Currently ${props.current}`}>
+          <input type="number" min={props.current + 1} required autofocus value={total()} onInput={(e) => setTotal(e.currentTarget.value)} />
+        </Field>
+        <Notice error={task.error()} />
+        <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Add</button></div>
+      </form>
+    </Drawer>
+  );
+}
+
 export function Topic() {
   const params = useParams();
+  const nav = useNavigate();
   const base = () => `/c/${enc(params.c!)}/topics`;
-  const topic = createMemo(() => get<Data>(`/clusters/${enc(params.c!)}/topics/${enc(params.name!)}`));
+  const path = () => `/clusters/${enc(params.c!)}/topics/${enc(params.name!)}`;
+  const [version, reload] = useReload();
+  const topic = createMemo(() => (version(), get<Data>(path())));
+  const [dialog, setDialog] = createSignal<'partitions' | 'purge' | 'delete'>();
+  const close = () => setDialog(undefined);
   return (
-    <Page crumbs={<a href={base()}>Topics</a>} title={params.name}>
-      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages']]} />
+    <Page
+      crumbs={<a href={base()}>Topics</a>}
+      title={params.name}
+      actions={
+        <div class="row" style={{ margin: 0 }}>
+          <button onClick={() => setDialog('partitions')}>Add partitions</button>
+          <button onClick={() => setDialog('purge')}>Purge</button>
+          <button onClick={() => setDialog('delete')}>Delete</button>
+        </div>
+      }
+    >
+      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['config', 'Config']]} />
+      <Show when={dialog() === 'purge'}>
+        <Confirm title="Purge topic" expect={params.name!} action="Purge" onClose={close} onConfirm={() => del(path() + '/messages').then(reload)}>
+          <div>Deletes every record in every partition. Offsets keep counting from where they were.</div>
+        </Confirm>
+      </Show>
+      <Show when={dialog() === 'delete'}>
+        <Confirm title="Delete topic" expect={params.name!} action="Delete" onClose={close} onConfirm={() => del(path()).then(() => nav(base()))}>
+          <div>Deletes the topic and all of its records. This cannot be undone.</div>
+        </Confirm>
+      </Show>
+      <Show when={params.tab === 'consumers'}><Consumers c={params.c!} topic={params.name!} /></Show>
+      <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
       <Load>
-        <Show when={params.tab === 'messages'} fallback={<Partitions t={topic()} />}>
-          <Messages c={params.c!} t={topic()} />
+        <Show when={dialog() === 'partitions'}>
+          <AddPartitions path={path()} current={topic().partitions.length} onClose={close} onDone={() => (close(), reload())} />
         </Show>
+        <Show when={!params.tab}><Partitions t={topic()} /></Show>
+        <Show when={params.tab === 'messages'}><Messages c={params.c!} t={topic()} /></Show>
       </Load>
     </Page>
   );

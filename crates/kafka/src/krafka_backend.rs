@@ -12,8 +12,8 @@ use crate::model::*;
 use crate::{Error, KafkaBackend, Result};
 
 pub struct KrafkaBackend {
-    kafka: Kafka,
-    admin: AdminClient,
+    pub(crate) kafka: Kafka,
+    pub(crate) admin: AdminClient,
     throttle: Option<u64>,
     /// Built on the first produce.
     producer: OnceCell<Producer>,
@@ -251,7 +251,8 @@ impl KafkaBackend for KrafkaBackend {
     }
 
     async fn produce(&self, topic: &str, r: ProduceRecord) -> Result<Produced> {
-        let producer = self.producer.get_or_try_init(|| self.kafka.producer().build()).await?;
+        // One record at a time, on demand: nothing to gain from waiting for a batch.
+        let producer = self.producer.get_or_try_init(|| self.kafka.producer().linger(std::time::Duration::ZERO).build()).await?;
         let mut record = match r.value {
             Some(v) => Record::new(topic, v),
             None => Record::new(topic, Vec::new()).without_value(),

@@ -1,0 +1,61 @@
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { type ConfigEntry, get, patch } from './api';
+import { Empty, Load, Mark, Notice, useReload, useTask } from './ui';
+
+function Row(props: { e: ConfigEntry; path: string; editable: boolean; onChange: () => void }) {
+  const [draft, setDraft] = createSignal<string>();
+  const task = useTask();
+  const save = async (value: string | null) => {
+    if (await task.run(() => patch(props.path, { [props.e.name]: value }))) {
+      setDraft(undefined);
+      props.onChange();
+    }
+  };
+  return (
+    <tr>
+      <td class="mono" title={props.e.doc?.replace(/<[^>]+>/g, '') ?? ''}>{props.e.name}</td>
+      <td class="mono" style={{ 'word-break': 'break-all' }}>
+        <Show when={draft() !== undefined} fallback={props.e.sensitive ? <span class="meta">hidden</span> : (props.e.value ?? <span class="meta">null</span>)}>
+          <form class="row" style={{ margin: 0 }} onSubmit={(e) => (e.preventDefault(), save(draft()!))}>
+            <input type="text" class="mono grow" aria-label={props.e.name} autofocus value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} />
+            <button type="submit" class="primary" disabled={task.busy()}>Save</button>
+            <button type="button" onClick={() => setDraft(undefined)}>Cancel</button>
+          </form>
+          <Notice error={task.error()} />
+        </Show>
+      </td>
+      <td><Mark status={props.e.isDefault ? 'neutral' : 'running'}>{props.e.source}</Mark></td>
+      <td style={{ 'white-space': 'nowrap' }}>
+        <Show when={props.editable && !props.e.readOnly && draft() === undefined}>
+          <button onClick={() => setDraft(props.e.value ?? '')}>Edit</button>{' '}
+          <Show when={!props.e.isDefault}><button disabled={task.busy()} onClick={() => save(null)}>Reset</button></Show>
+        </Show>
+      </td>
+    </tr>
+  );
+}
+
+/** Config entries of a topic or broker at `path`, edited one entry at a time. */
+export function ConfigTable(props: { path: string; editable?: boolean }) {
+  const [version, reload] = useReload();
+  const entries = createMemo(() => (version(), get<ConfigEntry[]>(props.path)));
+  const [q, setQ] = createSignal('');
+  const [changed, setChanged] = createSignal(false);
+  const shown = () => entries().filter((e) => e.name.includes(q().toLowerCase()) && (!changed() || !e.isDefault));
+  return (
+    <>
+      <div class="row">
+        <input type="search" placeholder="Search name" aria-label="Search name" style={{ width: '260px' }} value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
+        <label class="check"><input type="checkbox" checked={changed()} onChange={(e) => setChanged(e.currentTarget.checked)} />Only overridden</label>
+      </div>
+      <Load>
+        <Show when={shown().length} fallback={<Empty>No entries match.</Empty>}>
+          <table>
+            <thead><tr><th style={{ width: '32%' }}>Name</th><th>Value</th><th>Source</th><th /></tr></thead>
+            <tbody><For each={shown()}>{(e) => <Row e={e} path={props.path} editable={props.editable ?? true} onChange={reload} />}</For></tbody>
+          </table>
+        </Show>
+      </Load>
+    </>
+  );
+}

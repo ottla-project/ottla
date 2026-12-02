@@ -41,9 +41,10 @@
 - [x] 컨슈머 그룹 목록
 - [x] 컨슈머 그룹 상세: 오프셋·lag·멤버 (classic, consumer)
 - [ ] share 그룹(오프셋만 구현, 미검증)·streams 그룹 상세, 그룹 목록의 lag 합계
-- [ ] 토픽 상세의 Consumers 탭
+- [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
 - [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)
-- [ ] 통계 스케줄러, 변경 시 캐시 무효화
+- [x] 변경 시 캐시 무효화 (토픽·그룹 목록, lag)
+- [ ] 통계 스케줄러
 
 ## 3. 메시지
 - [x] emitter: Forward, Backward, Tailing (SSE `GET .../messages`, 미리보기 2 KB, 헤더 포함)
@@ -70,12 +71,12 @@
 - [ ] WASM serde 플러그인
 
 ## 5. 관리
-- [ ] 토픽 생성·삭제·설정 변경, 파티션 증가
-- [ ] 브로커 설정, 로그 디렉터리
-- [ ] ACL, SCRAM
-- [ ] 쿼터
-- [ ] 파티션 재할당
-- [ ] 오프셋 리셋, 그룹 삭제
+- [x] 토픽 생성·삭제·설정 변경, 파티션 증가, 레코드 삭제(퍼지) (`Admin` trait, `crates/kafka/src/admin.rs`; 로컬 4.1에서 확인)
+- [x] 브로커 설정, 로그 디렉터리
+- [x] ACL(Authorizer 없는 로컬에서는 목록·생성 미검증), SCRAM(ASCII 비밀번호만, SASLprep 없음)
+- [x] 쿼터
+- [x] 파티션 재할당(목록·시작·취소, 선호 리더 선출 API; 단일 브로커라 실제 이동은 미검증)
+- [x] 오프셋 리셋(earliest·latest·offset·timestamp·shift), 그룹 삭제
 - [ ] 토픽 분석
 
 ## 6. 연동

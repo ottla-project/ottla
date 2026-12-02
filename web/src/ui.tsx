@@ -138,3 +138,22 @@ export function Confirm(props: { title: string; children?: JSX.Element; expect?:
     </div>
   );
 }
+
+/** A counter for async reads to depend on, and the function that makes them run again. */
+export function useReload() {
+  const [version, set] = createSignal(0);
+  return [version, () => set((n) => n + 1)] as const;
+}
+
+export function bytes(n: number | null | undefined) {
+  if (n == null) return '–';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  let i = 0;
+  let v = n;
+  while (v >= 1024 && i < units.length - 1) (v /= 1024), i++;
+  return (i ? v.toFixed(1) : String(v)) + ' ' + units[i];
+}
+
+export function Notice(props: { error?: string }) {
+  return <Show when={props.error}><div class="notice danger" role="alert">{props.error}</div></Show>;
+}

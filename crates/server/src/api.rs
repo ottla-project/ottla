@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use ottla_kafka::model::*;
 use ottla_serde::{Part, Serde as Format};
@@ -18,6 +18,7 @@ use crate::masking::{Mask, Masks};
 use crate::rbac::{Action, Resource};
 use crate::state::AppState;
 
+mod admin;
 mod export;
 mod produce;
 
@@ -32,13 +33,26 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/auth/me", get(auth::me))
         .route("/clusters", get(clusters))
         .route("/clusters/{c}", get(overview))
-        .route("/clusters/{c}/topics", get(topics))
-        .route("/clusters/{c}/topics/{name}", get(topic))
-        .route("/clusters/{c}/topics/{name}/messages", get(messages).post(produce::produce))
+        .route("/clusters/{c}/topics", get(topics).post(admin::create_topic))
+        .route("/clusters/{c}/topics/{name}", get(topic).delete(admin::delete_topic))
+        .route("/clusters/{c}/topics/{name}/partitions", post(admin::add_partitions))
+        .route("/clusters/{c}/topics/{name}/partitions/{partition}/elect", post(admin::elect_leader))
+        .route("/clusters/{c}/topics/{name}/config", get(admin::topic_config).patch(admin::alter_topic_config))
+        .route("/clusters/{c}/topics/{name}/groups", get(admin::topic_groups))
+        .route("/clusters/{c}/topics/{name}/messages", get(messages).post(produce::produce).delete(admin::delete_records))
         .route("/clusters/{c}/topics/{name}/messages/export", get(export::csv))
         .route("/clusters/{c}/topics/{name}/messages/{partition}/{offset}", get(message))
         .route("/clusters/{c}/groups", get(groups))
-        .route("/clusters/{c}/groups/{id}", get(group))
+        .route("/clusters/{c}/groups/{id}", get(group).delete(admin::delete_group))
+        .route("/clusters/{c}/groups/{id}/offsets", post(admin::reset_offsets))
+        .route("/clusters/{c}/group-lags", get(admin::group_lags))
+        .route("/clusters/{c}/brokers/{id}/config", get(admin::broker_config).patch(admin::alter_broker_config))
+        .route("/clusters/{c}/log-dirs", get(admin::log_dirs))
+        .route("/clusters/{c}/reassignments", get(admin::reassignments).post(admin::reassign))
+        .route("/clusters/{c}/acls", get(admin::acls).post(admin::create_acl).delete(admin::delete_acl))
+        .route("/clusters/{c}/scram", get(admin::scram_users))
+        .route("/clusters/{c}/scram/{user}", put(admin::upsert_scram).delete(admin::delete_scram))
+        .route("/clusters/{c}/quotas", get(admin::quotas).post(admin::alter_quota))
         .fallback(|| async { ApiError::not_found("endpoint") })
 }
 

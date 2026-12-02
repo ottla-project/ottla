@@ -13,6 +13,14 @@ export type GroupOffset = { topic: string; partition: number; offset: number | n
 export type GroupDetail = Group & { assignor: string | null; membersKnown: boolean; members: GroupMember[]; offsets: GroupOffset[] };
 export type Message = { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; keySize: number; valueSize: number; headers: { key: string; value: string | null }[]; truncated: boolean; fallback: boolean };
 export type MessagesDone = { cursor: Record<string, number>; more: boolean; partial: boolean; scanned: number };
+export type ConfigEntry = { name: string; value: string | null; source: string; isDefault: boolean; readOnly: boolean; sensitive: boolean; doc: string | null };
+export type LogDir = { broker: number; path: string; error: string | null; totalBytes: number | null; usableBytes: number | null; size: number; replicas: { topic: string; partition: number; size: number; offsetLag: number; future: boolean }[] };
+export type Reassignment = { topic: string; partition: number; replicas: number[]; adding: number[]; removing: number[] };
+export type Acl = { resourceType: string; resourceName: string; patternType: string; principal: string; host: string; operation: string; permission: string };
+export type ScramUser = { name: string; credentials: { mechanism: string; iterations: number }[] };
+export type Quota = { entity: Record<string, string | null>; values: Record<string, number> };
+export type GroupLag = { lag: number; topics: Record<string, number> };
+export type TopicGroup = { id: string; state: string | null; lag: number };
 export type Page<T> = { total: number; items: T[] };
 
 export type Me = { authEnabled: boolean; user: string | null };

@@ -1,5 +1,6 @@
 //! Kafka access behind [`KafkaBackend`], so the client library stays swappable.
 
+pub mod admin;
 mod cache;
 mod emit;
 mod krafka_backend;
@@ -23,7 +24,7 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[async_trait::async_trait]
-pub trait KafkaBackend: Send + Sync {
+pub trait KafkaBackend: admin::Admin {
     async fn cluster(&self) -> Result<Cluster>;
     async fn topic_names(&self) -> Result<Vec<String>>;
     /// Unknown names are skipped.

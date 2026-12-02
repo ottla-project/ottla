@@ -1,0 +1,539 @@
+//! Cluster administration: everything that changes state, and the reads only admin screens need.
+
+use std::collections::{BTreeMap, HashMap};
+
+use futures_util::{StreamExt, stream};
+use krafka::KrafkaError;
+use krafka::admin::{
+    AclBinding, AclFilter, AclOperation, AclPatternType, AclPermissionType, AclResourceType, AlterPartitionReassignmentsOptions, ClientQuotaAlteration,
+    ClientQuotaEntity, ClientQuotaFilter, ConfigOp, ConfigResource, ElectionType, ScramCredentialDeletion, ScramCredentialUpsertion,
+    TopicPartition,
+};
+use krafka::auth::ScramMechanism;
+use serde::{Deserialize, Serialize};
+
+use crate::krafka_backend::KrafkaBackend;
+use crate::{Error, Result};
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewTopic {
+    pub name: String,
+    pub partitions: i32,
+    pub replication_factor: i16,
+    #[serde(default)]
+    pub configs: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ConfigTarget {
+    Topic(String),
+    Broker(i32),
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigEntry {
+    pub name: String,
+    /// Absent for sensitive entries.
+    pub value: Option<String>,
+    /// Where the value comes from: `topic`, `broker`, `default`, ...
+    pub source: &'static str,
+    pub is_default: bool,
+    pub read_only: bool,
+    pub sensitive: bool,
+    pub doc: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogDir {
+    pub broker: i32,
+    pub path: String,
+    pub error: Option<String>,
+    pub total_bytes: Option<i64>,
+    pub usable_bytes: Option<i64>,
+    /// Bytes held by the replicas listed.
+    pub size: i64,
+    pub replicas: Vec<LogDirReplica>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogDirReplica {
+    pub topic: String,
+    pub partition: i32,
+    pub size: i64,
+    pub offset_lag: i64,
+    /// Being moved here from another directory.
+    pub future: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Reassignment {
+    pub topic: String,
+    pub partition: i32,
+    pub replicas: Vec<i32>,
+    pub adding: Vec<i32>,
+    pub removing: Vec<i32>,
+}
+
+/// Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Acl {
+    pub resource_type: String,
+    pub resource_name: String,
+    pub pattern_type: String,
+    pub principal: String,
+    pub host: String,
+    pub operation: String,
+    pub permission: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScramUser {
+    pub name: String,
+    pub credentials: Vec<ScramCredential>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ScramCredential {
+    /// `SCRAM-SHA-256` or `SCRAM-SHA-512`
+    pub mechanism: String,
+    pub iterations: i32,
+}
+
+/// Entity keys are `user`, `client-id`, `ip`; a null name is that type's default entity.
+#[derive(Debug, Clone, Serialize)]
+pub struct Quota {
+    pub entity: BTreeMap<String, Option<String>>,
+    pub values: BTreeMap<String, f64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct QuotaChange {
+    pub entity: BTreeMap<String, Option<String>>,
+    /// Null removes the quota.
+    pub values: BTreeMap<String, Option<f64>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(tag = "to", content = "value", rename_all = "lowercase")]
+pub enum ResetTo {
+    Earliest,
+    Latest,
+    /// Clamped to what the partition holds.
+    Offset(i64),
+    /// The first record at or after it; the end when nothing is that new.
+    Timestamp(i64),
+    /// Relative to the committed offset; partitions without one are left alone.
+    Shift(i64),
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct GroupLag {
+    /// Summed over the partitions whose lag is known.
+    pub lag: i64,
+    pub topics: BTreeMap<String, i64>,
+}
+
+#[async_trait::async_trait]
+pub trait Admin: Send + Sync {
+    async fn create_topic(&self, topic: NewTopic) -> Result<()>;
+    async fn delete_topic(&self, name: &str) -> Result<()>;
+    /// `total` is the new partition count, not the increase.
+    async fn add_partitions(&self, topic: &str, total: i32) -> Result<()>;
+    /// Deletes each partition's records below the given offset; `-1` means all of them.
+    async fn delete_records(&self, topic: &str, before: BTreeMap<i32, i64>) -> Result<()>;
+    async fn configs(&self, target: &ConfigTarget) -> Result<Vec<ConfigEntry>>;
+    /// `None` resets the entry to its default.
+    async fn alter_configs(&self, target: &ConfigTarget, changes: BTreeMap<String, Option<String>>) -> Result<()>;
+    async fn log_dirs(&self) -> Result<Vec<LogDir>>;
+    async fn reassignments(&self) -> Result<Vec<Reassignment>>;
+    /// `None` cancels the partition's reassignment in progress.
+    async fn reassign(&self, topic: &str, partition: i32, replicas: Option<Vec<i32>>) -> Result<()>;
+    async fn elect_preferred_leader(&self, topic: &str, partition: i32) -> Result<()>;
+    /// Empty `partitions` means all of the topic's. The group must have no active members.
+    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>>;
+    async fn delete_group(&self, id: &str) -> Result<()>;
+    /// Lag of every group, by group id. Costs one request round per group.
+    async fn group_lags(&self) -> Result<HashMap<String, GroupLag>>;
+    async fn acls(&self) -> Result<Vec<Acl>>;
+    async fn create_acl(&self, acl: Acl) -> Result<()>;
+    /// Returns how many bindings were removed.
+    async fn delete_acl(&self, acl: Acl) -> Result<usize>;
+    async fn scram_users(&self) -> Result<Vec<ScramUser>>;
+    async fn upsert_scram(&self, user: &str, mechanism: &str, password: &str, iterations: i32) -> Result<()>;
+    async fn delete_scram(&self, user: &str, mechanism: &str) -> Result<()>;
+    async fn quotas(&self) -> Result<Vec<Quota>>;
+    async fn alter_quota(&self, change: QuotaChange) -> Result<()>;
+}
+
+/// A broker's refusal is the caller's to fix (bad config value, group still active); the rest is ours.
+fn refused(e: KrafkaError) -> Error {
+    match e {
+        KrafkaError::Broker { .. } | KrafkaError::Config { .. } => Error::Invalid(e.to_string()),
+        e => Error::Kafka(e),
+    }
+}
+
+/// The first failure among per-item results.
+fn all<K, V>(results: impl IntoIterator<Item = (K, krafka::Result<V>)>) -> Result<Vec<(K, V)>> {
+    results.into_iter().map(|(k, r)| r.map(|v| (k, v)).map_err(refused)).collect()
+}
+
+/// `DescribeConfigs` => `DESCRIBE_CONFIGS`
+fn upper_snake(debug: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in debug.chars().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            out.push('_');
+        }
+        out.push(c.to_ascii_uppercase());
+    }
+    out
+}
+
+/// Finds the variant whose name is `s` by walking the wire codes.
+fn named<T: std::fmt::Debug>(from_i8: fn(i8) -> T, s: &str, what: &str) -> Result<T> {
+    (1..32).map(from_i8).find(|v| upper_snake(&format!("{v:?}")) == s.to_ascii_uppercase()).ok_or_else(|| Error::Invalid(format!("unknown {what}: {s:?}")))
+}
+
+fn binding(a: &Acl) -> Result<AclBinding> {
+    let mut b = AclBinding::new(
+        named(AclResourceType::from_i8, &a.resource_type, "resource type")?,
+        &a.resource_name,
+        &a.principal,
+        &a.host,
+        named(AclOperation::from_i8, &a.operation, "operation")?,
+        named(AclPermissionType::from_i8, &a.permission, "permission")?,
+    );
+    b.pattern_type = named(AclPatternType::from_i8, &a.pattern_type, "pattern type")?;
+    Ok(b)
+}
+
+fn mechanism(s: &str) -> Result<ScramMechanism> {
+    [ScramMechanism::Sha256, ScramMechanism::Sha512].into_iter().find(|m| m.mechanism_name() == s).ok_or_else(|| Error::Invalid(format!("unknown SCRAM mechanism: {s:?}")))
+}
+
+fn source(code: i8) -> &'static str {
+    match code {
+        1 => "topic",
+        2 => "broker",
+        3 => "broker default",
+        4 => "static broker",
+        5 => "default",
+        6 => "broker logger",
+        7 => "client metrics",
+        8 => "group",
+        _ => "unknown",
+    }
+}
+
+fn resource(t: &ConfigTarget) -> ConfigResource {
+    match t {
+        ConfigTarget::Topic(name) => ConfigResource::topic(name),
+        ConfigTarget::Broker(id) => ConfigResource::broker(*id),
+    }
+}
+
+/// Groups described at once when collecting lag.
+const LAG_CONCURRENCY: usize = 8;
+
+#[async_trait::async_trait]
+impl Admin for KrafkaBackend {
+    async fn create_topic(&self, t: NewTopic) -> Result<()> {
+        let mut topic = krafka::admin::NewTopic::new(&t.name, t.partitions, t.replication_factor).map_err(refused)?;
+        for (k, v) in t.configs {
+            topic = topic.with_config(k, v);
+        }
+        all(self.admin.create_topics([topic], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn delete_topic(&self, name: &str) -> Result<()> {
+        all(self.admin.delete_topics([name], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn add_partitions(&self, topic: &str, total: i32) -> Result<()> {
+        all(self.admin.create_partitions([(topic, total)], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn delete_records(&self, topic: &str, before: BTreeMap<i32, i64>) -> Result<()> {
+        let before = before.into_iter().map(|(p, o)| (TopicPartition::new(topic, p), o));
+        all(self.admin.delete_records(before, Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn configs(&self, target: &ConfigTarget) -> Result<Vec<ConfigEntry>> {
+        let described = self.admin.describe_configs([resource(target)], krafka::admin::DescribeConfigsOptions::default().include_documentation(true)).await?;
+        let (_, entries) = all(described)?.pop().ok_or_else(|| Error::NotFound("config".into()))?;
+        let mut entries: Vec<ConfigEntry> = entries
+            .into_iter()
+            .map(|e| ConfigEntry {
+                source: source(e.config_source),
+                is_default: e.is_default || e.config_source == 5,
+                read_only: e.read_only,
+                sensitive: e.is_sensitive,
+                doc: e.documentation,
+                value: e.value,
+                name: e.name,
+            })
+            .collect();
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(entries)
+    }
+
+    async fn alter_configs(&self, target: &ConfigTarget, changes: BTreeMap<String, Option<String>>) -> Result<()> {
+        let ops = changes
+            .into_iter()
+            .map(|(name, v)| match v {
+                Some(v) => ConfigOp::set(name, v),
+                None => ConfigOp::delete(name),
+            })
+            .collect();
+        all(self.admin.incremental_alter_configs([(resource(target), ops)], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn log_dirs(&self) -> Result<Vec<LogDir>> {
+        let brokers = self.admin.describe_cluster(Default::default()).await?.brokers.into_iter().map(|b| b.id);
+        let by_broker = self.admin.describe_log_dirs(brokers, Default::default()).await?;
+        let mut dirs: Vec<LogDir> = by_broker
+            .into_iter()
+            .flat_map(|(broker, r)| match r {
+                Ok(dirs) => dirs.into_iter().map(|(path, d)| (broker, path, d)).collect::<Vec<_>>(),
+                Err(e) => vec![(broker, String::new(), Err(e))],
+            })
+            .map(|(broker, path, d)| match d {
+                Ok(d) => {
+                    let mut replicas: Vec<LogDirReplica> = d
+                        .replicas
+                        .into_iter()
+                        .map(|(tp, r)| LogDirReplica { topic: tp.topic, partition: tp.partition, size: r.size, offset_lag: r.offset_lag, future: r.is_future })
+                        .collect();
+                    replicas.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.partition.cmp(&b.partition)));
+                    LogDir { broker, path, error: None, total_bytes: d.total_bytes, usable_bytes: d.usable_bytes, size: replicas.iter().map(|r| r.size).sum(), replicas }
+                }
+                Err(e) => LogDir { broker, path, error: Some(e.to_string()), total_bytes: None, usable_bytes: None, size: 0, replicas: vec![] },
+            })
+            .collect();
+        dirs.sort_by(|a, b| a.broker.cmp(&b.broker).then(a.path.cmp(&b.path)));
+        Ok(dirs)
+    }
+
+    async fn reassignments(&self) -> Result<Vec<Reassignment>> {
+        let mut list: Vec<Reassignment> = self
+            .admin
+            .list_partition_reassignments(Default::default())
+            .await?
+            .into_iter()
+            .map(|(tp, r)| Reassignment { topic: tp.topic, partition: tp.partition, replicas: r.replicas, adding: r.adding_replicas, removing: r.removing_replicas })
+            .collect();
+        list.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.partition.cmp(&b.partition)));
+        Ok(list)
+    }
+
+    async fn reassign(&self, topic: &str, partition: i32, replicas: Option<Vec<i32>>) -> Result<()> {
+        let targets = [(TopicPartition::new(topic, partition), replicas)];
+        let options = AlterPartitionReassignmentsOptions::default().allow_replication_factor_change(true);
+        all(self.admin.alter_partition_reassignments(targets, options).await.map_err(refused)?).map(drop)
+    }
+
+    async fn elect_preferred_leader(&self, topic: &str, partition: i32) -> Result<()> {
+        let tps = Some(vec![TopicPartition::new(topic, partition)]);
+        all(self.admin.elect_leaders(ElectionType::Preferred, tps, Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>> {
+        use crate::KafkaBackend;
+        let t = self.topics(&[topic.to_string()]).await?.pop().ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
+        let bounds: BTreeMap<i32, (i64, i64)> = t
+            .partitions
+            .iter()
+            .filter(|p| partitions.is_empty() || partitions.contains(&p.id))
+            .filter_map(|p| Some((p.id, (p.start_offset?, p.end_offset?))))
+            .collect();
+        if let Some(missing) = partitions.iter().find(|p| !bounds.contains_key(p)) {
+            return Err(Error::Invalid(format!("{topic} has no readable partition {missing}")));
+        }
+        let mut target = BTreeMap::new();
+        match to {
+            ResetTo::Earliest => target.extend(bounds.iter().map(|(p, (start, _))| (*p, *start))),
+            ResetTo::Latest => target.extend(bounds.iter().map(|(p, (_, end))| (*p, *end))),
+            ResetTo::Offset(o) => target.extend(bounds.iter().map(|(p, (start, end))| (*p, o.clamp(*start, *end)))),
+            ResetTo::Timestamp(ts) => {
+                // Asked through a consumer: the admin client retries "no record that new" until it times out.
+                let consumer = self.kafka.consumer_without_group().build().await?;
+                let tps: Vec<(&str, i32)> = bounds.keys().map(|p| (topic, *p)).collect();
+                let found = consumer.offsets_for_times(&tps, ts).await;
+                consumer.close().await?;
+                let found: HashMap<i32, i64> = found.into_iter().filter_map(|((_, p), o)| Some((p, o.ok().filter(|o| *o >= 0)?))).collect();
+                target.extend(bounds.iter().map(|(p, (_, end))| (*p, found.get(p).copied().unwrap_or(*end))));
+            }
+            ResetTo::Shift(n) => {
+                let committed = self.admin.list_consumer_group_offsets(group, Default::default()).await.map_err(refused)?;
+                for (tp, r) in committed {
+                    if let (true, Some((start, end)), Some(o)) = (tp.topic == topic, bounds.get(&tp.partition), r.ok().and_then(|o| o.offset)) {
+                        target.insert(tp.partition, o.saturating_add(n).clamp(*start, *end));
+                    }
+                }
+            }
+        }
+        if target.is_empty() {
+            return Err(Error::Invalid("no partition to reset".into()));
+        }
+        let offsets = target.iter().map(|(p, o)| (TopicPartition::new(topic, *p), *o));
+        all(self.admin.alter_consumer_group_offsets(group, offsets, Default::default()).await.map_err(refused)?)?;
+        Ok(target)
+    }
+
+    async fn delete_group(&self, id: &str) -> Result<()> {
+        all(self.admin.delete_consumer_groups([id], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn group_lags(&self) -> Result<HashMap<String, GroupLag>> {
+        use crate::KafkaBackend;
+        let groups = self.groups().await?;
+        let lag = async |g: crate::model::Group| {
+            let per_tp: Vec<(TopicPartition, Option<i64>)> = if g.group_type.as_deref() == Some("share") {
+                let r = self.admin.describe_share_group_offsets(&g.id, Default::default()).await;
+                r.into_iter().flatten().filter_map(|(tp, o)| Some((tp, o.ok()?.lag))).collect()
+            } else {
+                let r = self.admin.consumer_group_lag(&g.id, Default::default()).await;
+                r.into_iter().flatten().filter_map(|(tp, l)| Some((tp, l.ok()?.lag))).collect()
+            };
+            let mut out = GroupLag::default();
+            for (tp, lag) in per_tp {
+                let lag = lag.unwrap_or(0).max(0);
+                out.lag += lag;
+                *out.topics.entry(tp.topic).or_default() += lag;
+            }
+            (g.id, out)
+        };
+        Ok(stream::iter(groups).map(lag).buffer_unordered(LAG_CONCURRENCY).collect().await)
+    }
+
+    async fn acls(&self) -> Result<Vec<Acl>> {
+        let name = |d: &dyn std::fmt::Debug| upper_snake(&format!("{d:?}"));
+        let mut acls: Vec<Acl> = self
+            .admin
+            .describe_acls(AclFilter::all(), Default::default())
+            .await
+            .map_err(refused)?
+            .into_iter()
+            .map(|b| Acl {
+                resource_type: name(&b.resource_type),
+                pattern_type: name(&b.pattern_type),
+                operation: name(&b.operation),
+                permission: name(&b.permission_type),
+                resource_name: b.resource_name,
+                principal: b.principal,
+                host: b.host,
+            })
+            .collect();
+        acls.sort_by(|a, b| (&a.principal, &a.resource_type, &a.resource_name, &a.operation).cmp(&(&b.principal, &b.resource_type, &b.resource_name, &b.operation)));
+        Ok(acls)
+    }
+
+    async fn create_acl(&self, acl: Acl) -> Result<()> {
+        all(self.admin.create_acls(vec![binding(&acl)?], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn delete_acl(&self, acl: Acl) -> Result<usize> {
+        let b = binding(&acl)?;
+        let filter = AclFilter::for_resource(b.resource_type, b.resource_name)
+            .pattern_type(b.pattern_type)
+            .principal(b.principal)
+            .host(b.host)
+            .operation(b.operation)
+            .permission_type(b.permission_type);
+        let results = all(self.admin.delete_acls(vec![filter], Default::default()).await.map_err(refused)?)?;
+        let mut deleted = 0;
+        for (_, r) in results {
+            if let Some((_, e)) = r.failed.into_iter().next() {
+                return Err(refused(e));
+            }
+            deleted += r.deleted.len();
+        }
+        Ok(deleted)
+    }
+
+    async fn scram_users(&self) -> Result<Vec<ScramUser>> {
+        let users = self.admin.describe_user_scram_credentials(None, Default::default()).await.map_err(refused)?;
+        let mut users: Vec<ScramUser> = users
+            .into_iter()
+            .filter_map(|(name, r)| Some((name, r.ok()?)))
+            .map(|(name, c)| ScramUser {
+                name,
+                credentials: c.into_iter().map(|c| ScramCredential { mechanism: c.mechanism.mechanism_name().into(), iterations: c.iterations }).collect(),
+            })
+            .collect();
+        users.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(users)
+    }
+
+    async fn upsert_scram(&self, user: &str, mech: &str, password: &str, iterations: i32) -> Result<()> {
+        use pbkdf2::pbkdf2_hmac;
+        let m = mechanism(mech)?;
+        let rounds = u32::try_from(iterations).ok().filter(|n| (4096..=1_000_000).contains(n)).ok_or_else(|| Error::Invalid("iterations must be between 4096 and 1000000".into()))?;
+        if password.is_empty() || !password.is_ascii() {
+            // Non-ASCII needs SASLprep, which this does not do.
+            return Err(Error::Invalid("password must be non-empty ASCII".into()));
+        }
+        let mut salt = vec![0u8; 32];
+        getrandom::fill(&mut salt).map_err(|e| Error::Invalid(e.to_string()))?;
+        let mut salted = vec![0u8; m.hash_length()];
+        match m {
+            ScramMechanism::Sha256 => pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), &salt, rounds, &mut salted),
+            ScramMechanism::Sha512 => pbkdf2_hmac::<sha2::Sha512>(password.as_bytes(), &salt, rounds, &mut salted),
+            _ => return Err(Error::Invalid(format!("unsupported SCRAM mechanism: {mech}"))),
+        }
+        let up = ScramCredentialUpsertion { name: user.into(), mechanism: m, iterations, salt: salt.into(), salted_password: salted.into() };
+        all(self.admin.alter_user_scram_credentials(vec![], vec![up], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn delete_scram(&self, user: &str, mech: &str) -> Result<()> {
+        let del = ScramCredentialDeletion { name: user.into(), mechanism: mechanism(mech)? };
+        all(self.admin.alter_user_scram_credentials(vec![del], vec![], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn quotas(&self) -> Result<Vec<Quota>> {
+        let found = self.admin.describe_client_quotas(ClientQuotaFilter::all(), Default::default()).await.map_err(refused)?;
+        let mut quotas: Vec<Quota> = found.into_iter().map(|(e, v)| Quota { entity: e.0, values: v.into_iter().collect() }).collect();
+        quotas.sort_by(|a, b| a.entity.cmp(&b.entity));
+        Ok(quotas)
+    }
+
+    async fn alter_quota(&self, c: QuotaChange) -> Result<()> {
+        let alteration = ClientQuotaAlteration::new(ClientQuotaEntity(c.entity), c.values.into_iter().collect());
+        all(self.admin.alter_client_quotas(vec![alteration], Default::default()).await.map_err(refused)?).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acl_names_round_trip() {
+        assert_eq!(upper_snake("DescribeConfigs"), "DESCRIBE_CONFIGS");
+        let acl = Acl {
+            resource_type: "TOPIC".into(),
+            resource_name: "orders".into(),
+            pattern_type: "PREFIXED".into(),
+            principal: "User:amy".into(),
+            host: "*".into(),
+            operation: "DESCRIBE_CONFIGS".into(),
+            permission: "ALLOW".into(),
+        };
+        let b = binding(&acl).unwrap();
+        assert_eq!((b.operation, b.pattern_type, b.permission_type), (AclOperation::DescribeConfigs, AclPatternType::Prefixed, AclPermissionType::Allow));
+        assert!(binding(&Acl { operation: "FLY".into(), ..acl }).is_err());
+    }
+
+    #[test]
+    fn reset_target_parses_from_json_shape() {
+        let p = |s| serde_json::from_str::<ResetTo>(s).unwrap();
+        assert_eq!(p(r#"{"to":"earliest"}"#), ResetTo::Earliest);
+        assert_eq!(p(r#"{"to":"shift","value":-5}"#), ResetTo::Shift(-5));
+    }
+}

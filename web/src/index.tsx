@@ -1,10 +1,13 @@
 import { createRouter } from '@solidjs/router';
 import { render } from '@solidjs/web';
 import './app.css';
+import { AclPage } from './pages/acls';
+import { Broker, Brokers } from './pages/brokers';
 import { Clusters } from './pages/clusters';
 import { GroupPage, Groups } from './pages/groups';
 import { Login } from './pages/login';
-import { Brokers, Overview } from './pages/overview';
+import { Overview } from './pages/overview';
+import { Quotas } from './pages/quotas';
 import { Planned } from './pages/planned';
 import { Topic } from './pages/topic';
 import { Topics } from './pages/topics';
@@ -15,7 +18,10 @@ const Router = createRouter({
     { path: '/login', component: Login },
     { path: '/', component: Clusters },
     { path: '/c/:c', component: Overview },
-    { path: '/c/:c/brokers', component: Brokers },
+    { path: '/c/:c/brokers/:tab?', component: Brokers, matchFilters: { tab: /^~/ } },
+    { path: '/c/:c/brokers/:id/:tab?', component: Broker },
+    { path: '/c/:c/acls/:tab?', component: AclPage },
+    { path: '/c/:c/quotas', component: Quotas },
     { path: '/c/:c/topics', component: Topics },
     { path: '/c/:c/topics/:name/:tab?', component: Topic },
     { path: '/c/:c/groups', component: Groups },
