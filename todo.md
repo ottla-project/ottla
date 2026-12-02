@@ -16,10 +16,10 @@
 ## 0. 검증
 - [x] krafka 연결: PLAINTEXT (로컬 Kafka 4.1)
 - [x] krafka 연결: SASL PLAIN·SCRAM-SHA-512 (SASL+StandardAuthorizer 컨테이너에서 확인, ACL·SCRAM 관리 포함)
-- [ ] krafka 연결: TLS·mTLS (`[clusters.tls]` 구현, 실제 브로커 미검증)
+- [x] krafka 연결: TLS·mTLS (`[clusters.tls]`; Kafka 4.1 SSL 리스너 + 클라이언트 인증서로 확인, CA 누락·인증서 누락은 502로 거절)
 - [ ] 클라우드 인증: MSK IAM(정적 키·환경 변수), OAUTHBEARER(`token`·`token_file`·`token_command`) 구현, 실제 클라우드 미검증
 - [x] 그룹 없는 컨슈머로 역방향 조회 (assign + seek)
-- [ ] SSE 부하, RSS 측정
+- [x] SSE 부하, RSS 측정 (release, 50만 건×200 B): CSV 전체 내보내기 113 MB 1.0초, 동시 SSE 30개×1,000건 1.3초, 필터 전체 스캔 1.2초, RSS 유휴 10 MB·최대 26 MB
 
 ## 1. 뼈대
 - [x] 워크스페이스, crate 구조 (`ottla-kafka`, `ottla-server`)
