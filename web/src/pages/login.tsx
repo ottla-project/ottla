@@ -1,0 +1,43 @@
+import { useLocation } from '@solidjs/router';
+import { createSignal, Show } from 'solid-js';
+import { post } from '../api';
+
+export function Login() {
+  const loc = useLocation();
+  const [error, setError] = createSignal<string>();
+  const [busy, setBusy] = createSignal(false);
+
+  const submit = async (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget as HTMLFormElement);
+    setBusy(true);
+    setError(undefined);
+    try {
+      await post('/auth/login', { username: form.get('username'), password: form.get('password') });
+      // Same-site paths only, so a crafted link cannot bounce the user elsewhere.
+      const next = new URLSearchParams(loc.search).get('next') ?? '/';
+      location.assign(next.startsWith('/') && !next.startsWith('//') ? next : '/');
+    } catch {
+      setError('Wrong username or password.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form class="login" onSubmit={submit}>
+      <h1>ottla</h1>
+      <label>
+        <span class="meta">Username</span>
+        <input type="text" name="username" autocomplete="username" required autofocus />
+      </label>
+      <label>
+        <span class="meta">Password</span>
+        <input type="password" name="password" autocomplete="current-password" required />
+      </label>
+      <Show when={error()}>
+        <div class="notice danger" role="alert">{error()}</div>
+      </Show>
+      <button class="primary" type="submit" disabled={busy()}>Sign in</button>
+    </form>
+  );
+}

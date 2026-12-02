@@ -1,0 +1,40 @@
+export type ClusterRef = { name: string; bootstrap: string };
+export type Broker = { id: number; host: string; port: number; rack: string | null };
+export type Overview = { clusterId: string; controllerId: number; brokers: Broker[]; topics: number; groups: number };
+export type TopicSummary = {
+  name: string; internal: boolean; partitions: number; replicationFactor: number;
+  outOfSyncReplicas: number; offlinePartitions: number; messages: number | null;
+};
+export type Partition = { id: number; leader: number | null; replicas: number[]; isr: number[]; startOffset: number | null; endOffset: number | null };
+export type Topic = { name: string; internal: boolean; partitions: Partition[] };
+export type Group = { id: string; groupType: string | null; state: string | null; coordinator: number };
+export type GroupMember = { memberId: string; clientId: string; host: string; instanceId: string | null; assignments: { topic: string; partitions: number[] }[] };
+export type GroupOffset = { topic: string; partition: number; offset: number | null; endOffset: number | null; lag: number | null; memberId: string | null };
+export type GroupDetail = Group & { assignor: string | null; membersKnown: boolean; members: GroupMember[]; offsets: GroupOffset[] };
+export type Message = { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; keySize: number; valueSize: number };
+export type Page<T> = { total: number; items: T[] };
+
+export type Me = { authEnabled: boolean; user: string | null };
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch('/api' + path, init);
+  if (res.status === 401 && location.pathname !== '/login') {
+    // Session missing or expired: sign in, then come back here.
+    location.assign('/login?next=' + enc(location.pathname + location.search));
+    return new Promise(() => {});
+  }
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText);
+  return res.headers.get('content-type')?.includes('json') ? res.json() : (undefined as T);
+}
+
+export function get<T>(path: string, params: Record<string, string | number | boolean | undefined> = {}): Promise<T> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '' && v !== false) qs.set(k, String(v));
+  return request(path + (qs.size ? '?' + qs : ''));
+}
+
+export function post<T>(path: string, body?: unknown): Promise<T> {
+  return request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+}
+
+export const enc = encodeURIComponent;
