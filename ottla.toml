@@ -1,0 +1,31 @@
+listen = "127.0.0.1:8080"
+
+[[clusters]]
+name = "local"
+bootstrap = "localhost:9092"
+
+# Sign-in. Without this block everyone has full access.
+# Hash a password with: echo 'secret' | ottla hash-password
+#
+# [auth]
+# type = "form"
+# session_ttl_hours = 8
+# secure_cookie = false   # true when served over HTTPS
+# [[auth.users]]
+# name = "admin"
+# password_hash = "$argon2id$..."
+#
+# With auth on, a user sees only what a role grants.
+# resource: topic, consumer, schema, connect, connector, ksql, acl, audit,
+#           client_quota, cluster_config, application_config
+# actions:  view, create, edit, delete, messages_read, messages_produce,
+#           messages_delete, reset_offsets, operate, execute, or "*"
+#
+# [[roles]]
+# name = "admin"
+# subjects = ["user:admin"]
+# clusters = ["*"]
+# [[roles.permissions]]
+# resource = "topic"
+# actions = ["*"]
+# pattern = "*"           # name glob, default "*"

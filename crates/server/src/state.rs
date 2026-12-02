@@ -1,0 +1,51 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
+use tokio::sync::OnceCell;
+
+use crate::auth::Auth;
+use crate::config::{ClusterConfig, Config};
+use crate::error::ApiError;
+use crate::rbac::Rbac;
+
+/// How stale cluster-wide listings may be.
+const METADATA_TTL: Duration = Duration::from_secs(5);
+
+pub struct ClusterEntry {
+    pub config: ClusterConfig,
+    backend: OnceCell<Arc<dyn KafkaBackend>>,
+}
+
+pub struct AppState {
+    clusters: Vec<ClusterEntry>,
+    index: HashMap<String, usize>,
+    pub auth: Auth,
+    pub rbac: Rbac,
+}
+
+impl AppState {
+    pub fn new(cfg: Config) -> anyhow::Result<Self> {
+        let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
+        let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry { config, backend: OnceCell::new() }).collect();
+        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles) })
+    }
+
+    pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {
+        self.clusters.iter().map(|c| &c.config)
+    }
+
+    /// Connects on first use; a failed connect is retried on the next call.
+    pub async fn backend(&self, name: &str) -> Result<Arc<dyn KafkaBackend>, ApiError> {
+        let entry = self.index.get(name).map(|i| &self.clusters[*i]).ok_or_else(|| ApiError::not_found(format!("cluster {name}")))?;
+        let backend = entry
+            .backend
+            .get_or_try_init(|| async {
+                let b = KrafkaBackend::connect(&entry.config.bootstrap).await?;
+                Ok::<_, ottla_kafka::Error>(Arc::new(Cached::new(b, METADATA_TTL)) as Arc<dyn KafkaBackend>)
+            })
+            .await?;
+        Ok(backend.clone())
+    }
+}
