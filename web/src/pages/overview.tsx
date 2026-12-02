@@ -1,7 +1,26 @@
 import { useParams } from '@solidjs/router';
-import { createMemo, For } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { enc, get, type Overview as Data } from '../api';
+import { LineChart, type Point } from '../chart';
 import { Load, Mark, num, Page, Stat } from '../ui';
+
+type Sample = { ts: number; endOffsets: number; lag: number };
+
+/** Sampled by the server; the produce rate is the growth of the end offsets between samples. */
+function Graphs(props: { c: string }) {
+  const h = createMemo(() => get<{ intervalSecs: number; samples: Sample[] }>(`/clusters/${enc(props.c)}/history`));
+  const rate = (): Point[] => h().samples.slice(1).map((s, i) => ({ ts: s.ts, v: Math.max(0, s.endOffsets - h().samples[i].endOffsets) / Math.max(1, (s.ts - h().samples[i].ts) / 1000) }));
+  return (
+    <Load>
+      <Show when={h().intervalSecs}>
+        <div class="charts">
+          <LineChart title="Messages in per second" unit="/s" points={rate()} />
+          <LineChart title="Total consumer lag" points={h().samples.map((s) => ({ ts: s.ts, v: s.lag }))} />
+        </div>
+      </Show>
+    </Load>
+  );
+}
 
 function BrokerTable(props: { c: string; o: Data }) {
   return (
@@ -36,6 +55,7 @@ export function Overview() {
           <Stat label="Consumer groups" value={num(o().groups)} />
         </div>
         <div class="meta">Cluster ID {o().clusterId}</div>
+        <Graphs c={params.c!} />
         <h2>Brokers</h2>
         <BrokerTable c={params.c!} o={o()} />
       </Load>

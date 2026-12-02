@@ -64,6 +64,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schemas/{subject}/compatibility", put(schemas::set_compatibility))
         .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
+        .route("/clusters/{c}/history", get(history))
         .route("/clusters/{c}/connect", get(connect::list))
         .route("/clusters/{c}/connect-clusters", get(connect::clusters))
         .route("/clusters/{c}/connect/{connect}/plugins", get(connect::plugins))
@@ -109,6 +110,19 @@ pub(crate) async fn overview(State(s): S, a: Access, Path(c): Path<String>) -> R
     let topics = topics.iter().filter(|t| a.allowed(&c, Resource::Topic, Action::View, t)).count();
     let groups = groups.iter().filter(|g| a.allowed(&c, Resource::Consumer, Action::View, &g.id)).count();
     Ok(Json(Overview { cluster, topics, groups }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HistoryReply {
+    interval_secs: u64,
+    samples: Vec<crate::stats::Sample>,
+}
+
+/// Cluster-wide totals over time, from the stats scheduler.
+async fn history(State(s): S, a: Access, Path(c): Path<String>) -> R<HistoryReply> {
+    a.cluster(&c)?;
+    Ok(Json(HistoryReply { interval_secs: s.stats_interval.as_secs(), samples: s.history(&c)?.samples() }))
 }
 
 #[derive(Deserialize)]

@@ -14,6 +14,7 @@ use crate::error::ApiError;
 use crate::masking::Masks;
 use crate::rbac::Rbac;
 use crate::registry::Registry;
+use crate::stats::History;
 
 /// How stale cluster-wide listings may be.
 const METADATA_TTL: Duration = Duration::from_secs(5);
@@ -24,6 +25,7 @@ pub struct ClusterEntry {
     registry: Option<Arc<Registry>>,
     connects: Vec<(String, Arc<Connect>)>,
     ksql: Option<Arc<Ksql>>,
+    history: History,
 }
 
 pub struct AppState {
@@ -32,6 +34,8 @@ pub struct AppState {
     pub auth: Auth,
     pub rbac: Rbac,
     pub audit: Audit,
+    /// Zero turns the stats scheduler off.
+    pub stats_interval: Duration,
 }
 
 impl AppState {
@@ -43,8 +47,9 @@ impl AppState {
             ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
             config,
             backend: OnceCell::new(),
+            history: History::default(),
         }).collect();
-        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit) })
+        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs) })
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {
@@ -62,6 +67,10 @@ impl AppState {
 
     pub fn registry(&self, cluster: &str) -> Result<Arc<Registry>, ApiError> {
         self.entry(cluster)?.registry.clone().ok_or_else(|| ApiError::not_found(format!("schema registry of cluster {cluster}")))
+    }
+
+    pub fn history(&self, cluster: &str) -> Result<&History, ApiError> {
+        Ok(&self.entry(cluster)?.history)
     }
 
     pub fn connects(&self, cluster: &str) -> Result<&[(String, Arc<Connect>)], ApiError> {

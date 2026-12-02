@@ -12,6 +12,8 @@ pub struct Config {
     pub auth: AuthConfig,
     #[serde(default)]
     pub audit: AuditConfig,
+    #[serde(default)]
+    pub stats: StatsConfig,
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,
@@ -70,6 +72,19 @@ pub struct TokenConfig {
     pub name: String,
     /// From `ottla new-token`.
     pub hash: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct StatsConfig {
+    /// How often each cluster is sampled for the overview graphs; 0 turns it off.
+    pub interval_secs: u64,
+}
+
+impl Default for StatsConfig {
+    fn default() -> Self {
+        Self { interval_secs: 60 }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]

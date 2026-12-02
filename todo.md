@@ -45,7 +45,7 @@
 - [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
 - [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)
 - [x] 변경 시 캐시 무효화 (토픽·그룹 목록, lag)
-- [ ] 통계 스케줄러
+- [x] 통계 스케줄러: 클러스터별 주기 표본(`[stats] interval_secs`, 기본 60초, 메모리에 하루치), `GET /clusters/{c}/history`
 
 ## 3. 메시지
 - [x] emitter: Forward, Backward, Tailing (SSE `GET .../messages`, 미리보기 2 KB, 헤더 포함)
@@ -87,7 +87,7 @@
 - [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
 - [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
 - [ ] 메트릭: JMX/Prometheus 스크래핑, PushGateway, remote write
-- [ ] 그래프
+- [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag (토픽·그룹별 그래프는 미구현)
 - [ ] 전문 검색
 
 ## 7. 부가

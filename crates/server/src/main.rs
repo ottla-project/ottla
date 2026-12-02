@@ -10,6 +10,7 @@ mod metrics;
 mod rbac;
 mod registry;
 mod state;
+mod stats;
 mod web;
 
 use std::sync::Arc;
@@ -37,6 +38,7 @@ async fn main() -> anyhow::Result<()> {
     let listen = cfg.listen.clone();
     let state = Arc::new(state::AppState::new(cfg)?);
     audit::spawn(state.clone());
+    stats::spawn(state.clone());
 
     let app = Router::new()
         .nest("/api", api::router())

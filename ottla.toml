@@ -59,6 +59,10 @@ bootstrap = "localhost:9092"
 #
 # MCP: POST /mcp (Streamable HTTP), read-only tools under the caller's roles.
 #
+# Overview graphs come from sampling each cluster; a day is kept in memory.
+# [stats]
+# interval_secs = 60                 # 0 turns it off
+#
 # Audit records go to the log (target "audit"); optionally also to a topic, as JSON keyed by user.
 # [audit]
 # cluster = "local"

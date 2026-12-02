@@ -103,3 +103,13 @@ details.menu > summary { list-style: none; cursor: pointer; }
 details.menu > summary::-webkit-details-marker { display: none; }
 details.menu > div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: grid; gap: 6px; padding: 10px 12px; background: var(--canvas); border: 1px solid var(--line-strong); border-radius: 6px; white-space: nowrap; }
 .bar { height: 10px; min-width: 1px; background: var(--primary); }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; margin: 12px 0; }
+.chart { margin: 0; padding: 10px 12px; border: 1px solid var(--line); }
+.chart figcaption { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart .grid { stroke: var(--block-2); stroke-width: 1; }
+.chart .tick { font: 10px var(--mono); fill: var(--ink-3); }
+.chart .series { fill: none; stroke: var(--primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .cross { stroke: var(--line-strong); stroke-width: 1; }
+.chart .dot { fill: var(--primary); stroke: var(--canvas); stroke-width: 2; }
