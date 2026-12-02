@@ -12,6 +12,7 @@ pub mod registry;
 use std::fmt::Write;
 
 use base64::Engine;
+use coordinator::Log;
 use serde::Deserialize;
 
 /// Which side of the record the bytes are; some formats lay the two out differently.
@@ -39,6 +40,12 @@ pub enum Serde {
     /// Group coordinator records of `__consumer_offsets`.
     #[serde(rename = "consumer-offsets")]
     ConsumerOffsets,
+    /// Transaction coordinator records of `__transaction_state`.
+    #[serde(rename = "transaction-state")]
+    TransactionState,
+    /// Share coordinator records of `__share_group_state`.
+    #[serde(rename = "share-group-state")]
+    ShareGroupState,
     /// An Avro object container file, which carries its own schema.
     #[serde(rename = "avro-embedded")]
     AvroEmbedded,
@@ -91,7 +98,9 @@ impl Serde {
             Self::UInt32 => u32::from_be_bytes(b.try_into().ok()?).to_string(),
             Self::UInt64 => u64::from_be_bytes(b.try_into().ok()?).to_string(),
             Self::Uuid => uuid(b)?,
-            Self::ConsumerOffsets => coordinator::decode(part, b)?.to_string(),
+            Self::ConsumerOffsets => coordinator::decode(Log::ConsumerOffsets, part, b)?.to_string(),
+            Self::TransactionState => coordinator::decode(Log::TransactionState, part, b)?.to_string(),
+            Self::ShareGroupState => coordinator::decode(Log::ShareGroupState, part, b)?.to_string(),
             Self::AvroEmbedded => avro::decode_container(b)?.to_string(),
             Self::Msgpack => msgpack::decode(b)?.to_string(),
             Self::ProtobufRaw => protobuf::decode_raw(b)?.to_string(),

@@ -74,7 +74,7 @@
 - [x] `__consumer_offsets` serde: Kafka 4.1 메시지 정의(`consumer_offsets.json`)로 해석, 값 디코더는 키도 받는다. 로컬 4.1에서 확인
 - [x] Protobuf file serde: `[[clusters.protobuf]]`의 `.proto` 파일·메시지 타입으로 조회·발행 (로컬에서 확인)
 - [x] CEL 필터가 선택한 serde로 디코딩된 값을 본다 (Avro·Protobuf 필드로 필터 가능)
-- [ ] 내장 serde 나머지: Struct, classic 그룹의 subscription·assignment bytes 해석
+- [x] 내장 serde 나머지: `__transaction_state`·`__share_group_state`(Kafka 4.1 메시지 정의, `transaction-state`·`share-group-state`), classic 그룹 멤버의 subscription·assignment를 필드로 해석 (4.4에서 확인). 계획의 "Struct"는 Kafka의 Struct 기반 내부 레코드로 해석함
 - [x] 데이터 마스킹 (`[[clusters.masking]]`: remove·replace·mask, 필드 이름·토픽 glob; serde 뒤·자르기 전에 적용, CEL 필터도 마스킹된 값을 본다; 헤더 제외)
 - [x] 발행 (`POST .../messages`, 쓰기 가능한 serde: string·base64·hex·정수·uuid, 헤더, tombstone; 우측 드로어)
 - [x] CSV 내보내기 (`GET .../messages/export`, 조회와 같은 조건, 자르지 않음, 최대 100만 행)

@@ -1,0 +1,4 @@
+[
+{"type":"data","name":"ConsumerProtocolSubscription","validVersions":"0-3","flexibleVersions":"none","fields":[{"name":"Topics","type":"[]string","versions":"0+"},{"name":"UserData","type":"bytes","versions":"0+","nullableVersions":"0+"},{"name":"OwnedPartitions","type":"[]TopicPartition","versions":"1+","fields":[{"name":"Topic","type":"string","versions":"1+"},{"name":"Partitions","type":"[]int32","versions":"1+"}]},{"name":"GenerationId","type":"int32","versions":"2+"},{"name":"RackId","type":"string","versions":"3+","nullableVersions":"3+"}]},
+{"type":"data","name":"ConsumerProtocolAssignment","validVersions":"0-3","flexibleVersions":"none","fields":[{"name":"AssignedPartitions","type":"[]TopicPartition","versions":"0+","fields":[{"name":"Topic","type":"string","versions":"0+"},{"name":"Partitions","type":"[]int32","versions":"0+"}]},{"name":"UserData","type":"bytes","versions":"0+","nullableVersions":"0+"}]}
+]
