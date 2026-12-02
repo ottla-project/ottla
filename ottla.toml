@@ -28,6 +28,14 @@ bootstrap = "localhost:9092"
 # name = "main"
 # url = "http://localhost:8083"
 #
+# Protobuf from .proto files, for the "Protobuf (files)" serde; the first entry whose glob matches a topic wins.
+# [[clusters.protobuf]]
+# topics = "orders*"
+# files = ["/etc/ottla/proto/order.proto"]
+# include = ["/etc/ottla/proto"]    # import roots; the files' directories when absent
+# value_message = "shop.Order"
+# key_message = "shop.OrderKey"
+#
 # Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
 # type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
 #         mask (keep the shape: X for upper case, x lower, n digit, - other)

@@ -5,6 +5,7 @@ use std::time::Duration;
 use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
 use ottla_integr::connect::Connect;
 use ottla_integr::ksql::Ksql;
+use ottla_serde::protofile::{self, MessageDescriptor};
 use tokio::sync::OnceCell;
 
 use crate::audit::Audit;
@@ -26,6 +27,19 @@ pub struct ClusterEntry {
     connects: Vec<(String, Arc<Connect>)>,
     ksql: Option<Arc<Ksql>>,
     history: History,
+    proto: Vec<ProtoRule>,
+}
+
+/// Topic glob, key message, value message.
+type ProtoRule = (String, Option<MessageDescriptor>, Option<MessageDescriptor>);
+
+fn proto(c: &ClusterConfig) -> anyhow::Result<Vec<ProtoRule>> {
+    let rule = |p: &crate::config::ProtobufConfig| {
+        let pool = protofile::compile(&p.files, &p.include)?;
+        let find = |name: &Option<String>| name.as_ref().map(|n| protofile::message(&pool, n)).transpose();
+        Ok((p.topics.clone(), find(&p.key_message)?, find(&p.value_message)?))
+    };
+    c.protobuf.iter().map(|p| rule(p).map_err(|e: String| anyhow::anyhow!("cluster {}: protobuf for {}: {e}", c.name, p.topics))).collect()
 }
 
 pub struct AppState {
@@ -44,7 +58,9 @@ impl AppState {
     pub fn new(cfg: Config) -> anyhow::Result<Self> {
         let settings = crate::api::settings::global(&cfg);
         let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
-        let clusters = cfg.clusters.into_iter().map(|config| ClusterEntry {
+        let protos = cfg.clusters.iter().map(proto).collect::<anyhow::Result<Vec<_>>>()?;
+        let clusters = cfg.clusters.into_iter().zip(protos).map(|(config, proto)| ClusterEntry {
+            proto,
             registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
             connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
             ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
@@ -70,6 +86,13 @@ impl AppState {
 
     pub fn registry(&self, cluster: &str) -> Result<Arc<Registry>, ApiError> {
         self.entry(cluster)?.registry.clone().ok_or_else(|| ApiError::not_found(format!("schema registry of cluster {cluster}")))
+    }
+
+    /// The configured message type of a topic's keys or values.
+    pub fn proto(&self, cluster: &str, topic: &str, key: bool) -> Result<MessageDescriptor, ApiError> {
+        let rule = self.entry(cluster)?.proto.iter().find(|(glob, ..)| crate::rbac::glob(glob, topic));
+        let found = rule.and_then(|(_, k, v)| if key { k.clone() } else { v.clone() });
+        found.ok_or_else(|| ApiError::bad_request(format!("no protobuf {} message is configured for topic {topic}", if key { "key" } else { "value" })))
     }
 
     pub fn history(&self, cluster: &str) -> Result<&History, ApiError> {

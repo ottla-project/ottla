@@ -34,9 +34,26 @@ pub struct ClusterConfig {
     #[serde(default)]
     pub connect: Vec<ConnectConfig>,
     pub ksql: Option<ottla_integr::Endpoint>,
+    /// `.proto` files for the protobuf-file serde, `[[clusters.protobuf]]`.
+    #[serde(default)]
+    pub protobuf: Vec<ProtobufConfig>,
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtobufConfig {
+    /// Glob of the topics these messages are on; the first matching entry wins.
+    pub topics: String,
+    pub files: Vec<String>,
+    /// Import roots; the files' own directories when empty.
+    #[serde(default)]
+    pub include: Vec<String>,
+    /// Full names, e.g. `shop.Order`.
+    pub value_message: Option<String>,
+    pub key_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

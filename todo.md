@@ -62,7 +62,9 @@
 - [x] 내장 serde 1차: String, Base64, Hex, Int/UInt 32·64, UUID (`ottla-serde`, `keySerde`/`valueSerde`, 안 맞으면 텍스트로 대체하고 `fallback` 표시)
 - [x] 내장 serde 2차: Avro embedded, MessagePack, Protobuf raw, MM2 3종(실제 MM2 토픽으로는 미검증). 디코더는 전체 바이트를 받고 결과 텍스트를 자른다
 - [x] `__consumer_offsets` serde: Kafka 4.1 메시지 정의(`consumer_offsets.json`)로 해석, 값 디코더는 키도 받는다. 로컬 4.1에서 확인
-- [ ] 내장 serde 나머지: Protobuf file(설정 필요), Struct, classic 그룹의 subscription·assignment bytes 해석
+- [x] Protobuf file serde: `[[clusters.protobuf]]`의 `.proto` 파일·메시지 타입으로 조회·발행 (로컬에서 확인)
+- [x] CEL 필터가 선택한 serde로 디코딩된 값을 본다 (Avro·Protobuf 필드로 필터 가능)
+- [ ] 내장 serde 나머지: Struct, classic 그룹의 subscription·assignment bytes 해석
 - [x] 데이터 마스킹 (`[[clusters.masking]]`: remove·replace·mask, 필드 이름·토픽 glob; serde 뒤·자르기 전에 적용, CEL 필터도 마스킹된 값을 본다; 헤더 제외)
 - [x] 발행 (`POST .../messages`, 쓰기 가능한 serde: string·base64·hex·정수·uuid, 헤더, tombstone; 우측 드로어)
 - [x] CSV 내보내기 (`GET .../messages/export`, 조회와 같은 조건, 자르지 않음, 최대 100만 행)

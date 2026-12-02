@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use cel::{Context, Env, Program, RuntimeOptions, Value};
-use ottla_kafka::model::{RecordFilter, RecordView};
+use ottla_kafka::model::{Decoder, Decoders, RecordFilter, RecordView};
 use serde_json::Value as Json;
 
 use crate::masking::{Mask, Masks};
@@ -22,11 +22,18 @@ pub struct Filter {
     env: Arc<Env>,
     program: Program,
     masks: Masks,
+    /// The read's serdes, so the filter sees what the viewer shows.
+    decode: Decoders,
 }
 
 fn shown(b: Option<&[u8]>, mask: &Option<Mask>) -> Option<String> {
     let s = String::from_utf8_lossy(b?);
     Some(mask.as_ref().map_or_else(|| s.to_string(), |m| m.apply(&s)))
+}
+
+/// Through the serde when there is one (it masks too); bytes it cannot read fall back to text.
+fn decoded(b: Option<&[u8]>, key: Option<&[u8]>, decoder: &Option<Decoder>, mask: &Option<Mask>) -> Option<String> {
+    decoder.as_ref().and_then(|d| d(b?, key)).or_else(|| shown(b, mask))
 }
 
 fn text(s: Option<&str>) -> Json {
@@ -42,7 +49,12 @@ impl Filter {
         let mut env = Env::stdlib();
         env.set_options(RuntimeOptions::default().with_max_iterations(MAX_ITERATIONS));
         let program = env.compile(source).map_err(|e| format!("filter: {e}"))?;
-        Ok(Self { env: Arc::new(env), program, masks })
+        Ok(Self { env: Arc::new(env), program, masks, decode: Decoders::default() })
+    }
+
+    pub fn with_decoders(mut self, decode: Decoders) -> Self {
+        self.decode = decode;
+        self
     }
 
     /// A record matches only when the expression is `true`; an evaluation error
@@ -50,7 +62,7 @@ impl Filter {
     pub fn matches(&self, r: &RecordView) -> bool {
         let mut ctx = Context::with_env(self.env.clone());
         let headers: HashMap<&str, Json> = r.headers.iter().map(|(k, v)| (*k, text(shown(*v, &None).as_deref()))).collect();
-        let (key, value) = (shown(r.key, &self.masks.key), shown(r.value, &self.masks.value));
+        let (key, value) = (decoded(r.key, None, &self.decode.key, &self.masks.key), decoded(r.value, r.key, &self.decode.value, &self.masks.value));
         let (key, value) = (key.as_deref(), value.as_deref());
         let bound = ctx
             .add_variable("key", parsed(key))
@@ -78,6 +90,16 @@ mod tests {
         let headers = vec![("trace", Some(&b"abc"[..]))];
         let r = RecordView { partition: 2, offset: 40, timestamp: 1000, key: key.map(str::as_bytes), value: value.map(str::as_bytes), headers };
         Filter::compile(source, Masks::default()).unwrap().matches(&r)
+    }
+
+    #[test]
+    fn sees_the_value_as_its_serde_shows_it() {
+        let hex: Decoder = Arc::new(|b: &[u8], _: Option<&[u8]>| (b.len() == 2).then(|| format!(r#"{{"n":{}}}"#, u16::from_be_bytes([b[0], b[1]]))));
+        let f = Filter::compile("value.n == 258", Masks::default()).unwrap().with_decoders(Decoders { key: None, value: Some(hex) });
+        let r = |value: &'static [u8]| RecordView { partition: 0, offset: 0, timestamp: 0, key: None, value: Some(value), headers: vec![] };
+        assert!(f.matches(&r(&[1, 2])));
+        assert!(!f.matches(&r(&[1, 3])));
+        assert!(!f.matches(&r(b"abc")), "bytes the serde cannot read are text");
     }
 
     #[test]

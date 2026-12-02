@@ -5,6 +5,7 @@ mod coordinator;
 mod mm2;
 mod msgpack;
 mod protobuf;
+pub mod protofile;
 mod reader;
 pub mod registry;
 
@@ -56,6 +57,9 @@ pub enum Serde {
     /// Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`]).
     #[serde(rename = "schema-registry")]
     SchemaRegistry,
+    /// Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry.
+    #[serde(rename = "protobuf-file")]
+    ProtobufFile,
 }
 
 fn base64(b: &[u8]) -> String {
@@ -94,7 +98,7 @@ impl Serde {
             Self::Mm2Heartbeat => mm2::heartbeat(part, b)?.to_string(),
             Self::Mm2Checkpoint => mm2::checkpoint(part, b)?.to_string(),
             Self::Mm2OffsetSync => mm2::offset_sync(part, b)?.to_string(),
-            Self::SchemaRegistry => return None,
+            Self::SchemaRegistry | Self::ProtobufFile => return None,
         })
     }
 }
@@ -119,7 +123,7 @@ impl Serde {
             Self::UInt32 => t.parse::<u32>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
             Self::UInt64 => t.parse::<u64>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
             Self::Uuid => unhex(&t.replace('-', "")).filter(|b| b.len() == 16).ok_or_else(bad),
-            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde, uuid or schema-registry")),
+            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde, uuid, schema-registry or protobuf-file")),
         }
     }
 }

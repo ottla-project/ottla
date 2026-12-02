@@ -16,7 +16,6 @@ use crate::error::ApiError;
 use crate::filter::Filter;
 use crate::masking::{Mask, Masks};
 use crate::rbac::{Action, Resource};
-use crate::registry::Registry;
 use crate::state::AppState;
 
 pub(crate) mod admin;
@@ -174,9 +173,15 @@ pub(crate) async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String,
 
 /// Serde, then mask. Under a mask nothing may fall back to the backend's raw text,
 /// so bytes that do not fit the serde are masked as plain text instead.
-fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Arc<Registry>>) -> Decoders {
+/// Decoders that need more than the bytes: a registry, or configured schema files.
+pub(crate) struct Ext {
+    key: Option<Decoder>,
+    value: Option<Decoder>,
+}
+
+fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Ext>) -> Decoders {
     let decoder = |f: Format, mask: Option<Mask>, value: bool| -> Option<Decoder> {
-        let framed = registry.filter(|_| f == Format::SchemaRegistry).map(|r| r.decoder());
+        let framed = registry.and_then(|e| if value { e.value.clone() } else { e.key.clone() });
         // Unmasked String is the backend's default rendering.
         (f != Format::String || mask.is_some()).then(|| {
             Arc::new(move |b: &[u8], key: Option<&[u8]>| {
@@ -215,8 +220,19 @@ mod tests {
 }
 
 /// The cluster's registry when either side asks for it; an error when it does and none is configured.
-fn registry_for(s: &AppState, cluster: &str, key: Format, value: Format) -> Result<Option<Arc<Registry>>, ApiError> {
-    [key, value].contains(&Format::SchemaRegistry).then(|| s.registry(cluster)).transpose()
+fn registry_for(s: &AppState, cluster: &str, topic: &str, key: Format, value: Format) -> Result<Option<Ext>, ApiError> {
+    let pick = |f: Format, is_key: bool| -> Result<Option<Decoder>, ApiError> {
+        Ok(match f {
+            Format::SchemaRegistry => Some(s.registry(cluster)?.decoder()),
+            Format::ProtobufFile => {
+                let desc = s.proto(cluster, topic, is_key)?;
+                Some(Arc::new(move |b: &[u8], _key: Option<&[u8]>| ottla_serde::protofile::decode(&desc, b)))
+            }
+            _ => None,
+        })
+    };
+    let ext = Ext { key: pick(key, true)?, value: pick(value, false)? };
+    Ok((ext.key.is_some() || ext.value.is_some()).then_some(ext))
 }
 
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
@@ -249,7 +265,7 @@ pub(crate) struct MessagesQuery {
 
 impl MessagesQuery {
     /// `max` caps the page size.
-    fn parse(self, masks: Masks, max: usize, registry: Option<&Arc<Registry>>) -> Result<MessageQuery, ApiError> {
+    fn parse(self, masks: Masks, max: usize, registry: Option<&Ext>) -> Result<MessageQuery, ApiError> {
         fn num<T: std::str::FromStr>(s: &str) -> Result<T, ApiError> {
             s.trim().parse().map_err(|_| ApiError::bad_request(format!("not a number: {s:?}")))
         }
@@ -287,9 +303,9 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
     }
     let masks = s.masks(c, name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone())).transpose().map_err(ApiError::bad_request)?;
-    let registry = registry_for(s, c, q.key_serde, q.value_serde)?;
+    let registry = registry_for(s, c, name, q.key_serde, q.value_serde)?;
     let mut query = q.parse(masks, max, registry.as_ref())?;
-    query.filter = filter.map(Filter::into_record_filter);
+    query.filter = filter.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
     let b = s.backend(c).await?;
     let (tx, mut rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     let topic = name.to_string();
@@ -318,14 +334,14 @@ async fn messages(
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
-    let registry = registry_for(&s, &c, q.key_serde, q.value_serde)?;
+    let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
     let mut query = q.parse(masks, 1000, registry.as_ref())?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     tokio::spawn(async move {
         // A bad filter is user input, reported in-band: EventSource cannot read an error status body.
         let read = async {
-            query.filter = filter.transpose()?.map(Filter::into_record_filter);
+            query.filter = filter.transpose()?.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
             b.messages(&name, query, tx.clone()).await.map_err(|e| e.to_string())
         };
         if let Err(e) = read.await {
@@ -360,7 +376,7 @@ async fn message(
     Query(q): Query<SerdeQuery>,
 ) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    let registry = registry_for(&s, &c, q.key_serde, q.value_serde)?;
+    let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
     let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name), registry.as_ref());
     Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))
 }
