@@ -1,4 +1,6 @@
-use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,4 +124,61 @@ pub struct Message {
     pub value: Option<String>,
     pub key_size: usize,
     pub value_size: usize,
+    pub headers: Vec<Header>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Header {
+    pub key: String,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    /// Oldest first, from the seek point up to the end as of the request.
+    Forward,
+    /// Newest first, from the seek point down.
+    #[default]
+    Backward,
+    /// New records as they arrive, until the receiver goes away.
+    Tailing,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Seek {
+    /// Forward and tailing start here; backward starts here and includes it.
+    Offset(i64),
+    /// Forward and tailing start at the first record at or after it; backward reads what is older.
+    Timestamp(i64),
+    /// Per-partition position from a previous [`Done`]; partitions it omits are skipped.
+    Cursor(HashMap<i32, i64>),
+}
+
+#[derive(Debug, Clone)]
+pub struct MessageQuery {
+    pub mode: Mode,
+    /// Empty means all.
+    pub partitions: Vec<i32>,
+    /// Default: the start for forward, the end otherwise.
+    pub seek: Option<Seek>,
+    /// Page size; ignored when tailing.
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum MessageEvent {
+    Message(Message),
+    Done(Done),
+    /// Sent by the caller of the read when it fails, so one channel carries the whole outcome.
+    Error(String),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Done {
+    /// Pass back as [`Seek::Cursor`] with the same mode for the next page.
+    pub cursor: BTreeMap<i32, i64>,
+    pub more: bool,
+    /// Some partitions stopped answering; the page is incomplete.
+    pub partial: bool,
 }

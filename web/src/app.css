@@ -40,7 +40,7 @@ button:hover { background: var(--block); }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 button.primary:hover { background: var(--primary-hover); }
-input[type="text"], input[type="password"], input[type="search"], input[type="number"], select { height: 28px; padding: 4px 6px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); font: inherit; border-radius: 0; }
+input[type="text"], input[type="password"], input[type="search"], input[type="number"], input[type="datetime-local"], select { height: 28px; padding: 4px 6px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); font: inherit; border-radius: 0; }
 label.check { display: inline-flex; align-items: center; gap: 4px; }
 
 .tabs { display: flex; border-bottom: 1px solid var(--line-strong); margin-bottom: 12px; }

@@ -1,14 +1,13 @@
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
 use krafka::Kafka;
 use krafka::admin::{AdminClient, GroupType, OffsetSpec, TopicPartition};
 
+use tokio::sync::mpsc::Sender;
+
+use crate::emit::{self, Span};
 use crate::model::*;
 use crate::{Error, KafkaBackend, Result};
-
-const PREVIEW_BYTES: usize = 2048;
-const FETCH_DEADLINE: Duration = Duration::from_secs(5);
 
 pub struct KrafkaBackend {
     kafka: Kafka,
@@ -27,10 +26,6 @@ impl KrafkaBackend {
         let listed = self.admin.list_offsets(specs, Default::default()).await?;
         Ok(listed.into_iter().filter_map(|(tp, r)| Some((tp, r.ok()?.offset))).collect())
     }
-}
-
-fn preview(b: &[u8]) -> String {
-    String::from_utf8_lossy(&b[..b.len().min(PREVIEW_BYTES)]).into_owned()
 }
 
 #[async_trait::async_trait]
@@ -178,62 +173,39 @@ impl KafkaBackend for KrafkaBackend {
         Ok(GroupDetail { group, assignor, members_known: !share, members, offsets })
     }
 
-    async fn latest_messages(&self, topic: &str, partition: Option<i32>, limit: usize) -> Result<Vec<Message>> {
-        let t = self
-            .topics(&[topic.to_string()])
-            .await?
-            .pop()
-            .ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
-        // partition -> (seek offset, end offset), non-empty partitions only
-        let ranges: HashMap<i32, (i64, i64)> = t
+    async fn messages(&self, topic: &str, q: MessageQuery, tx: Sender<MessageEvent>) -> Result<()> {
+        let t = self.topics(&[topic.to_string()]).await?.pop().ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
+        let bounds: Vec<(i32, i64, i64)> = t
             .partitions
             .iter()
-            .filter(|p| partition.is_none_or(|id| id == p.id))
-            .filter_map(|p| {
-                let (start, end) = (p.start_offset?, p.end_offset?);
-                (end > start).then(|| (p.id, (start.max(end - limit as i64), end)))
+            .filter(|p| q.partitions.is_empty() || q.partitions.contains(&p.id))
+            .filter_map(|p| Some((p.id, p.start_offset?, p.end_offset?)))
+            .collect();
+        let by_time = match q.seek {
+            Some(Seek::Timestamp(ts)) => {
+                let tps: Vec<TopicPartition> = bounds.iter().map(|(p, ..)| TopicPartition::new(topic, *p)).collect();
+                self.offsets(&tps, OffsetSpec::Timestamp(ts)).await?
+            }
+            _ => HashMap::new(),
+        };
+        let spans = bounds
+            .into_iter()
+            .map(|(p, start, end)| {
+                let at = match &q.seek {
+                    None if q.mode == Mode::Forward => start,
+                    None => end,
+                    Some(Seek::Offset(o)) => o.saturating_add((q.mode == Mode::Backward) as i64),
+                    // No record that new: nothing ahead, everything behind.
+                    Some(Seek::Timestamp(_)) => by_time.get(&TopicPartition::new(topic, p)).copied().filter(|o| *o >= 0).unwrap_or(end),
+                    Some(Seek::Cursor(c)) => c.get(&p).copied().unwrap_or(if q.mode == Mode::Backward { start } else { end }),
+                };
+                (p, Span { start, end, at: at.clamp(start, end) })
             })
             .collect();
-        if ranges.is_empty() {
-            return Ok(vec![]);
-        }
 
         let consumer = self.kafka.consumer_without_group().build().await?;
-        consumer.assign(topic, ranges.keys().copied().collect()).await?;
-        for (p, (from, _)) in &ranges {
-            consumer.seek(topic, *p, *from).await?;
-        }
-
-        let mut out = Vec::new();
-        let mut pending = ranges.clone();
-        let deadline = Instant::now() + FETCH_DEADLINE;
-        while !pending.is_empty() && Instant::now() < deadline {
-            for r in consumer.poll(Duration::from_millis(200)).await? {
-                let Some((_, end)) = ranges.get(&r.partition) else { continue };
-                if r.offset >= *end {
-                    continue;
-                }
-                out.push(Message {
-                    partition: r.partition,
-                    offset: r.offset,
-                    timestamp: r.timestamp,
-                    key_size: r.key.as_ref().map_or(0, |b| b.len()),
-                    value_size: r.value.as_ref().map_or(0, |b| b.len()),
-                    key: r.key.as_deref().map(preview),
-                    value: r.value.as_deref().map(preview),
-                });
-            }
-            // Position, not last record offset: control records and compaction leave gaps.
-            for (p, (_, end)) in &ranges {
-                if consumer.position(topic, *p).await.is_some_and(|pos| pos >= *end) {
-                    pending.remove(p);
-                    consumer.pause(topic, &[*p]).await;
-                }
-            }
-        }
+        let result = emit::run(&consumer, topic, spans, &q, &tx).await;
         consumer.close().await?;
-
-        out.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then(b.offset.cmp(&a.offset)));
-        Ok(out)
+        result
     }
 }

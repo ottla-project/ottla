@@ -1,6 +1,6 @@
-import { useParams } from '@solidjs/router';
-import { affects, createMemo, createSignal, For, isPending, refresh, Show } from 'solid-js';
-import { enc, get, type Message, type Topic as Data } from '../api';
+import { useLocation, useNavigate, useParams } from '@solidjs/router';
+import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
+import { enc, get, type Message, type MessagesDone, type Topic as Data } from '../api';
 import { Empty, Load, Mark, num, Page, Stat, Tabs, time } from '../ui';
 
 function pretty(s: string | null) {
@@ -46,66 +46,190 @@ function Partitions(props: { t: Data }) {
   );
 }
 
+type Mode = 'backward' | 'forward' | 'tailing';
+type SeekBy = '' | 'offset' | 'timestamp';
+/** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
+const LIVE_CAP = 1000;
+
 function Messages(props: { c: string; t: Data }) {
-  const [partition, setPartition] = createSignal('');
-  const [limit, setLimit] = createSignal(50);
+  const loc = useLocation();
+  const nav = useNavigate();
+  // Query state lives in the URL so a view can be shared.
+  const init = new URLSearchParams(loc.search);
+  const [mode, setMode] = createSignal<Mode>((init.get('mode') as Mode) ?? 'backward');
+  const [partition, setPartition] = createSignal(init.get('partition') ?? '');
+  const [limit, setLimit] = createSignal(Number(init.get('limit') ?? 100));
+  const [seekBy, setSeekBy] = createSignal<SeekBy>(init.has('offset') ? 'offset' : init.has('ts') ? 'timestamp' : '');
+  const [at, setAt] = createSignal(init.get('offset') ?? init.get('ts') ?? '');
+
+  const [rows, setRows] = createSignal<Message[]>([]);
+  const [streaming, setStreaming] = createSignal(false);
+  const [done, setDone] = createSignal<MessagesDone>();
+  const [error, setError] = createSignal<string>();
+  const [bytes, setBytes] = createSignal(0);
+  const [elapsed, setElapsed] = createSignal(0);
   const [open, setOpen] = createSignal<string>();
-  const msgs = createMemo(() =>
-    get<Message[]>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages`, { partition: partition(), limit: limit() }),
-  );
-  const id = (m: Message) => m.partition + ':' + m.offset;
-  const reload = () => {
-    affects(msgs);
-    refresh(msgs);
+
+  let es: EventSource | undefined;
+  let buf: Message[] = [];
+  let frame = 0;
+  let started = 0;
+  // Rows land once per frame; one state write per record would re-render the table each time.
+  const drain = () => {
+    frame = 0;
+    const b = buf;
+    buf = [];
+    setBytes((n) => n + b.reduce((a, m) => a + m.keySize + m.valueSize, 0));
+    setRows((r) => (mode() === 'tailing' ? [...b.reverse(), ...r].slice(0, LIVE_CAP) : [...r, ...b]));
   };
+  const stop = () => {
+    if (!es) return;
+    es.close();
+    es = undefined;
+    cancelAnimationFrame(frame);
+    drain();
+    setElapsed(performance.now() - started);
+    setStreaming(false);
+  };
+
+  const run = (cursor?: MessagesDone['cursor']) => {
+    stop();
+    if (!cursor) {
+      setRows([]);
+      setBytes(0);
+    }
+    setDone(undefined);
+    setError(undefined);
+
+    const seek = seekBy() && at() ? (seekBy() === 'offset' ? Number(at()) : new Date(at()).getTime()) : NaN;
+    const qs = new URLSearchParams({ mode: mode(), limit: String(limit()) });
+    if (partition()) qs.set('partitions', partition());
+    if (cursor) qs.set('cursor', Object.entries(cursor).map(([p, o]) => p + ':' + o).join(','));
+    else if (!Number.isNaN(seek)) qs.set(seekBy(), String(seek));
+
+    const url = new URLSearchParams();
+    if (mode() !== 'backward') url.set('mode', mode());
+    if (partition()) url.set('partition', partition());
+    if (limit() !== 100) url.set('limit', String(limit()));
+    if (!Number.isNaN(seek)) url.set(seekBy() === 'offset' ? 'offset' : 'ts', at());
+    nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
+
+    started = performance.now();
+    setStreaming(true);
+    es = new EventSource(`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages?${qs}`);
+    es.addEventListener('message', (e) => {
+      buf.push(JSON.parse(e.data));
+      frame ||= requestAnimationFrame(drain);
+    });
+    es.addEventListener('done', (e) => {
+      setDone(JSON.parse(e.data));
+      stop();
+    });
+    // Fires for the server's own error event (has data) and for a dropped connection (has none).
+    es.addEventListener('error', (e) => {
+      const data = (e as MessageEvent).data;
+      setError(data ? JSON.parse(data).error : 'Connection lost.');
+      stop();
+    });
+  };
+  // Setters are batched; flush so run() reads the new value.
+  const change = (set: () => void) => {
+    set();
+    flush();
+    run();
+  };
+  onSettled(() => {
+    run();
+    return stop;
+  });
+
+  const id = (m: Message) => m.partition + ':' + m.offset;
+  const headers = (m: Message) => m.headers.map((h) => h.key + ': ' + (h.value ?? 'null')).join('\n');
 
   return (
     <>
-      <div class="row">
-        <select aria-label="Partition" value={partition()} onChange={(e) => setPartition(e.currentTarget.value)}>
+      <form class="row" onSubmit={(e) => (e.preventDefault(), run())}>
+        <select aria-label="Mode" value={mode()} onChange={(e) => change(() => setMode(e.currentTarget.value as Mode))}>
+          <option value="backward">Newest first</option>
+          <option value="forward">Oldest first</option>
+          <option value="tailing">Live tail</option>
+        </select>
+        <select aria-label="Partition" value={partition()} onChange={(e) => change(() => setPartition(e.currentTarget.value))}>
           <option value="">All partitions</option>
           <For each={props.t.partitions}>{(x) => <option value={String(x.id)}>Partition {x.id}</option>}</For>
         </select>
-        <select aria-label="Messages per partition" value={String(limit())} onChange={(e) => setLimit(Number(e.currentTarget.value))}>
-          <For each={[20, 50, 100, 500]}>{(n) => <option value={String(n)}>Newest {n} per partition</option>}</For>
+        <select aria-label="Seek" value={seekBy()} onChange={(e) => change(() => (setAt(''), setSeekBy(e.currentTarget.value as SeekBy)))}>
+          <option value="">{mode() === 'forward' ? 'From start' : 'From end'}</option>
+          <option value="offset">From offset</option>
+          <option value="timestamp">From time</option>
         </select>
-        <button class="primary" onClick={reload}>Refresh</button>
-      </div>
-      <Load>
-        <div class="meta" style={{ 'margin-bottom': '8px' }}>{isPending(() => msgs()) ? 'Loading…' : num(msgs().length) + ' messages'}</div>
-        <Show when={msgs().length} fallback={<Empty>No messages. The selected partitions are empty.</Empty>}>
-          <table>
-            <thead>
-              <tr><th class="num">Partition</th><th class="num">Offset</th><th>Timestamp</th><th style={{ width: '18%' }}>Key</th><th style={{ width: '48%' }}>Value</th></tr>
-            </thead>
-            <tbody>
-              <For each={msgs()}>
-                {(m) => (
-                  <>
-                    <tr class={['clickable', { open: open() === id(m) }]} onClick={() => setOpen(open() === id(m) ? undefined : id(m))}>
-                      <td class="num">{m.partition}</td>
-                      <td class="num">{num(m.offset)}</td>
-                      <td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td>
-                      <td class="mono clip">{m.key ?? <span class="meta">null</span>}</td>
-                      <td class="mono clip">{m.value ?? <span class="meta">null</span>}</td>
-                    </tr>
-                    <Show when={open() === id(m)}>
-                      <tr class="detail">
-                        <td colspan="5">
-                          <div class="meta">Value · {num(m.valueSize)} B</div>
-                          <pre>{pretty(m.value)}</pre>
-                          <div class="meta">Key · {num(m.keySize)} B</div>
-                          <pre>{pretty(m.key)}</pre>
-                        </td>
-                      </tr>
-                    </Show>
-                  </>
-                )}
-              </For>
-            </tbody>
-          </table>
+        <Show when={seekBy() === 'offset'}>
+          <input type="number" aria-label="Offset" min="0" placeholder="Offset" style={{ width: '120px' }} value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
         </Show>
-      </Load>
+        <Show when={seekBy() === 'timestamp'}>
+          <input type="datetime-local" aria-label="Time" step="1" value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
+        </Show>
+        <Show when={mode() !== 'tailing'}>
+          <select aria-label="Page size" value={String(limit())} onChange={(e) => change(() => setLimit(Number(e.currentTarget.value)))}>
+            <For each={[50, 100, 500, 1000]}>{(n) => <option value={String(n)}>{n} per page</option>}</For>
+          </select>
+        </Show>
+        <Show when={streaming()} fallback={<button class="primary" type="submit">Run</button>}>
+          <button type="button" onClick={stop}>Stop</button>
+        </Show>
+      </form>
+      <div class="row meta">
+        <Show when={streaming()}><Mark status="running">{mode() === 'tailing' ? 'Live' : 'Streaming'}</Mark></Show>
+        <span>{num(rows().length)} messages · {num(bytes())} B</span>
+        <Show when={!streaming()}><span>{(elapsed() / 1000).toFixed(2)} s</span></Show>
+        <Show when={mode() === 'tailing' && rows().length >= LIVE_CAP}><span>showing newest {num(LIVE_CAP)}</span></Show>
+      </div>
+      <Show when={error()}><div class="notice danger" role="alert">{error()}</div></Show>
+      <Show when={done()?.partial}><div class="notice">Some partitions did not answer in time. The result is incomplete.</div></Show>
+      <Show
+        when={rows().length}
+        fallback={<Show when={!error()}><Empty>{streaming() ? (mode() === 'tailing' ? 'Waiting for new messages…' : 'Loading…') : 'No messages.'}</Empty></Show>}
+      >
+        <table>
+          <thead>
+            <tr><th class="num">Partition</th><th class="num">Offset</th><th>Timestamp</th><th style={{ width: '18%' }}>Key</th><th style={{ width: '48%' }}>Value</th></tr>
+          </thead>
+          <tbody>
+            <For each={rows()}>
+              {(m) => (
+                <>
+                  <tr class={['clickable', { open: open() === id(m) }]} onClick={() => setOpen(open() === id(m) ? undefined : id(m))}>
+                    <td class="num">{m.partition}</td>
+                    <td class="num">{num(m.offset)}</td>
+                    <td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td>
+                    <td class="mono clip">{m.key ?? <span class="meta">null</span>}</td>
+                    <td class="mono clip">{m.value ?? <span class="meta">null</span>}</td>
+                  </tr>
+                  <Show when={open() === id(m)}>
+                    <tr class="detail">
+                      <td colspan="5">
+                        <div class="meta">Value · {num(m.valueSize)} B</div>
+                        <pre>{pretty(m.value)}</pre>
+                        <div class="meta">Key · {num(m.keySize)} B</div>
+                        <pre>{pretty(m.key)}</pre>
+                        <Show when={m.headers.length}>
+                          <div class="meta">Headers · {m.headers.length}</div>
+                          <pre>{headers(m)}</pre>
+                        </Show>
+                      </td>
+                    </tr>
+                  </Show>
+                </>
+              )}
+            </For>
+          </tbody>
+        </table>
+        <Show when={done()?.more}>
+          <div class="row" style={{ 'justify-content': 'center', 'margin-top': '12px' }}>
+            <button onClick={() => run(done()!.cursor)}>{mode() === 'backward' ? 'Load older' : 'Load newer'}</button>
+          </div>
+        </Show>
+      </Show>
     </>
   );
 }

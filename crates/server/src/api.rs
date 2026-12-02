@@ -1,10 +1,14 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use ottla_kafka::model::*;
 use serde::{Deserialize, Serialize};
+use tokio_stream::wrappers::ReceiverStream;
+use tokio_stream::{Stream, StreamExt};
 
 use crate::auth::{self, Access};
 use crate::error::ApiError;
@@ -100,16 +104,73 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
     Ok(Json(t.ok_or_else(|| ApiError::not_found(format!("topic {name}")))?))
 }
 
+/// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
+const MESSAGE_BUFFER: usize = 64;
+
 #[derive(Deserialize)]
 struct MessagesQuery {
-    partition: Option<i32>,
+    #[serde(default)]
+    mode: Mode,
+    /// Comma-separated ids; all when absent.
+    partitions: Option<String>,
+    offset: Option<i64>,
+    /// Epoch milliseconds.
+    timestamp: Option<i64>,
+    /// `partition:offset,...` from a previous `done` event.
+    cursor: Option<String>,
     limit: Option<usize>,
 }
 
-async fn messages(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Query(q): Query<MessagesQuery>) -> R<Vec<Message>> {
+impl MessagesQuery {
+    fn parse(self) -> Result<MessageQuery, ApiError> {
+        fn num<T: std::str::FromStr>(s: &str) -> Result<T, ApiError> {
+            s.trim().parse().map_err(|_| ApiError::bad_request(format!("not a number: {s:?}")))
+        }
+        let partitions = self.partitions.iter().flat_map(|s| s.split(',')).filter(|s| !s.is_empty()).map(num).collect::<Result<_, _>>()?;
+        let cursor = self.cursor.map(|c| {
+            let pair = |kv: &str| {
+                let (p, o) = kv.split_once(':').ok_or_else(|| ApiError::bad_request("cursor must be partition:offset,..."))?;
+                Ok::<_, ApiError>((num(p)?, num(o)?))
+            };
+            c.split(',').filter(|s| !s.is_empty()).map(pair).collect::<Result<_, _>>()
+        });
+        let seek = match (cursor.transpose()?, self.offset, self.timestamp) {
+            (Some(c), None, None) => Some(Seek::Cursor(c)),
+            (None, Some(o), None) => Some(Seek::Offset(o)),
+            (None, None, Some(t)) => Some(Seek::Timestamp(t)),
+            (None, None, None) => None,
+            _ => return Err(ApiError::bad_request("give at most one of cursor, offset, timestamp")),
+        };
+        Ok(MessageQuery { mode: self.mode, partitions, seek, limit: self.limit.unwrap_or(100).clamp(1, 1000) })
+    }
+}
+
+/// Server-sent events: `message` per record, then `done` (bounded modes) or `error`.
+/// Closing the connection stops the read.
+async fn messages(
+    State(s): S,
+    a: Access,
+    Path((c, name)): Path<(String, String)>,
+    Query(q): Query<MessagesQuery>,
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
+    let query = q.parse()?;
     let b = s.backend(&c).await?;
-    Ok(Json(b.latest_messages(&name, q.partition, q.limit.unwrap_or(50).clamp(1, 500)).await?))
+    let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
+    tokio::spawn(async move {
+        if let Err(e) = b.messages(&name, query, tx.clone()).await {
+            let _ = tx.send(MessageEvent::Error(e.to_string())).await;
+        }
+    });
+    let stream = ReceiverStream::new(rx).map(|e| {
+        let event = match &e {
+            MessageEvent::Message(m) => Event::default().event("message").json_data(m),
+            MessageEvent::Done(d) => Event::default().event("done").json_data(d),
+            MessageEvent::Error(msg) => Event::default().event("error").json_data(serde_json::json!({ "error": msg })),
+        };
+        Ok(event.unwrap_or_else(|e| Event::default().event("error").data(e.to_string())))
+    });
+    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
 async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<GroupDetail> {

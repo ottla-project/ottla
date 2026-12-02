@@ -4,6 +4,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use tokio::sync::Mutex;
+use tokio::sync::mpsc::Sender;
 use tokio::time::Instant;
 
 use crate::model::*;
@@ -67,8 +68,8 @@ impl<B: KafkaBackend> KafkaBackend for Cached<B> {
         self.inner.group(id).await
     }
 
-    async fn latest_messages(&self, topic: &str, partition: Option<i32>, limit: usize) -> Result<Vec<Message>> {
-        self.inner.latest_messages(topic, partition, limit).await
+    async fn messages(&self, topic: &str, query: MessageQuery, tx: Sender<MessageEvent>) -> Result<()> {
+        self.inner.messages(topic, query, tx).await
     }
 }
 

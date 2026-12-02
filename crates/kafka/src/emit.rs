@@ -1,0 +1,210 @@
+//! Message emitters: forward, backward and tailing reads of one topic over a group-less consumer.
+
+use std::collections::{BTreeMap, HashSet};
+use std::time::{Duration, Instant};
+
+use krafka::consumer::{Consumer, ConsumerRecord};
+use tokio::sync::mpsc::Sender;
+
+use crate::Result;
+use crate::model::*;
+
+const PREVIEW_BYTES: usize = 2048;
+const POLL: Duration = Duration::from_millis(200);
+/// A bounded scan gives up after this long without progress (e.g. a leaderless partition).
+const STALL: Duration = Duration::from_secs(5);
+
+/// A partition's readable span and the resolved seek point within it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Span {
+    pub start: i64,
+    pub end: i64,
+    pub at: i64,
+}
+
+/// partition -> offsets [from, to)
+type Ranges = BTreeMap<i32, (i64, i64)>;
+
+fn preview(b: &[u8]) -> String {
+    String::from_utf8_lossy(&b[..b.len().min(PREVIEW_BYTES)]).into_owned()
+}
+
+fn message(r: ConsumerRecord) -> Message {
+    Message {
+        partition: r.partition,
+        offset: r.offset,
+        timestamp: r.timestamp,
+        key_size: r.key.as_ref().map_or(0, |b| b.len()),
+        value_size: r.value.as_ref().map_or(0, |b| b.len()),
+        key: r.key.as_deref().map(preview),
+        value: r.value.as_deref().map(preview),
+        headers: r.headers.into_iter().map(|(key, v)| Header { key, value: v.as_deref().map(preview) }).collect(),
+    }
+}
+
+/// Splits what is left of the page evenly over partitions that still have older records,
+/// never asking for more than `want` in total so nothing fetched has to be dropped.
+fn backward_round(upper: &BTreeMap<i32, i64>, spans: &BTreeMap<i32, Span>, want: usize) -> Ranges {
+    let live: Vec<(i32, i64, i64)> =
+        upper.iter().map(|(p, u)| (*p, spans[p].start, *u)).filter(|(_, start, u)| u > start).take(want).collect();
+    let per = (want / live.len().max(1)).max(1) as i64;
+    live.into_iter().map(|(p, start, u)| (p, (start.max(u - per), u))).collect()
+}
+
+/// Reads fixed offset ranges, then stops: the piece forward and backward share.
+struct Scan<'a> {
+    consumer: &'a Consumer,
+    topic: &'a str,
+    ranges: Ranges,
+    pending: HashSet<i32>,
+    progress: Instant,
+    stalled: bool,
+}
+
+impl<'a> Scan<'a> {
+    /// Every range's partition must already be assigned.
+    async fn start(consumer: &'a Consumer, topic: &'a str, ranges: Ranges) -> Result<Self> {
+        let ranges: Ranges = ranges.into_iter().filter(|(_, (from, to))| to > from).collect();
+        for (p, (from, _)) in &ranges {
+            consumer.seek(topic, *p, *from).await?;
+        }
+        let parts: Vec<i32> = ranges.keys().copied().collect();
+        consumer.resume(topic, &parts).await;
+        Ok(Self { consumer, topic, pending: parts.into_iter().collect(), ranges, progress: Instant::now(), stalled: false })
+    }
+
+    /// The next records in range (possibly none yet); `None` once every range is read or the scan stalls.
+    async fn next(&mut self) -> Result<Option<Vec<ConsumerRecord>>> {
+        if self.pending.is_empty() {
+            return Ok(None);
+        }
+        if self.progress.elapsed() > STALL {
+            self.stalled = true;
+            return Ok(None);
+        }
+        let mut records = self.consumer.poll(POLL).await?;
+        records.retain(|r| self.ranges.get(&r.partition).is_some_and(|(from, to)| (*from..*to).contains(&r.offset)));
+        if !records.is_empty() {
+            self.progress = Instant::now();
+        }
+        // Position, not last record offset: control records and compaction leave gaps.
+        for p in self.pending.clone() {
+            if self.consumer.position(self.topic, p).await.is_some_and(|pos| pos >= self.ranges[&p].1) {
+                self.pending.remove(&p);
+                self.consumer.pause(self.topic, &[p]).await;
+                self.progress = Instant::now();
+            }
+        }
+        Ok(Some(records))
+    }
+}
+
+/// Runs one query to completion. Returns early, without error, when the receiver goes away.
+pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, Span>, q: &MessageQuery, tx: &Sender<MessageEvent>) -> Result<()> {
+    let parts: Vec<i32> = spans.keys().copied().collect();
+    consumer.assign(topic, parts.clone()).await?;
+    consumer.pause(topic, &parts).await;
+    let mut cursor: BTreeMap<i32, i64> = spans.iter().map(|(p, s)| (*p, s.at)).collect();
+    let mut left = q.limit.max(1);
+    let mut partial = false;
+
+    match q.mode {
+        Mode::Tailing => {
+            for (p, s) in &spans {
+                consumer.seek(topic, *p, s.at).await?;
+            }
+            consumer.resume(topic, &parts).await;
+            while !tx.is_closed() {
+                for r in consumer.poll(POLL).await? {
+                    if tx.send(MessageEvent::Message(message(r))).await.is_err() {
+                        return Ok(());
+                    }
+                }
+            }
+            return Ok(());
+        }
+        Mode::Forward => {
+            let mut scan = Scan::start(consumer, topic, spans.iter().map(|(p, s)| (*p, (s.at, s.end))).collect()).await?;
+            'scan: while let Some(records) = scan.next().await? {
+                for r in records {
+                    cursor.insert(r.partition, r.offset + 1);
+                    if tx.send(MessageEvent::Message(message(r))).await.is_err() {
+                        return Ok(());
+                    }
+                    left -= 1;
+                    if left == 0 {
+                        break 'scan;
+                    }
+                }
+                if tx.is_closed() {
+                    return Ok(());
+                }
+            }
+            partial = scan.stalled;
+            if left > 0 && !partial {
+                cursor = spans.iter().map(|(p, s)| (*p, s.end)).collect();
+            }
+        }
+        Mode::Backward => {
+            while left > 0 && !partial {
+                let ranges = backward_round(&cursor, &spans, left);
+                if ranges.is_empty() {
+                    break;
+                }
+                let mut scan = Scan::start(consumer, topic, ranges.clone()).await?;
+                let mut batch = Vec::new();
+                while let Some(records) = scan.next().await? {
+                    batch.extend(records);
+                    if tx.is_closed() {
+                        return Ok(());
+                    }
+                }
+                partial = scan.stalled;
+                // A stalled partition keeps its cursor so the next page retries it.
+                cursor.extend(ranges.iter().filter(|(p, _)| !scan.pending.contains(p)).map(|(p, (from, _))| (*p, *from)));
+                batch.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then(b.offset.cmp(&a.offset)));
+                left = left.saturating_sub(batch.len());
+                for r in batch {
+                    if tx.send(MessageEvent::Message(message(r))).await.is_err() {
+                        return Ok(());
+                    }
+                }
+            }
+        }
+    }
+
+    let more = spans.iter().any(|(p, s)| if q.mode == Mode::Backward { cursor[p] > s.start } else { cursor[p] < s.end });
+    let _ = tx.send(MessageEvent::Done(Done { cursor, more, partial })).await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spans(v: &[(i32, i64, i64)]) -> (BTreeMap<i32, i64>, BTreeMap<i32, Span>) {
+        let s: BTreeMap<i32, Span> = v.iter().map(|(p, start, end)| (*p, Span { start: *start, end: *end, at: *end })).collect();
+        (s.iter().map(|(p, s)| (*p, s.at)).collect(), s)
+    }
+
+    #[test]
+    fn backward_round_splits_evenly_and_respects_start() {
+        let (upper, s) = spans(&[(0, 0, 100), (1, 95, 100), (2, 7, 7)]);
+        assert_eq!(backward_round(&upper, &s, 20), Ranges::from([(0, (90, 100)), (1, (95, 100))]));
+    }
+
+    #[test]
+    fn backward_round_never_exceeds_want() {
+        let (upper, s) = spans(&[(0, 0, 100), (1, 0, 100), (2, 0, 100)]);
+        let total = |want| backward_round(&upper, &s, want).values().map(|(f, t)| t - f).sum::<i64>();
+        assert_eq!(total(2), 2);
+        assert_eq!(total(10), 9);
+        assert_eq!(total(1), 1);
+    }
+
+    #[test]
+    fn backward_round_is_empty_when_exhausted() {
+        let (upper, s) = spans(&[(0, 5, 5)]);
+        assert!(backward_round(&upper, &s, 10).is_empty());
+    }
+}

@@ -6,8 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 로그인 폼 제출을 브라우저에서 직접 확인 (자동화로는 미확인, API는 확인됨)
-- [ ] 3단계 착수: 메시지 조회 SSE 스트리밍 → 아래 "3. 메시지"
+- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 스로틀, Range 모드, 행 펼침 시 전체 페이로드)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -47,9 +46,13 @@
 - [ ] 통계 스케줄러, 변경 시 캐시 무효화
 
 ## 3. 메시지
-- [x] 최신 N건 조회 (비스트리밍, 미리보기 2 KB)
-- [ ] emitter: Forward, Backward, Tailing, Range (SSE)
-- [ ] 커서, 스로틀, 역압
+- [x] emitter: Forward, Backward, Tailing (SSE `GET .../messages`, 미리보기 2 KB, 헤더 포함)
+- [x] 커서 페이징(`done.cursor`), 역압(상한 64 채널), 연결 끊기면 컨슈머 종료
+- [x] 메시지 뷰어: 모드·파티션·seek(offset/time)·페이지 크기, 조건은 URL에 반영, Stop, Load older/newer
+- [ ] Range 모드(끝 경계 지정), 스로틀
+- [ ] 행 펼침 시 전체 페이로드 요청 (현재 미리보기만)
+- [ ] 가상 스크롤, 컬럼 선택
+- [ ] emitter 통합 테스트 (krafka `test-broker` FakeBroker; 현재 범위 분할만 단위 테스트, 나머지는 로컬 Kafka로 수동 확인)
 - [ ] CEL 필터
 - [ ] 내장 serde
 - [ ] 데이터 마스킹

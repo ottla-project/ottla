@@ -1,12 +1,14 @@
 //! Kafka access behind [`KafkaBackend`], so the client library stays swappable.
 
 mod cache;
+mod emit;
 mod krafka_backend;
 pub mod model;
 
 pub use cache::Cached;
 pub use krafka_backend::KrafkaBackend;
 use model::*;
+use tokio::sync::mpsc::Sender;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -26,11 +28,7 @@ pub trait KafkaBackend: Send + Sync {
     async fn topics(&self, names: &[String]) -> Result<Vec<Topic>>;
     async fn groups(&self) -> Result<Vec<Group>>;
     async fn group(&self, id: &str) -> Result<GroupDetail>;
-    /// Newest first, at most `limit` per partition.
-    async fn latest_messages(
-        &self,
-        topic: &str,
-        partition: Option<i32>,
-        limit: usize,
-    ) -> Result<Vec<Message>>;
+    /// Streams the query's records into `tx`, ending a bounded read with [`MessageEvent::Done`].
+    /// Stops as soon as the receiver is dropped.
+    async fn messages(&self, topic: &str, query: MessageQuery, tx: Sender<MessageEvent>) -> Result<()>;
 }
