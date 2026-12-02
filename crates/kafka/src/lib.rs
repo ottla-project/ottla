@@ -6,6 +6,7 @@ mod emit;
 mod krafka_backend;
 pub mod model;
 pub mod security;
+mod share;
 
 pub use cache::Cached;
 pub use krafka_backend::KrafkaBackend;

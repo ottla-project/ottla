@@ -123,6 +123,26 @@ pub async fn reset_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, 
     Ok(Json(s.backend(&c).await?.reset_offsets(&id, &r.topic, &r.partitions, r.to).await?))
 }
 
+#[derive(Deserialize)]
+pub struct OfTopic {
+    topic: String,
+}
+
+pub async fn delete_group_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, String)>, Query(q): Query<OfTopic>) -> Done {
+    a.check(&c, Resource::Consumer, Action::ResetOffsets, &id)?;
+    Ok(s.backend(&c).await?.delete_group_offsets(&id, &q.topic).await?)
+}
+
+pub async fn group_config(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<Vec<ConfigEntry>> {
+    a.check(&c, Resource::Consumer, Action::View, &id)?;
+    Ok(Json(s.backend(&c).await?.configs(&ConfigTarget::Group(id)).await?))
+}
+
+pub async fn alter_group_config(State(s): S, a: Access, Path((c, id)): Path<(String, String)>, Json(changes): Json<Changes>) -> Done {
+    a.check(&c, Resource::Consumer, Action::Edit, &id)?;
+    Ok(s.backend(&c).await?.alter_configs(&ConfigTarget::Group(id), changes).await?)
+}
+
 pub async fn delete_group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> Done {
     a.check(&c, Resource::Consumer, Action::Delete, &id)?;
     Ok(s.backend(&c).await?.delete_group(&id).await?)

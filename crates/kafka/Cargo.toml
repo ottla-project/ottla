@@ -6,9 +6,11 @@ license.workspace = true
 
 [dependencies]
 async-trait = "0.1"
+bytes = "1"
 futures-util = "0.3"
 getrandom = "0.4"
-krafka = { version = "=0.32.1", features = ["native-tls-roots"] }
+# `internal` opens the connection pool for the one request krafka lacks (see share.rs).
+krafka = { version = "=0.32.1", features = ["native-tls-roots", "internal"] }
 pbkdf2 = "0.12"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
@@ -17,5 +19,5 @@ tokio = { version = "1", features = ["fs", "process", "sync", "time"] }
 
 [dev-dependencies]
 serde_json = "1"
-krafka = { version = "=0.32.1", features = ["native-tls-roots", "test-broker"] }
+krafka = { version = "=0.32.1", features = ["native-tls-roots", "internal", "test-broker"] }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }

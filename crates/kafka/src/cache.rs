@@ -145,6 +145,12 @@ impl<B: KafkaBackend> Admin for Cached<B> {
         r
     }
 
+    async fn delete_group_offsets(&self, group: &str, topic: &str) -> Result<()> {
+        let r = self.inner.delete_group_offsets(group, topic).await;
+        self.group_lags.clear().await;
+        r
+    }
+
     async fn delete_group(&self, id: &str) -> Result<()> {
         let r = self.inner.delete_group(id).await;
         self.groups.clear().await;

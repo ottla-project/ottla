@@ -40,8 +40,8 @@ struct Cluster {
     controller: i32,
     /// name, partitions, out-of-sync replicas, offline partitions, messages
     topics: Vec<(String, usize, usize, usize, Option<i64>)>,
-    /// id, state
-    groups: Vec<(String, String)>,
+    /// id, type, state
+    groups: Vec<(String, String, String)>,
     /// group, topic, lag
     lags: Vec<(String, String, i64)>,
 }
@@ -59,7 +59,7 @@ async fn gather(s: &Arc<AppState>, a: &Access, c: &str) -> Cluster {
         out.topics.push((s.name, s.partitions, s.out_of_sync_replicas, s.offline_partitions, s.messages));
     }
     let seen = |g: &str| a.allowed(c, Resource::Consumer, Action::View, g);
-    out.groups = groups.into_iter().filter(|g| seen(&g.id)).map(|g| (g.id, g.state.unwrap_or_else(|| "Unknown".into()))).collect();
+    out.groups = groups.into_iter().filter(|g| seen(&g.id)).map(|g| (g.id, g.group_type.unwrap_or_else(|| "unknown".into()), g.state.unwrap_or_else(|| "Unknown".into()))).collect();
     for (group, lag) in b.group_lags().await.unwrap_or_default() {
         if seen(&group) {
             out.lags.extend(lag.topics.into_iter().map(|(topic, lag)| (group.clone(), topic, lag)));
@@ -104,12 +104,12 @@ fn render(clusters: &[Cluster]) -> String {
             }
         });
     }
-    each(&mut o, "ottla_group_info", "Consumer groups, with their state.", &|o, c| {
-        for (group, state) in &c.groups {
-            o.sample("ottla_group_info", &[("cluster", &c.name), ("group", group), ("state", state)], 1);
+    each(&mut o, "ottla_group_info", "Groups (classic, consumer, share, streams), with their state.", &|o, c| {
+        for (group, kind, state) in &c.groups {
+            o.sample("ottla_group_info", &[("cluster", &c.name), ("group", group), ("type", kind), ("state", state)], 1);
         }
     });
-    each(&mut o, "ottla_group_lag", "Committed-offset lag of a group on a topic, over the partitions where it is known.", &|o, c| {
+    each(&mut o, "ottla_group_lag", "Lag of a group on a topic, over the partitions where it is known; for a share group, the broker's share-partition lag.", &|o, c| {
         for (group, topic, lag) in &c.lags {
             o.sample("ottla_group_lag", &[("cluster", &c.name), ("group", group), ("topic", topic)], lag);
         }
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn renders_families_together_and_escapes_labels() {
-        let up = Cluster { name: "a".into(), up: true, brokers: 3, controller: 1, topics: vec![("t\"x".into(), 2, 1, 0, None)], groups: vec![("g".into(), "Stable".into())], lags: vec![("g".into(), "t".into(), 7)] };
+        let up = Cluster { name: "a".into(), up: true, brokers: 3, controller: 1, topics: vec![("t\"x".into(), 2, 1, 0, None)], groups: vec![("g".into(), "share".into(), "Stable".into())], lags: vec![("g".into(), "t".into(), 7)] };
         let text = render(&[up, Cluster { name: "down".into(), ..Default::default() }]);
         assert!(text.contains("ottla_cluster_up{cluster=\"a\"} 1\nottla_cluster_up{cluster=\"down\"} 0\n"));
         assert!(text.contains("ottla_topic_out_of_sync_replicas{cluster=\"a\",topic=\"t\\\"x\"} 1\n"));

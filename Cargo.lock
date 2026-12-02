@@ -1611,6 +1611,7 @@ name = "ottla-kafka"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "futures-util",
  "getrandom 0.4.3",
  "krafka",

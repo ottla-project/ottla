@@ -29,6 +29,7 @@ pub struct NewTopic {
 pub enum ConfigTarget {
     Topic(String),
     Broker(i32),
+    Group(String),
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -156,6 +157,8 @@ pub trait Admin: Send + Sync {
     async fn elect_preferred_leader(&self, topic: &str, partition: i32) -> Result<()>;
     /// Empty `partitions` means all of the topic's. The group must have no active members.
     async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>>;
+    /// Forgets the group's offsets for the topic. Kafka refuses while the group still reads it.
+    async fn delete_group_offsets(&self, group: &str, topic: &str) -> Result<()>;
     async fn delete_group(&self, id: &str) -> Result<()>;
     /// Lag of every group, by group id. Costs one request round per group.
     async fn group_lags(&self) -> Result<HashMap<String, GroupLag>>;
@@ -235,6 +238,7 @@ fn resource(t: &ConfigTarget) -> ConfigResource {
     match t {
         ConfigTarget::Topic(name) => ConfigResource::topic(name),
         ConfigTarget::Broker(id) => ConfigResource::broker(*id),
+        ConfigTarget::Group(id) => ConfigResource::group(id),
     }
 }
 
@@ -355,6 +359,7 @@ impl Admin for KrafkaBackend {
         if let Some(missing) = partitions.iter().find(|p| !bounds.contains_key(p)) {
             return Err(Error::Invalid(format!("{topic} has no readable partition {missing}")));
         }
+        let share = self.is_share(group).await?;
         let mut target = BTreeMap::new();
         match to {
             ResetTo::Earliest => target.extend(bounds.iter().map(|(p, (start, _))| (*p, *start))),
@@ -370,10 +375,15 @@ impl Admin for KrafkaBackend {
                 target.extend(bounds.iter().map(|(p, (_, end))| (*p, found.get(p).copied().unwrap_or(*end))));
             }
             ResetTo::Shift(n) => {
-                let committed = self.admin.list_consumer_group_offsets(group, Default::default()).await.map_err(refused)?;
-                for (tp, r) in committed {
-                    if let (true, Some((start, end)), Some(o)) = (tp.topic == topic, bounds.get(&tp.partition), r.ok().and_then(|o| o.offset)) {
-                        target.insert(tp.partition, o.saturating_add(n).clamp(*start, *end));
+                let committed: Vec<(String, i32, Option<i64>)> = if share {
+                    self.share_offsets(group).await?.into_iter().map(|o| (o.topic, o.partition, o.offset)).collect()
+                } else {
+                    let by_tp = self.admin.list_consumer_group_offsets(group, Default::default()).await.map_err(refused)?;
+                    by_tp.into_iter().map(|(tp, r)| (tp.topic, tp.partition, r.ok().and_then(|o| o.offset))).collect()
+                };
+                for (t, p, o) in committed {
+                    if let (true, Some((start, end)), Some(o)) = (t == topic, bounds.get(&p), o) {
+                        target.insert(p, o.saturating_add(n).clamp(*start, *end));
                     }
                 }
             }
@@ -382,8 +392,24 @@ impl Admin for KrafkaBackend {
             return Err(Error::Invalid("no partition to reset".into()));
         }
         let offsets = target.iter().map(|(p, o)| (TopicPartition::new(topic, *p), *o));
-        all(self.admin.alter_consumer_group_offsets(group, offsets, Default::default()).await.map_err(refused)?)?;
+        if share {
+            all(self.admin.alter_share_group_offsets(group, offsets, Default::default()).await.map_err(refused)?)?;
+        } else {
+            all(self.admin.alter_consumer_group_offsets(group, offsets, Default::default()).await.map_err(refused)?)?;
+        }
         Ok(target)
+    }
+
+    async fn delete_group_offsets(&self, group: &str, topic: &str) -> Result<()> {
+        if self.is_share(group).await? {
+            return all(self.admin.delete_share_group_offsets(group, [topic], Default::default()).await.map_err(refused)?).map(drop);
+        }
+        let committed = self.admin.list_consumer_group_offsets(group, Default::default()).await.map_err(refused)?;
+        let tps: Vec<TopicPartition> = committed.into_keys().filter(|tp| tp.topic == topic).collect();
+        if tps.is_empty() {
+            return Err(Error::NotFound(format!("offsets of {group} for {topic}")));
+        }
+        all(self.admin.delete_consumer_group_offsets(group, tps, Default::default()).await.map_err(refused)?).map(drop)
     }
 
     async fn delete_group(&self, id: &str) -> Result<()> {
@@ -394,18 +420,17 @@ impl Admin for KrafkaBackend {
         use crate::KafkaBackend;
         let groups = self.groups().await?;
         let lag = async |g: crate::model::Group| {
-            let per_tp: Vec<(TopicPartition, Option<i64>)> = if g.group_type.as_deref() == Some("share") {
-                let r = self.admin.describe_share_group_offsets(&g.id, Default::default()).await;
-                r.into_iter().flatten().filter_map(|(tp, o)| Some((tp, o.ok()?.lag))).collect()
+            let per_tp: Vec<(String, Option<i64>)> = if g.group_type.as_deref() == Some("share") {
+                self.share_offsets(&g.id).await.into_iter().flatten().map(|o| (o.topic, o.lag)).collect()
             } else {
                 let r = self.admin.consumer_group_lag(&g.id, Default::default()).await;
-                r.into_iter().flatten().filter_map(|(tp, l)| Some((tp, l.ok()?.lag))).collect()
+                r.into_iter().flatten().filter_map(|(tp, l)| Some((tp.topic, l.ok()?.lag))).collect()
             };
             let mut out = GroupLag::default();
-            for (tp, lag) in per_tp {
+            for (topic, lag) in per_tp {
                 let lag = lag.unwrap_or(0).max(0);
                 out.lag += lag;
-                *out.topics.entry(tp.topic).or_default() += lag;
+                *out.topics.entry(topic).or_default() += lag;
             }
             (g.id, out)
         };

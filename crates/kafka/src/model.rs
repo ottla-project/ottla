@@ -81,7 +81,7 @@ pub struct GroupDetail {
     #[serde(flatten)]
     pub group: Group,
     pub assignor: Option<String>,
-    /// False for group types whose members the client library cannot describe yet (share).
+    /// False when the broker cannot describe the members (a share group on a broker without ShareGroupDescribe v1).
     pub members_known: bool,
     pub members: Vec<GroupMember>,
     pub offsets: Vec<GroupOffset>,
@@ -108,7 +108,7 @@ pub struct Assignment {
 pub struct GroupOffset {
     pub topic: String,
     pub partition: i32,
-    /// Committed offset; for a share group, the share-partition start offset.
+    /// Committed offset; for a share group, the share-partition start offset (absent until first read).
     pub offset: Option<i64>,
     pub end_offset: Option<i64>,
     pub lag: Option<i64>,

@@ -39,6 +39,32 @@ impl KrafkaBackend {
         let listed = self.admin.list_offsets(specs, Default::default()).await?;
         Ok(listed.into_iter().filter_map(|(tp, r)| Some((tp, r.ok()?.offset))).collect())
     }
+
+    pub(crate) async fn is_share(&self, id: &str) -> Result<bool> {
+        Ok(self.groups().await?.iter().any(|g| g.id == id && g.group_type.as_deref() == Some("share")))
+    }
+
+    /// A share group's partitions: `offset` is the share-partition start offset, absent until the
+    /// partition is first read. Brokers before 4.3 report no lag; there it is end − start.
+    pub(crate) async fn share_offsets(&self, id: &str) -> Result<Vec<GroupOffset>> {
+        let by_tp = self.admin.describe_share_group_offsets(id, Default::default()).await?;
+        let mut names: Vec<String> = by_tp.keys().map(|tp| tp.topic.clone()).collect();
+        names.sort_unstable();
+        names.dedup();
+        let ends: HashMap<(String, i32), i64> = self
+            .topics(&names)
+            .await?
+            .into_iter()
+            .flat_map(|t| t.partitions.into_iter().filter_map(move |p| Some(((t.name.clone(), p.id), p.end_offset?))))
+            .collect();
+        let rows = by_tp.into_iter().filter_map(|(tp, r)| Some((tp, r.ok()?))).map(|(tp, o)| {
+            let start = (o.start_offset >= 0).then_some(o.start_offset);
+            let end = ends.get(&(tp.topic.clone(), tp.partition)).copied();
+            let lag = o.lag.or_else(|| Some((end? - start?).max(0)));
+            GroupOffset { member_id: None, offset: start, end_offset: end, lag, topic: tp.topic, partition: tp.partition }
+        });
+        Ok(rows.collect())
+    }
 }
 
 #[async_trait::async_trait]
@@ -126,8 +152,13 @@ impl KafkaBackend for KrafkaBackend {
         let group = self.groups().await?.into_iter().find(|g| g.id == id).ok_or_else(not_found)?;
         let share = group.group_type.as_deref() == Some("share");
 
-        let (mut assignor, mut members) = (None, vec![]);
-        if !share {
+        let (mut assignor, mut members, mut members_known) = (None, vec![], true);
+        if share {
+            match crate::share::describe(&self.kafka, group.coordinator, id).await? {
+                Some(d) => (assignor, members) = (Some(d.assignor), d.members),
+                None => members_known = false,
+            }
+        } else {
             let d = self.admin.describe_consumer_groups([id], Default::default()).await?.remove(id).ok_or_else(not_found)??;
             assignor = d.assignor;
             members = d
@@ -154,19 +185,8 @@ impl KafkaBackend for KrafkaBackend {
         let member_of = |tp: &TopicPartition| owner.get(&(tp.topic.as_str(), tp.partition)).map(|s| s.to_string());
 
         let mut offsets: Vec<GroupOffset> = if share {
-            let by_tp = self.admin.describe_share_group_offsets(id, Default::default()).await?;
-            by_tp
-                .into_iter()
-                .filter_map(|(tp, r)| Some((tp, r.ok()?)))
-                .map(|(tp, o)| GroupOffset {
-                    member_id: None,
-                    offset: Some(o.start_offset),
-                    end_offset: o.lag.map(|lag| o.start_offset + lag),
-                    lag: o.lag,
-                    topic: tp.topic,
-                    partition: tp.partition,
-                })
-                .collect()
+            // Several members can hold one share partition, so no single owner is named.
+            self.share_offsets(id).await?
         } else {
             let by_tp = self.admin.consumer_group_lag(id, Default::default()).await?;
             by_tp
@@ -183,7 +203,7 @@ impl KafkaBackend for KrafkaBackend {
                 .collect()
         };
         offsets.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.partition.cmp(&b.partition)));
-        Ok(GroupDetail { group, assignor, members_known: !share, members, offsets })
+        Ok(GroupDetail { group, assignor, members_known, members, offsets })
     }
 
     async fn messages(&self, topic: &str, q: MessageQuery, tx: Sender<MessageEvent>) -> Result<()> {
