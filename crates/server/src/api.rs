@@ -19,12 +19,12 @@ use crate::rbac::{Action, Resource};
 use crate::registry::Registry;
 use crate::state::AppState;
 
-mod admin;
+pub(crate) mod admin;
 mod connect;
 mod export;
 mod ksql;
 mod produce;
-mod schemas;
+pub(crate) mod schemas;
 
 type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
@@ -77,7 +77,7 @@ pub fn router() -> Router<Arc<AppState>> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ClusterRef {
+pub(crate) struct ClusterRef {
     name: String,
     bootstrap: String,
     /// Which integrations are configured, so the frontend can hide the rest.
@@ -86,21 +86,21 @@ struct ClusterRef {
     ksql: bool,
 }
 
-async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
+pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
     let visible = s.configs().filter(|c| a.sees_cluster(&c.name));
     Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some(), connect: !c.connect.is_empty(), ksql: c.ksql.is_some() }).collect())
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Overview {
+pub(crate) struct Overview {
     #[serde(flatten)]
     cluster: Cluster,
     topics: usize,
     groups: usize,
 }
 
-async fn overview(State(s): S, a: Access, Path(c): Path<String>) -> R<Overview> {
+pub(crate) async fn overview(State(s): S, a: Access, Path(c): Path<String>) -> R<Overview> {
     a.cluster(&c)?;
     let b = s.backend(&c).await?;
     let (cluster, topics, groups) = tokio::try_join!(b.cluster(), b.topic_names(), b.groups())?;
@@ -110,7 +110,7 @@ async fn overview(State(s): S, a: Access, Path(c): Path<String>) -> R<Overview> 
 }
 
 #[derive(Deserialize)]
-struct ListQuery {
+pub(crate) struct ListQuery {
     #[serde(default)]
     q: String,
     #[serde(default)]
@@ -121,13 +121,13 @@ struct ListQuery {
 }
 
 #[derive(Serialize)]
-struct Page<T> {
+pub(crate) struct Page<T> {
     total: usize,
     items: Vec<T>,
 }
 
 /// Filters and pages on names first, then describes only the requested page.
-async fn topics(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<ListQuery>) -> R<Page<TopicSummary>> {
+pub(crate) async fn topics(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<ListQuery>) -> R<Page<TopicSummary>> {
     a.cluster(&c)?;
     let b = s.backend(&c).await?;
     let needle = q.q.to_lowercase();
@@ -143,7 +143,7 @@ async fn topics(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<L
     Ok(Json(Page { total, items }))
 }
 
-async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) -> R<Topic> {
+pub(crate) async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) -> R<Topic> {
     a.check(&c, Resource::Topic, Action::View, &name)?;
     let b = s.backend(&c).await?;
     let t = b.topics(std::slice::from_ref(&name)).await?.pop();
@@ -202,7 +202,7 @@ const MESSAGE_BUFFER: usize = 64;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct MessagesQuery {
+pub(crate) struct MessagesQuery {
     #[serde(default)]
     mode: Mode,
     /// Comma-separated ids; all when absent.
@@ -255,6 +255,34 @@ impl MessagesQuery {
         let decode = decoders(self.key_serde, self.value_serde, masks, registry);
         Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, max), filter: None, decode, full: false })
     }
+}
+
+/// One bounded page, collected: for callers that cannot take a stream.
+pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, name: &str, mut q: MessagesQuery, max: usize) -> Result<(Vec<Message>, Option<Done>), ApiError> {
+    a.check(c, Resource::Topic, Action::MessagesRead, name)?;
+    if q.mode == Mode::Tailing {
+        return Err(ApiError::bad_request("a live tail has no end to collect"));
+    }
+    let masks = s.masks(c, name);
+    let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone())).transpose().map_err(ApiError::bad_request)?;
+    let registry = registry_for(s, c, q.key_serde, q.value_serde)?;
+    let mut query = q.parse(masks, max, registry.as_ref())?;
+    query.filter = filter.map(Filter::into_record_filter);
+    let b = s.backend(c).await?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
+    let topic = name.to_string();
+    let read = tokio::spawn(async move { b.messages(&topic, query, tx).await });
+    let (mut messages, mut done) = (vec![], None);
+    while let Some(e) = rx.recv().await {
+        match e {
+            MessageEvent::Message(m) => messages.push(m),
+            MessageEvent::Done(d) => done = Some(d),
+            MessageEvent::Error(e) => return Err(ApiError::bad_request(e)),
+            MessageEvent::Progress { .. } => {}
+        }
+    }
+    read.await.map_err(|e| ApiError::bad_request(e.to_string()))??;
+    Ok((messages, done))
 }
 
 /// Server-sent events: `message` per record, then `done` (bounded modes) or `error`.
@@ -315,7 +343,7 @@ async fn message(
     Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))
 }
 
-async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<GroupDetail> {
+pub(crate) async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<GroupDetail> {
     a.check(&c, Resource::Consumer, Action::View, &id)?;
     let mut g = s.backend(&c).await?.group(&id).await?;
     // Offsets name topics; show only the ones this caller may see.
@@ -323,7 +351,7 @@ async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) ->
     Ok(Json(g))
 }
 
-async fn groups(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<Group>> {
+pub(crate) async fn groups(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<Group>> {
     a.cluster(&c)?;
     let mut groups = s.backend(&c).await?.groups().await?;
     groups.retain(|g| a.allowed(&c, Resource::Consumer, Action::View, &g.id));

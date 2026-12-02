@@ -50,6 +50,20 @@ bootstrap = "localhost:9092"
 # name = "admin"
 # password_hash = "$argon2id$..."
 #
+# session_file = "/var/lib/ottla/sessions.json"   # keeps sessions across restarts (token hashes only)
+#
+# API tokens for scripts and MCP clients (`Authorization: Bearer <token>`); create with `ottla new-token`.
+# [[auth.tokens]]
+# name = "bot"                       # acts as user:bot in roles
+# hash = "<sha-256 hex>"
+#
+# MCP: POST /mcp (Streamable HTTP), read-only tools under the caller's roles.
+#
+# Audit records go to the log (target "audit"); optionally also to a topic, as JSON keyed by user.
+# [audit]
+# cluster = "local"
+# topic = "ottla-audit"
+#
 # With auth on, a user sees only what a role grants.
 # resource: topic, consumer, schema, connect, connector, ksql, acl, audit,
 #           client_quota, cluster_config, application_config

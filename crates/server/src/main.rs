@@ -1,9 +1,11 @@
 mod api;
+mod audit;
 mod auth;
 mod config;
 mod error;
 mod filter;
 mod masking;
+mod mcp;
 mod rbac;
 mod registry;
 mod state;
@@ -23,13 +25,21 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    if std::env::args().nth(1).as_deref() == Some("new-token") {
+        let (token, hash) = auth::new_api_token()?;
+        println!("token: {token}\nhash:  {hash}\n\nThe token is shown once. Put the hash under [[auth.tokens]] in ottla.toml.");
+        return Ok(());
+    }
+
     tracing_subscriber::fmt::init();
     let cfg = config::Config::load()?;
     let listen = cfg.listen.clone();
     let state = Arc::new(state::AppState::new(cfg)?);
+    audit::spawn(state.clone());
 
     let app = Router::new()
         .nest("/api", api::router())
+        .route("/mcp", axum::routing::post(mcp::post).get(mcp::get))
         .fallback(web::serve)
         .layer(TraceLayer::new_for_http())
         .with_state(state);

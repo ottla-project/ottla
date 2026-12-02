@@ -10,6 +10,8 @@ pub struct Config {
     pub clusters: Vec<ClusterConfig>,
     #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
+    pub audit: AuditConfig,
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,
@@ -54,7 +56,30 @@ pub enum AuthConfig {
         /// Set when served over HTTPS.
         #[serde(default)]
         secure_cookie: bool,
+        /// Keeps sessions across restarts; without it everyone signs in again.
+        session_file: Option<String>,
+        /// For scripts and MCP clients: `Authorization: Bearer <token>`.
+        #[serde(default)]
+        tokens: Vec<TokenConfig>,
     },
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TokenConfig {
+    /// The token acts as `user:<name>` in roles.
+    pub name: String,
+    /// From `ottla new-token`.
+    pub hash: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditConfig {
+    /// Log lines under the `audit` target; on unless turned off.
+    pub console: Option<bool>,
+    /// Also write each record, as JSON, to this topic of `cluster`.
+    pub topic: Option<String>,
+    pub cluster: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,7 +127,15 @@ impl Config {
         for role in &cfg.roles {
             role.validate()?;
         }
-        if let AuthConfig::Form { users, .. } = &cfg.auth {
+        if let (Some(_), Some(cluster)) = (&cfg.audit.topic, &cfg.audit.cluster) {
+            anyhow::ensure!(cfg.clusters.iter().any(|c| c.name == *cluster), "audit.cluster: no cluster named {cluster:?}");
+        } else {
+            anyhow::ensure!(cfg.audit.topic.is_none() && cfg.audit.cluster.is_none(), "audit: topic and cluster go together");
+        }
+        if let AuthConfig::Form { users, tokens, .. } = &cfg.auth {
+            for t in tokens {
+                anyhow::ensure!(t.hash.len() == 64 && t.hash.bytes().all(|b| b.is_ascii_hexdigit()), "auth.tokens: hash of {:?} is not a SHA-256 hex digest; create one with `ottla new-token`", t.name);
+            }
             for u in users {
                 anyhow::ensure!(
                     crate::auth::is_argon2id(&u.password_hash),

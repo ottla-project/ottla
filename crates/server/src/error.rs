@@ -22,6 +22,12 @@ impl ApiError {
     }
 }
 
+impl ApiError {
+    pub fn message(&self) -> &str {
+        &self.1
+    }
+}
+
 impl From<ottla_kafka::Error> for ApiError {
     fn from(e: ottla_kafka::Error) -> Self {
         let status = match e {

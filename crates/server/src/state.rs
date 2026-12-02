@@ -7,6 +7,7 @@ use ottla_integr::connect::Connect;
 use ottla_integr::ksql::Ksql;
 use tokio::sync::OnceCell;
 
+use crate::audit::Audit;
 use crate::auth::Auth;
 use crate::config::{ClusterConfig, Config};
 use crate::error::ApiError;
@@ -30,6 +31,7 @@ pub struct AppState {
     index: HashMap<String, usize>,
     pub auth: Auth,
     pub rbac: Rbac,
+    pub audit: Audit,
 }
 
 impl AppState {
@@ -42,7 +44,7 @@ impl AppState {
             config,
             backend: OnceCell::new(),
         }).collect();
-        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles) })
+        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit) })
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {

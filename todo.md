@@ -29,12 +29,12 @@
 - [x] 인증: 비활성, 로그인 폼 (argon2id 고정, 세션 쿠키, `ottla hash-password`)
 - [x] RBAC 골격: 권한 모델(리소스 11종), `Access` 추출기, 목록 필터링
 - [x] 감사 로그: 콘솔 (`audit` 타깃)
-- [ ] 감사 로그: 토픽 싱크
+- [x] 감사 로그: 토픽 싱크 (`[audit] cluster, topic`, JSON, 키=사용자)
 - [ ] OpenAPI 생성, 프론트 타입 생성 파이프라인
 - [x] 프론트 셸: 라우팅, 레이아웃, 목록/상세 공통 컴포넌트
 - [x] 폼, 드로어, 확인 대화상자 컴포넌트 (`Field`, `Drawer`, `Confirm`, `useTask`)
 - [x] 프론트를 바이너리에 내장 (`rust-embed`)
-- [ ] 세션 저장소 영속화 (현재 메모리, 재시작 시 로그아웃)
+- [x] 세션 저장소 영속화 (`auth.session_file`, 토큰 해시만 저장, 0600), API 토큰 (`ottla new-token`, `[[auth.tokens]]`)
 
 ## 2. 코어 조회
 - [x] 클러스터, 브로커 (기본 정보)
@@ -93,7 +93,7 @@
 - [ ] OAuth2/OIDC
 - [ ] 역할 추출기: Cognito, GitHub, Google, 일반 OAuth, LDAP, AD
 - [ ] 동적 설정 UI, 설정 마법사
-- [ ] remote MCP: Streamable HTTP 엔드포인트, 인증(토큰/OAuth) + RBAC + 감사 적용, 읽기 도구부터
+- [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)
 - [ ] ODD
 - [ ] Docker 이미지, Helm 차트
 
