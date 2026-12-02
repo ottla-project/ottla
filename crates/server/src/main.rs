@@ -1,5 +1,6 @@
 mod api;
 mod audit;
+mod cli;
 mod auth;
 mod config;
 mod error;
@@ -17,21 +18,25 @@ mod web;
 use std::sync::Arc;
 
 use axum::Router;
+use clap::Parser;
 use tower_http::trace::TraceLayer;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("hash-password") {
-        let mut line = String::new();
-        std::io::stdin().read_line(&mut line)?;
-        println!("{}", auth::hash_password(line.trim_end_matches(['\n', '\r']))?);
-        return Ok(());
-    }
-
-    if std::env::args().nth(1).as_deref() == Some("new-token") {
-        let (token, hash) = auth::new_api_token()?;
-        println!("token: {token}\nhash:  {hash}\n\nThe token is shown once. Put the hash under [[auth.tokens]] in ottla.toml.");
-        return Ok(());
+    match cli::Cli::parse().command {
+        None | Some(cli::Command::Serve) => {}
+        Some(cli::Command::HashPassword) => {
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line)?;
+            println!("{}", auth::hash_password(line.trim_end_matches(['\n', '\r']))?);
+            return Ok(());
+        }
+        Some(cli::Command::NewToken) => {
+            let (token, hash) = auth::new_api_token()?;
+            println!("token: {token}\nhash:  {hash}\n\nThe token is shown once. Put the hash under [[auth.tokens]] in ottla.toml.");
+            return Ok(());
+        }
+        Some(command) => return cli::run(command).await,
     }
 
     tracing_subscriber::fmt::init();

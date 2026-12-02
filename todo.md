@@ -103,7 +103,7 @@
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)
 
 ## 후순위
-- [ ] `ottla` CLI (`argocd` CLI 방식: 서버 API 클라이언트, 로그인·컨텍스트). REST API와 API 토큰 인증이 선행
+- [x] `ottla` CLI: `login`·`context`(토큰은 0600 파일), `clusters`·`topics`·`topic`·`groups`·`group`·`consume`(`--follow`, `--filter`)·`produce`·`api`(임의 경로). 서버와 같은 바이너리, 인자 없으면 서버 실행
 
 ## 결정
 - 구버전 Kafka(3.9 미만) 미지원
