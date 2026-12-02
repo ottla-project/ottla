@@ -110,6 +110,7 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
 const MESSAGE_BUFFER: usize = 64;
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct MessagesQuery {
     #[serde(default)]
     mode: Mode,
@@ -120,6 +121,10 @@ struct MessagesQuery {
     timestamp: Option<i64>,
     /// `partition:offset,...` from a previous `done` event.
     cursor: Option<String>,
+    /// Last offset to read, inclusive.
+    to_offset: Option<i64>,
+    /// Epoch milliseconds; see [`Until::Timestamp`].
+    to_timestamp: Option<i64>,
     limit: Option<usize>,
     /// CEL expression; see [`crate::filter`].
     filter: Option<String>,
@@ -145,7 +150,13 @@ impl MessagesQuery {
             (None, None, None) => None,
             _ => return Err(ApiError::bad_request("give at most one of cursor, offset, timestamp")),
         };
-        Ok(MessageQuery { mode: self.mode, partitions, seek, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None })
+        let until = match (self.to_offset, self.to_timestamp) {
+            (Some(o), None) => Some(Until::Offset(o)),
+            (None, Some(t)) => Some(Until::Timestamp(t)),
+            (None, None) => None,
+            _ => return Err(ApiError::bad_request("give at most one of toOffset, toTimestamp")),
+        };
+        Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None })
     }
 }
 

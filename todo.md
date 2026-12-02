@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: Range 모드, 내장 serde)
+- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 내장 serde)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -49,7 +49,8 @@
 - [x] emitter: Forward, Backward, Tailing (SSE `GET .../messages`, 미리보기 2 KB, 헤더 포함)
 - [x] 커서 페이징(`done.cursor`), 역압(상한 64 채널), 연결 끊기면 컨슈머 종료
 - [x] 메시지 뷰어: 모드·파티션·seek(offset/time)·페이지 크기, 조건은 URL에 반영, Stop, Load older/newer
-- [ ] Range 모드(끝 경계 지정), 스로틀
+- [x] 끝 경계(`toOffset`/`toTimestamp`, forward·backward 공통; 별도 Range 모드 대신)
+- [ ] 스로틀
 - [x] 행 펼침 시 전체 페이로드 요청 (`GET .../messages/{partition}/{offset}`, `truncated`일 때만)
 - [ ] 가상 스크롤, 컬럼 선택
 - [x] emitter 통합 테스트 (krafka `test-broker` FakeBroker)

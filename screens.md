@@ -46,7 +46,7 @@
 
 공통 패턴에 안 맞는 유일한 화면.
 
-- 조회 조건: Mode(Newest first / Oldest first / Live tail / Range), 파티션, seek(offset·timestamp), key·value serde, CEL 필터, 텍스트 포함
+- 조회 조건: Mode(Newest first / Oldest first / Live tail), 파티션, seek(offset·timestamp), 끝 경계(offset·timestamp), key·value serde, CEL 필터, 텍스트 포함
 - 상태 줄: 스트리밍 여부, 스캔 수, 매치 수, 경과 시간, 바이트. Stop으로 즉시 중단
 - 표: partition, offset, timestamp, key, value 앞부분. 가상 스크롤, 컬럼 선택
 - 행 펼침: Value / Key / Headers / Metadata 탭. 이때 전체 페이로드 요청. 복사, 다운로드, 재발행

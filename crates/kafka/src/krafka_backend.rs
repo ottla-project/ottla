@@ -183,25 +183,43 @@ impl KafkaBackend for KrafkaBackend {
             .collect();
         let consumer = self.kafka.consumer_without_group().build().await?;
         // Asked through the consumer: the admin client retries "no record that new" until it times out.
-        let by_time = match q.seek {
-            Some(Seek::Timestamp(ts)) => {
-                let tps: Vec<(&str, i32)> = bounds.iter().map(|(p, ..)| (topic, *p)).collect();
-                consumer.offsets_for_times(&tps, ts).await
-            }
-            _ => HashMap::new(),
+        // Partitions with no record that new are left out.
+        let tps: Vec<(&str, i32)> = bounds.iter().map(|(p, ..)| (topic, *p)).collect();
+        let by_time = async |ts: Option<i64>| -> HashMap<i32, i64> {
+            let Some(ts) = ts else { return HashMap::new() };
+            let found = consumer.offsets_for_times(&tps, ts).await;
+            found.into_iter().filter_map(|((_, p), o)| Some((p, o.ok().filter(|o| *o >= 0)?))).collect()
         };
+        let seek_time = by_time(match q.seek {
+            Some(Seek::Timestamp(ts)) => Some(ts),
+            _ => None,
+        })
+        .await;
+        let until_time = by_time(match q.until {
+            Some(Until::Timestamp(ts)) if q.mode != Mode::Tailing => Some(ts),
+            _ => None,
+        })
+        .await;
         let spans = bounds
             .into_iter()
             .map(|(p, start, end)| {
+                let (start, end) = match (q.until, q.mode) {
+                    (None, _) | (_, Mode::Tailing) => (start, end),
+                    (Some(until), mode) => {
+                        let bound = match until {
+                            Until::Offset(o) => o.saturating_add((mode == Mode::Forward) as i64),
+                            Until::Timestamp(_) => until_time.get(&p).copied().unwrap_or(end),
+                        }
+                        .clamp(start, end);
+                        if mode == Mode::Forward { (start, bound) } else { (bound, end) }
+                    }
+                };
                 let at = match &q.seek {
                     None if q.mode == Mode::Forward => start,
                     None => end,
                     Some(Seek::Offset(o)) => o.saturating_add((q.mode == Mode::Backward) as i64),
                     // No record that new: nothing ahead, everything behind.
-                    Some(Seek::Timestamp(_)) => match by_time.get(&(topic.to_string(), p)) {
-                        Some(Ok(o)) if *o >= 0 => *o,
-                        _ => end,
-                    },
+                    Some(Seek::Timestamp(_)) => seek_time.get(&p).copied().unwrap_or(end),
                     Some(Seek::Cursor(c)) => c.get(&p).copied().unwrap_or(if q.mode == Mode::Backward { start } else { end }),
                 };
                 (p, Span { start, end, at: at.clamp(start, end) })
@@ -251,7 +269,7 @@ mod tests {
     }
 
     fn query(mode: Mode, seek: Option<Seek>, limit: usize) -> MessageQuery {
-        MessageQuery { mode, partitions: vec![], seek, limit, filter: None }
+        MessageQuery { mode, partitions: vec![], seek, until: None, limit, filter: None }
     }
 
     /// Values in arrival order, and the closing event.
@@ -325,6 +343,30 @@ mod tests {
         // Nothing is that new: forward finds nothing, backward starts from the end.
         assert!(values(Mode::Forward, Seek::Timestamp(9999)).await.is_empty());
         assert_eq!(values(Mode::Backward, Seek::Timestamp(9999)).await, ["0-4", "0-3"]);
+    }
+
+    #[tokio::test]
+    async fn until_bounds_both_directions() {
+        let (_broker, b) = seeded(&[5]).await;
+        let b = &b;
+        let values = |mode, seek, until| async move { read(b, MessageQuery { until: Some(until), ..query(mode, seek, 10) }).await.0 };
+        assert_eq!(values(Mode::Forward, None, Until::Offset(2)).await, ["0-0", "0-1", "0-2"]);
+        assert_eq!(values(Mode::Backward, None, Until::Offset(3)).await, ["0-4", "0-3"]);
+        // The same time range [1001, 1003) from either side.
+        assert_eq!(values(Mode::Forward, Some(Seek::Timestamp(1001)), Until::Timestamp(1003)).await, ["0-1", "0-2"]);
+        assert_eq!(values(Mode::Backward, Some(Seek::Timestamp(1003)), Until::Timestamp(1001)).await, ["0-2", "0-1"]);
+        // Nothing is that new: forward is unbounded, backward has nothing to read.
+        assert_eq!(values(Mode::Forward, None, Until::Timestamp(9999)).await.len(), 5);
+        assert!(values(Mode::Backward, None, Until::Timestamp(9999)).await.is_empty());
+        // A bound outside the partition reads nothing.
+        assert!(values(Mode::Backward, None, Until::Offset(7)).await.is_empty());
+
+        // Paging stops at the bound, not at the partition end.
+        let page = |seek| read(b, MessageQuery { until: Some(Until::Offset(2)), ..query(Mode::Forward, seek, 2) });
+        let (first, done) = page(None).await;
+        assert_eq!((first, done.more), (vec!["0-0".to_string(), "0-1".to_string()], true));
+        let (second, done) = page(Some(Seek::Cursor(done.cursor.into_iter().collect()))).await;
+        assert_eq!((second, done.more), (vec!["0-2".to_string()], false));
     }
 
     #[tokio::test]

@@ -168,6 +168,16 @@ pub struct RecordView<'a> {
     pub headers: Vec<(&'a str, Option<&'a [u8]>)>,
 }
 
+/// Where a bounded read stops, short of the partition's own start or end.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Until {
+    /// The last offset read, inclusive.
+    Offset(i64),
+    /// Forward stops before the first record at or after it; backward stops after reading that record.
+    /// With a timestamp seek this makes both directions read the same half-open time range.
+    Timestamp(i64),
+}
+
 pub type RecordFilter = Arc<dyn Fn(&RecordView) -> bool + Send + Sync>;
 
 #[derive(Clone)]
@@ -177,6 +187,8 @@ pub struct MessageQuery {
     pub partitions: Vec<i32>,
     /// Default: the start for forward, the end otherwise.
     pub seek: Option<Seek>,
+    /// Ignored when tailing.
+    pub until: Option<Until>,
     /// Page size, counted in records that pass the filter; ignored when tailing.
     pub limit: usize,
     pub filter: Option<RecordFilter>,

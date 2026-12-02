@@ -80,6 +80,8 @@ function Messages(props: { c: string; t: Data }) {
   const [limit, setLimit] = createSignal(Number(init.get('limit') ?? 100));
   const [seekBy, setSeekBy] = createSignal<SeekBy>(init.has('offset') ? 'offset' : init.has('ts') ? 'timestamp' : '');
   const [at, setAt] = createSignal(init.get('offset') ?? init.get('ts') ?? '');
+  const [untilBy, setUntilBy] = createSignal<SeekBy>(init.has('toOffset') ? 'offset' : init.has('toTs') ? 'timestamp' : '');
+  const [until, setUntil] = createSignal(init.get('toOffset') ?? init.get('toTs') ?? '');
   const [filter, setFilter] = createSignal(init.get('filter') ?? '');
 
   const [rows, setRows] = createSignal<Message[]>([]);
@@ -126,11 +128,14 @@ function Messages(props: { c: string; t: Data }) {
     setDone(undefined);
     setError(undefined);
 
-    const seek = seekBy() && at() ? (seekBy() === 'offset' ? Number(at()) : new Date(at()).getTime()) : NaN;
+    const point = (by: SeekBy, v: string) => (by && v ? (by === 'offset' ? Number(v) : new Date(v).getTime()) : NaN);
+    const seek = point(seekBy(), at());
+    const to = mode() === 'tailing' ? NaN : point(untilBy(), until());
     const qs = new URLSearchParams({ mode: mode(), limit: String(limit()) });
     if (partition()) qs.set('partitions', partition());
     if (cursor) qs.set('cursor', Object.entries(cursor).map(([p, o]) => p + ':' + o).join(','));
     else if (!Number.isNaN(seek)) qs.set(seekBy(), String(seek));
+    if (!Number.isNaN(to)) qs.set(untilBy() === 'offset' ? 'toOffset' : 'toTimestamp', String(to));
     if (filter().trim()) qs.set('filter', filter());
 
     const url = new URLSearchParams();
@@ -138,6 +143,7 @@ function Messages(props: { c: string; t: Data }) {
     if (partition()) url.set('partition', partition());
     if (limit() !== 100) url.set('limit', String(limit()));
     if (!Number.isNaN(seek)) url.set(seekBy() === 'offset' ? 'offset' : 'ts', at());
+    if (!Number.isNaN(to)) url.set(untilBy() === 'offset' ? 'toOffset' : 'toTs', until());
     if (filter().trim()) url.set('filter', filter());
     nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
 
@@ -199,6 +205,17 @@ function Messages(props: { c: string; t: Data }) {
           <input type="datetime-local" aria-label="Time" step="1" value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
         </Show>
         <Show when={mode() !== 'tailing'}>
+          <select aria-label="Until" value={untilBy()} onChange={(e) => change(() => (setUntil(''), setUntilBy(e.currentTarget.value as SeekBy)))}>
+            <option value="">{mode() === 'forward' ? 'To end' : 'To start'}</option>
+            <option value="offset">To offset</option>
+            <option value="timestamp">To time</option>
+          </select>
+          <Show when={untilBy() === 'offset'}>
+            <input type="number" aria-label="Until offset" min="0" placeholder="Offset" style={{ width: '120px' }} value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
+          </Show>
+          <Show when={untilBy() === 'timestamp'}>
+            <input type="datetime-local" aria-label="Until time" step="1" value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
+          </Show>
           <select aria-label="Page size" value={String(limit())} onChange={(e) => change(() => setLimit(Number(e.currentTarget.value)))}>
             <For each={[50, 100, 500, 1000]}>{(n) => <option value={String(n)}>{n} per page</option>}</For>
           </select>
