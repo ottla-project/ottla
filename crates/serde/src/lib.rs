@@ -1,5 +1,6 @@
 //! Built-in serdes: how a record's key or value bytes are shown as text.
 
+mod avro;
 mod mm2;
 mod msgpack;
 mod protobuf;
@@ -31,6 +32,9 @@ pub enum Serde {
     UInt64,
     /// 16 bytes, most significant first.
     Uuid,
+    /// An Avro object container file, which carries its own schema.
+    #[serde(rename = "avro-embedded")]
+    AvroEmbedded,
     /// One MessagePack value, shown as JSON.
     Msgpack,
     /// Protobuf without a schema: field numbers for names, types guessed from the wire format.
@@ -71,6 +75,7 @@ impl Serde {
                 let h = hex(&<[u8; 16]>::try_from(b).ok()?);
                 format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
             }
+            Self::AvroEmbedded => avro::decode_container(b)?.to_string(),
             Self::Msgpack => msgpack::decode(b)?.to_string(),
             Self::ProtobufRaw => protobuf::decode_raw(b)?.to_string(),
             Self::Mm2Heartbeat => mm2::heartbeat(part, b)?.to_string(),

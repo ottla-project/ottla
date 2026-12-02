@@ -71,7 +71,7 @@ function Detail(props: { c: string; topic: string; m: Message; keySerde: string;
 type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
 /** Empty is the default, string. */
-const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync']];
+const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['avro-embedded', 'Avro (embedded)'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync']];
 /** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
 const LIVE_CAP = 1000;
 
