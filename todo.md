@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 5단계 관리)
+- 남은 것은 아래 체크되지 않은 항목뿐: 실제 클라우드 인증 검증, OpenAPI, share·streams 그룹, Protobuf file serde·WASM 플러그인, 메트릭 스크래핑, LDAP, 동적 설정 편집, ODD
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -89,7 +89,7 @@
 - [ ] 메트릭: JMX/Prometheus 스크래핑, PushGateway, remote write
 - [x] Metrics 화면: 클러스터 지표 추이 6종
 - [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag (토픽·그룹별 그래프는 미구현)
-- [ ] 전문 검색
+- [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). 메시지 본문 색인은 없음
 
 ## 7. 부가
 - [ ] LDAP/AD

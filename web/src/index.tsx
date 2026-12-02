@@ -8,6 +8,7 @@ import { Clusters } from './pages/clusters';
 import { GroupPage, Groups } from './pages/groups';
 import { Ksql } from './pages/ksql';
 import { Metrics } from './pages/metrics';
+import { Search } from './pages/search';
 import { Settings } from './pages/settings';
 import { Login } from './pages/login';
 import { Overview } from './pages/overview';
@@ -31,6 +32,7 @@ const Router = createRouter({
     { path: '/c/:c/connect/:connect/:name/:tab?', component: Connector },
     { path: '/c/:c/ksql', component: Ksql },
     { path: '/c/:c/metrics', component: Metrics },
+    { path: '/c/:c/search', component: Search },
     { path: '/settings', component: Settings },
     { path: '/c/:c/schemas', component: Schemas },
     { path: '/c/:c/schemas/:subject', component: Schema },

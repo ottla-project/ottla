@@ -38,6 +38,9 @@ export function Shell(props: { children?: JSX.Element }) {
               </select>
             </Loading>
           </Errored>
+          <form role="search" onSubmit={(e) => (e.preventDefault(), nav(`/c/${enc(cluster()!)}/search?q=` + encodeURIComponent(new FormData(e.currentTarget).get('q') as string)))}>
+            <input type="search" name="q" aria-label="Search this cluster" placeholder="Search topics, groups, schemas, connectors" style={{ width: '320px' }} />
+          </form>
         </Show>
         <span class="grow" />
         <Errored fallback={() => null}>

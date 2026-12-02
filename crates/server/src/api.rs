@@ -26,6 +26,7 @@ mod export;
 mod ksql;
 mod produce;
 pub(crate) mod schemas;
+mod search;
 pub(crate) mod settings;
 
 type S = State<Arc<AppState>>;
@@ -69,6 +70,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
         .route("/settings", get(settings::get))
         .route("/clusters/{c}/history", get(history))
+        .route("/clusters/{c}/search", get(search::run))
         .route("/clusters/{c}/connect", get(connect::list))
         .route("/clusters/{c}/connect-clusters", get(connect::clusters))
         .route("/clusters/{c}/connect/{connect}/plugins", get(connect::plugins))
