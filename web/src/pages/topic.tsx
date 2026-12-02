@@ -80,6 +80,7 @@ function Messages(props: { c: string; t: Data }) {
   const [limit, setLimit] = createSignal(Number(init.get('limit') ?? 100));
   const [seekBy, setSeekBy] = createSignal<SeekBy>(init.has('offset') ? 'offset' : init.has('ts') ? 'timestamp' : '');
   const [at, setAt] = createSignal(init.get('offset') ?? init.get('ts') ?? '');
+  const [filter, setFilter] = createSignal(init.get('filter') ?? '');
 
   const [rows, setRows] = createSignal<Message[]>([]);
   const [streaming, setStreaming] = createSignal(false);
@@ -87,12 +88,15 @@ function Messages(props: { c: string; t: Data }) {
   const [error, setError] = createSignal<string>();
   const [bytes, setBytes] = createSignal(0);
   const [elapsed, setElapsed] = createSignal(0);
+  // Records read across the pages loaded so far; differs from the row count under a filter.
+  const [scanned, setScanned] = createSignal(0);
   const [open, setOpen] = createSignal<string>();
 
   let es: EventSource | undefined;
   let buf: Message[] = [];
   let frame = 0;
   let started = 0;
+  let scannedBefore = 0;
   // Rows land once per frame; one state write per record would re-render the table each time.
   const drain = () => {
     frame = 0;
@@ -116,7 +120,9 @@ function Messages(props: { c: string; t: Data }) {
     if (!cursor) {
       setRows([]);
       setBytes(0);
+      setScanned(0);
     }
+    scannedBefore = cursor ? scanned() : 0;
     setDone(undefined);
     setError(undefined);
 
@@ -125,12 +131,14 @@ function Messages(props: { c: string; t: Data }) {
     if (partition()) qs.set('partitions', partition());
     if (cursor) qs.set('cursor', Object.entries(cursor).map(([p, o]) => p + ':' + o).join(','));
     else if (!Number.isNaN(seek)) qs.set(seekBy(), String(seek));
+    if (filter().trim()) qs.set('filter', filter());
 
     const url = new URLSearchParams();
     if (mode() !== 'backward') url.set('mode', mode());
     if (partition()) url.set('partition', partition());
     if (limit() !== 100) url.set('limit', String(limit()));
     if (!Number.isNaN(seek)) url.set(seekBy() === 'offset' ? 'offset' : 'ts', at());
+    if (filter().trim()) url.set('filter', filter());
     nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
 
     started = performance.now();
@@ -140,8 +148,11 @@ function Messages(props: { c: string; t: Data }) {
       buf.push(JSON.parse(e.data));
       frame ||= requestAnimationFrame(drain);
     });
+    es.addEventListener('progress', (e) => setScanned(scannedBefore + JSON.parse(e.data).scanned));
     es.addEventListener('done', (e) => {
-      setDone(JSON.parse(e.data));
+      const d: MessagesDone = JSON.parse(e.data);
+      setScanned(scannedBefore + d.scanned);
+      setDone(d);
       stop();
     });
     // Fires for the server's own error event (has data) and for a dropped connection (has none).
@@ -192,6 +203,16 @@ function Messages(props: { c: string; t: Data }) {
             <For each={[50, 100, 500, 1000]}>{(n) => <option value={String(n)}>{n} per page</option>}</For>
           </select>
         </Show>
+        <input
+          type="text"
+          class="mono grow"
+          aria-label="Filter"
+          placeholder={'CEL filter, e.g. value.amount > 1000 && keyText.startsWith("A-")'}
+          title="Variables: key, value (parsed JSON or text), keyText, valueText, headers, partition, offset, timestamp"
+          style={{ 'min-width': '280px' }}
+          value={filter()}
+          onInput={(e) => setFilter(e.currentTarget.value)}
+        />
         <Show when={streaming()} fallback={<button class="primary" type="submit">Run</button>}>
           <button type="button" onClick={stop}>Stop</button>
         </Show>
@@ -199,6 +220,7 @@ function Messages(props: { c: string; t: Data }) {
       <div class="row meta">
         <Show when={streaming()}><Mark status="running">{mode() === 'tailing' ? 'Live' : 'Streaming'}</Mark></Show>
         <span>{num(rows().length)} messages · {num(bytes())} B</span>
+        <Show when={filter().trim() && mode() !== 'tailing'}><span>{num(scanned())} scanned</span></Show>
         <Show when={!streaming()}><span>{(elapsed() / 1000).toFixed(2)} s</span></Show>
         <Show when={mode() === 'tailing' && rows().length >= LIVE_CAP}><span>showing newest {num(LIVE_CAP)}</span></Show>
       </div>

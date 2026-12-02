@@ -12,6 +12,7 @@ use tokio_stream::{Stream, StreamExt};
 
 use crate::auth::{self, Access};
 use crate::error::ApiError;
+use crate::filter::Filter;
 use crate::rbac::{Action, Resource};
 use crate::state::AppState;
 
@@ -120,6 +121,8 @@ struct MessagesQuery {
     /// `partition:offset,...` from a previous `done` event.
     cursor: Option<String>,
     limit: Option<usize>,
+    /// CEL expression; see [`crate::filter`].
+    filter: Option<String>,
 }
 
 impl MessagesQuery {
@@ -142,7 +145,7 @@ impl MessagesQuery {
             (None, None, None) => None,
             _ => return Err(ApiError::bad_request("give at most one of cursor, offset, timestamp")),
         };
-        Ok(MessageQuery { mode: self.mode, partitions, seek, limit: self.limit.unwrap_or(100).clamp(1, 1000) })
+        Ok(MessageQuery { mode: self.mode, partitions, seek, limit: self.limit.unwrap_or(100).clamp(1, 1000), filter: None })
     }
 }
 
@@ -152,20 +155,27 @@ async fn messages(
     State(s): S,
     a: Access,
     Path((c, name)): Path<(String, String)>,
-    Query(q): Query<MessagesQuery>,
+    Query(mut q): Query<MessagesQuery>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    let query = q.parse()?;
+    let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f));
+    let mut query = q.parse()?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     tokio::spawn(async move {
-        if let Err(e) = b.messages(&name, query, tx.clone()).await {
-            let _ = tx.send(MessageEvent::Error(e.to_string())).await;
+        // A bad filter is user input, reported in-band: EventSource cannot read an error status body.
+        let read = async {
+            query.filter = filter.transpose()?.map(Filter::into_record_filter);
+            b.messages(&name, query, tx.clone()).await.map_err(|e| e.to_string())
+        };
+        if let Err(e) = read.await {
+            let _ = tx.send(MessageEvent::Error(e)).await;
         }
     });
     let stream = ReceiverStream::new(rx).map(|e| {
         let event = match &e {
             MessageEvent::Message(m) => Event::default().event("message").json_data(m),
+            MessageEvent::Progress { scanned } => Event::default().event("progress").json_data(serde_json::json!({ "scanned": scanned })),
             MessageEvent::Done(d) => Event::default().event("done").json_data(d),
             MessageEvent::Error(msg) => Event::default().event("error").json_data(serde_json::json!({ "error": msg })),
         };

@@ -2,6 +2,7 @@ mod api;
 mod auth;
 mod config;
 mod error;
+mod filter;
 mod rbac;
 mod state;
 mod web;

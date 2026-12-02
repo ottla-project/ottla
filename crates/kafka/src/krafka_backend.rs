@@ -251,7 +251,7 @@ mod tests {
     }
 
     fn query(mode: Mode, seek: Option<Seek>, limit: usize) -> MessageQuery {
-        MessageQuery { mode, partitions: vec![], seek, limit }
+        MessageQuery { mode, partitions: vec![], seek, limit, filter: None }
     }
 
     /// Values in arrival order, and the closing event.
@@ -262,6 +262,7 @@ mod tests {
             while let Some(e) = rx.recv().await {
                 match e {
                     MessageEvent::Message(m) => values.push(m.value.unwrap()),
+                    MessageEvent::Progress { .. } => {}
                     MessageEvent::Done(d) => return (values, d),
                     MessageEvent::Error(e) => panic!("{e}"),
                 }
@@ -324,6 +325,30 @@ mod tests {
         // Nothing is that new: forward finds nothing, backward starts from the end.
         assert!(values(Mode::Forward, Seek::Timestamp(9999)).await.is_empty());
         assert_eq!(values(Mode::Backward, Seek::Timestamp(9999)).await, ["0-4", "0-3"]);
+    }
+
+    #[tokio::test]
+    async fn filter_limits_matches_and_pages_without_loss() {
+        let (_broker, b) = seeded(&[9, 4]).await;
+        // Keeps even-numbered values: 0-0, 0-2, ... and 1-0, 1-2.
+        let even: RecordFilter = std::sync::Arc::new(|r| (r.value.unwrap().last().unwrap() - b'0').is_multiple_of(2));
+        let expected = ["0-0", "0-2", "0-4", "0-6", "0-8", "1-0", "1-2"];
+        for mode in [Mode::Backward, Mode::Forward] {
+            let (mut all, mut seek, mut scanned) = (vec![], None, 0);
+            loop {
+                let q = MessageQuery { filter: Some(even.clone()), ..query(mode, seek, 2) };
+                let (values, done) = read(&b, q).await;
+                assert!(values.len() <= 2);
+                all.extend(values);
+                scanned += done.scanned;
+                if !done.more {
+                    break;
+                }
+                seek = Some(Seek::Cursor(done.cursor.into_iter().collect()));
+            }
+            assert_eq!(sorted(all), expected, "{mode:?}");
+            assert_eq!(scanned, 13, "{mode:?} reads each record once");
+        }
     }
 
     #[tokio::test]

@@ -13,6 +13,8 @@ const PREVIEW_BYTES: usize = 2048;
 const POLL: Duration = Duration::from_millis(200);
 /// A bounded scan gives up after this long without progress (e.g. a leaderless partition).
 const STALL: Duration = Duration::from_secs(5);
+/// Records per backward round when a filter is set.
+const SCAN_CHUNK: usize = 500;
 
 /// A partition's readable span and the resolved seek point within it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -111,6 +113,19 @@ impl<'a> Scan<'a> {
     }
 }
 
+fn passes(q: &MessageQuery, r: &ConsumerRecord) -> bool {
+    q.filter.as_ref().is_none_or(|f| {
+        f(&RecordView {
+            partition: r.partition,
+            offset: r.offset,
+            timestamp: r.timestamp,
+            key: r.key.as_deref(),
+            value: r.value.as_deref(),
+            headers: r.headers.iter().map(|(k, v)| (k.as_str(), v.as_deref())).collect(),
+        })
+    })
+}
+
 /// Runs one query to completion. Returns early, without error, when the receiver goes away.
 pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, Span>, q: &MessageQuery, tx: &Sender<MessageEvent>) -> Result<()> {
     let parts: Vec<i32> = spans.keys().copied().collect();
@@ -119,6 +134,12 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
     let mut cursor: BTreeMap<i32, i64> = spans.iter().map(|(p, s)| (*p, s.at)).collect();
     let mut left = q.limit.max(1);
     let mut partial = false;
+    let mut scanned = 0u64;
+    // False once the receiver is gone. Unfiltered reads have nothing to report between records.
+    let alive = async |scanned: u64| match q.filter {
+        Some(_) => tx.send(MessageEvent::Progress { scanned }).await.is_ok(),
+        None => !tx.is_closed(),
+    };
 
     match q.mode {
         Mode::Tailing => {
@@ -128,7 +149,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
             consumer.resume(topic, &parts).await;
             while !tx.is_closed() {
                 for r in consumer.poll(POLL).await? {
-                    if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
+                    if passes(q, &r) && tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
                         return Ok(());
                     }
                 }
@@ -138,8 +159,13 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
         Mode::Forward => {
             let mut scan = Scan::start(consumer, topic, spans.iter().map(|(p, s)| (*p, (s.at, s.end))).collect()).await?;
             'scan: while let Some(records) = scan.next().await? {
+                let any = !records.is_empty();
                 for r in records {
                     cursor.insert(r.partition, r.offset + 1);
+                    scanned += 1;
+                    if !passes(q, &r) {
+                        continue;
+                    }
                     if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
                         return Ok(());
                     }
@@ -148,7 +174,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                         break 'scan;
                     }
                 }
-                if tx.is_closed() {
+                if any && !alive(scanned).await {
                     return Ok(());
                 }
             }
@@ -159,7 +185,9 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
         }
         Mode::Backward => {
             while left > 0 && !partial {
-                let ranges = backward_round(&cursor, &spans, left);
+                // A filter may reject most of a round, so read at least a chunk at a time.
+                let want = if q.filter.is_some() { left.max(SCAN_CHUNK) } else { left };
+                let ranges = backward_round(&cursor, &spans, want);
                 if ranges.is_empty() {
                     break;
                 }
@@ -175,18 +203,33 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                 // A stalled partition keeps its cursor so the next page retries it.
                 cursor.extend(ranges.iter().filter(|(p, _)| !scan.pending.contains(p)).map(|(p, (from, _))| (*p, *from)));
                 batch.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then(b.offset.cmp(&a.offset)));
-                left = left.saturating_sub(batch.len());
-                for r in batch {
+                let mut batch = batch.into_iter();
+                for r in batch.by_ref() {
+                    scanned += 1;
+                    if !passes(q, &r) {
+                        continue;
+                    }
                     if tx.send(MessageEvent::Message(message(r, PREVIEW_BYTES))).await.is_err() {
                         return Ok(());
                     }
+                    left -= 1;
+                    if left == 0 {
+                        break;
+                    }
+                }
+                // What the page limit cut off stays unread: rewind those partitions to just above it.
+                for r in batch {
+                    cursor.entry(r.partition).and_modify(|c| *c = (*c).max(r.offset + 1));
+                }
+                if !alive(scanned).await {
+                    return Ok(());
                 }
             }
         }
     }
 
     let more = spans.iter().any(|(p, s)| if q.mode == Mode::Backward { cursor[p] > s.start } else { cursor[p] < s.end });
-    let _ = tx.send(MessageEvent::Done(Done { cursor, more, partial })).await;
+    let _ = tx.send(MessageEvent::Done(Done { cursor, more, partial, scanned })).await;
     Ok(())
 }
 

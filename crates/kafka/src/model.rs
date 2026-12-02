@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -157,20 +158,35 @@ pub enum Seek {
     Cursor(HashMap<i32, i64>),
 }
 
-#[derive(Debug, Clone)]
+/// A record as fetched, before any preview cut.
+pub struct RecordView<'a> {
+    pub partition: i32,
+    pub offset: i64,
+    pub timestamp: i64,
+    pub key: Option<&'a [u8]>,
+    pub value: Option<&'a [u8]>,
+    pub headers: Vec<(&'a str, Option<&'a [u8]>)>,
+}
+
+pub type RecordFilter = Arc<dyn Fn(&RecordView) -> bool + Send + Sync>;
+
+#[derive(Clone)]
 pub struct MessageQuery {
     pub mode: Mode,
     /// Empty means all.
     pub partitions: Vec<i32>,
     /// Default: the start for forward, the end otherwise.
     pub seek: Option<Seek>,
-    /// Page size; ignored when tailing.
+    /// Page size, counted in records that pass the filter; ignored when tailing.
     pub limit: usize,
+    pub filter: Option<RecordFilter>,
 }
 
 #[derive(Debug, Clone)]
 pub enum MessageEvent {
     Message(Message),
+    /// Sent while a filtered read scans, so a selective filter still shows progress.
+    Progress { scanned: u64 },
     Done(Done),
     /// Sent by the caller of the read when it fails, so one channel carries the whole outcome.
     Error(String),
@@ -183,4 +199,6 @@ pub struct Done {
     pub more: bool,
     /// Some partitions stopped answering; the page is incomplete.
     pub partial: bool,
+    /// Records read, whether or not they passed the filter.
+    pub scanned: u64,
 }
