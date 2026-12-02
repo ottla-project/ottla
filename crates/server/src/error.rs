@@ -13,6 +13,10 @@ impl ApiError {
         Self(StatusCode::BAD_REQUEST, msg.into())
     }
 
+    pub fn bad_gateway(msg: impl Into<String>) -> Self {
+        Self(StatusCode::BAD_GATEWAY, msg.into())
+    }
+
     pub fn unauthorized() -> Self {
         Self(StatusCode::UNAUTHORIZED, "sign in required".into())
     }

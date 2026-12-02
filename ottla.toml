@@ -52,6 +52,17 @@ bootstrap = "localhost:9092"
 #
 # session_file = "/var/lib/ottla/sessions.json"   # keeps sessions across restarts (token hashes only)
 #
+# Single sign-on (OpenID Connect, authorization code + PKCE), next to or instead of [[auth.users]].
+# Groups from the provider match `group:<name>` role subjects.
+# [auth.oidc]
+# issuer = "https://idp.example.com/realms/main"
+# client_id = "ottla"
+# client_secret = "${OIDC_CLIENT_SECRET}"
+# redirect_url = "https://ottla.example.com/api/auth/oidc/callback"
+# scopes = ["openid", "profile", "email"]   # add the provider's groups scope if it has one
+# username_claim = "preferred_username"     # then email, then sub
+# groups_claim = "groups"
+#
 # API tokens for scripts and MCP clients (`Authorization: Bearer <token>`); create with `ottla new-token`.
 # [[auth.tokens]]
 # name = "bot"                       # acts as user:bot in roles

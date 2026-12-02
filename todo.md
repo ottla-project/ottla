@@ -93,8 +93,9 @@
 
 ## 7. 부가
 - [ ] LDAP/AD
-- [ ] OAuth2/OIDC
-- [ ] 역할 추출기: Cognito, GitHub, Google, 일반 OAuth, LDAP, AD
+- [x] OAuth2/OIDC: 인가 코드 + PKCE (`[auth.oidc]`), Dex로 로그인·그룹 역할 확인
+- [x] 역할 추출기: 일반 OIDC 그룹 클레임 → `group:<name>` 주체
+- [ ] 역할 추출기: Cognito·GitHub·Google 전용, LDAP, AD
 - [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
 - [ ] 동적 설정 편집, 설정 마법사
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)

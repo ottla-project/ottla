@@ -57,14 +57,28 @@ pub struct FormAuth {
     ttl: Duration,
     secure_cookie: bool,
     /// By token hash, so neither memory dumps nor the session file hold a usable token. Value: user, expiry in epoch seconds.
-    sessions: Mutex<HashMap<String, (String, u64)>>,
+    sessions: Mutex<HashMap<String, Session>>,
+    pub oidc: Option<crate::oidc::Oidc>,
     /// Where sessions survive a restart, when set.
     session_file: Option<PathBuf>,
     /// API tokens: hash to the user it acts as.
     tokens: HashMap<String, String>,
 }
 
-fn now() -> u64 {
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Session {
+    pub user: String,
+    /// Epoch seconds.
+    pub expires: u64,
+    /// From the identity provider; matched by `group:<name>` subjects.
+    #[serde(default)]
+    pub groups: Vec<String>,
+    /// Signed in through OIDC rather than with a password from the config.
+    #[serde(default)]
+    pub sso: bool,
+}
+
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -85,18 +99,19 @@ impl Auth {
     pub fn new(cfg: AuthConfig) -> anyhow::Result<Self> {
         Ok(match cfg {
             AuthConfig::Disabled => Self::Disabled,
-            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens } => {
+            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc } => {
                 let session_file = session_file.map(PathBuf::from);
                 // An unreadable or damaged file only costs the sessions in it.
-                let saved = session_file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<HashMap<String, (String, u64)>>(&b).ok());
+                let saved = session_file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<HashMap<String, Session>>(&b).ok());
                 let mut sessions = saved.unwrap_or_default();
-                sessions.retain(|_, (user, expires)| *expires > now() && users.iter().any(|u| u.name == *user));
+                sessions.retain(|_, s| s.expires > now() && if s.sso { oidc.is_some() } else { users.iter().any(|u| u.name == s.user) });
                 Self::Form(FormAuth {
                     users: users.into_iter().map(|u| (u.name, u.password_hash)).collect(),
                     dummy_hash: hash_password(&token()?)?,
                     ttl: Duration::from_secs(session_ttl_hours * 3600),
                     secure_cookie,
                     sessions: Mutex::new(sessions),
+                    oidc: oidc.map(crate::oidc::Oidc::new),
                     session_file,
                     tokens: tokens.into_iter().map(|t| (t.hash.to_ascii_lowercase(), t.name)).collect(),
                 })
@@ -105,18 +120,18 @@ impl Auth {
     }
 }
 
-fn token() -> anyhow::Result<String> {
+pub(crate) fn token() -> anyhow::Result<String> {
     let mut buf = [0u8; 32];
     getrandom::fill(&mut buf).map_err(|e| anyhow::anyhow!("{e}"))?;
     Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 impl FormAuth {
-    fn session_user(&self, token: &str) -> Option<String> {
+    fn session(&self, token: &str) -> Option<Session> {
         let key = token_hash(token);
         let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         match sessions.get(&key) {
-            Some((user, expires)) if *expires > now() => Some(user.clone()),
+            Some(s) if s.expires > now() => Some(s.clone()),
             Some(_) => {
                 sessions.remove(&key);
                 None
@@ -126,10 +141,10 @@ impl FormAuth {
     }
 
     /// Applies `change` to the sessions and saves them when a session file is configured.
-    fn update(&self, change: impl FnOnce(&mut HashMap<String, (String, u64)>)) {
+    fn update(&self, change: impl FnOnce(&mut HashMap<String, Session>)) {
         let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         change(&mut sessions);
-        sessions.retain(|_, (_, expires)| *expires > now());
+        sessions.retain(|_, s| s.expires > now());
         let Some(path) = &self.session_file else { return };
         // Written whole to a sibling, then renamed, so a crash never leaves half a file.
         let tmp = path.with_extension("tmp");
@@ -139,6 +154,13 @@ impl FormAuth {
         }
     }
 
+    /// Starts a session; the result is the Set-Cookie value.
+    pub fn sign_in(&self, user: String, groups: Vec<String>, sso: bool) -> Result<String, ApiError> {
+        let token = token().map_err(|_| ApiError::unauthorized())?;
+        self.update(|s| drop(s.insert(token_hash(&token), Session { user, expires: now() + self.ttl.as_secs(), groups, sso })));
+        Ok(self.cookie(&token, self.ttl.as_secs()))
+    }
+
     fn bearer_user(&self, parts: &Parts) -> Option<String> {
         let header = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
         self.tokens.get(&token_hash(header.strip_prefix("Bearer ")?.trim())).cloned()
@@ -146,7 +168,9 @@ impl FormAuth {
 
     fn cookie(&self, value: &str, max_age: u64) -> String {
         let secure = if self.secure_cookie { "; Secure" } else { "" };
-        format!("{COOKIE_NAME}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}")
+        // Lax when OIDC is on: the provider's redirect back is a cross-site navigation that must carry the cookie on.
+        let same_site = if self.oidc.is_some() { "Lax" } else { "Strict" };
+        format!("{COOKIE_NAME}={value}; HttpOnly; SameSite={same_site}; Path=/; Max-Age={max_age}{secure}")
     }
 }
 
@@ -174,6 +198,7 @@ fn session_token(parts: &Parts) -> Option<&str> {
 #[derive(Clone)]
 pub struct Access {
     pub user: String,
+    groups: Vec<String>,
     state: Arc<AppState>,
 }
 
@@ -181,17 +206,21 @@ impl FromRequestParts<Arc<AppState>> for Access {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &Arc<AppState>) -> Result<Self, ApiError> {
-        let user = match &state.auth {
-            Auth::Disabled => "anonymous".to_string(),
-            Auth::Form(f) => f.bearer_user(parts).or_else(|| session_token(parts).and_then(|t| f.session_user(t))).ok_or_else(ApiError::unauthorized)?,
+        let (user, groups) = match &state.auth {
+            Auth::Disabled => ("anonymous".to_string(), vec![]),
+            Auth::Form(f) => match f.bearer_user(parts) {
+                Some(user) => (user, vec![]),
+                None => session_token(parts).and_then(|t| f.session(t)).map(|s| (s.user, s.groups)).ok_or_else(ApiError::unauthorized)?,
+            },
         };
-        Ok(Self { user, state: state.clone() })
+        Ok(Self { user, groups, state: state.clone() })
     }
 }
 
 impl Access {
-    fn subject(&self) -> String {
-        format!("user:{}", self.user)
+    /// `user:<name>`, then a `group:<name>` per group.
+    fn subjects(&self) -> impl Iterator<Item = String> {
+        std::iter::once(format!("user:{}", self.user)).chain(self.groups.iter().map(|g| format!("group:{g}")))
     }
 
     fn unrestricted(&self) -> bool {
@@ -199,7 +228,7 @@ impl Access {
     }
 
     pub fn sees_cluster(&self, cluster: &str) -> bool {
-        self.unrestricted() || self.state.rbac.sees_cluster(&self.subject(), cluster)
+        self.unrestricted() || self.subjects().any(|s| self.state.rbac.sees_cluster(&s, cluster))
     }
 
     /// Hidden clusters look the same as missing ones.
@@ -209,7 +238,7 @@ impl Access {
 
     /// For filtering lists; not audited.
     pub fn allowed(&self, cluster: &str, resource: Resource, action: Action, name: &str) -> bool {
-        self.unrestricted() || self.state.rbac.allowed(&self.subject(), cluster, resource, action, name)
+        self.unrestricted() || self.subjects().any(|s| self.state.rbac.allowed(&s, cluster, resource, action, name))
     }
 
     /// For acting on one named resource; writes an audit record either way.
@@ -232,6 +261,8 @@ pub struct Login {
 pub struct Me {
     auth_enabled: bool,
     user: Option<String>,
+    /// Single sign-on is offered.
+    oidc: bool,
 }
 
 pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Result<Response, ApiError> {
@@ -245,10 +276,9 @@ pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Re
     if !ok {
         return Err(ApiError::unauthorized());
     }
-    let token = token().map_err(|_| ApiError::unauthorized())?;
-    f.update(|s| drop(s.insert(token_hash(&token), (req.username.clone(), now() + f.ttl.as_secs()))));
-    let me = Me { auth_enabled: true, user: Some(req.username) };
-    Ok(([(SET_COOKIE, f.cookie(&token, f.ttl.as_secs()))], Json(me)).into_response())
+    let cookie = f.sign_in(req.username.clone(), vec![], false)?;
+    let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some() };
+    Ok(([(SET_COOKIE, cookie)], Json(me)).into_response())
 }
 
 pub async fn logout(State(s): State<Arc<AppState>>, parts: Parts) -> Response {
@@ -262,8 +292,8 @@ pub async fn logout(State(s): State<Arc<AppState>>, parts: Parts) -> Response {
 /// Never 401s, so the frontend can ask who is signed in before deciding to show the login page.
 pub async fn me(State(s): State<Arc<AppState>>, parts: Parts) -> Json<Me> {
     Json(match &s.auth {
-        Auth::Disabled => Me { auth_enabled: false, user: None },
-        Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session_user(t)) },
+        Auth::Disabled => Me { auth_enabled: false, user: None, oidc: false },
+        Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session(t)).map(|s| s.user), oidc: f.oidc.is_some() },
     })
 }
 
@@ -284,19 +314,24 @@ mod tests {
             secure_cookie: false,
             session_file: Some(path.to_string_lossy().into_owned()),
             tokens: vec![],
+            oidc: None,
         };
         let Auth::Form(first) = Auth::new(cfg()).unwrap() else { panic!() };
         first.update(|s| {
-            s.insert(token_hash("live"), ("amy".into(), now() + 60));
-            s.insert(token_hash("stale"), ("amy".into(), now() - 1));
-            s.insert(token_hash("gone"), ("bob".into(), now() + 60));
+            let session = |user: &str, expires| Session { user: user.into(), expires, groups: vec![], sso: false };
+            s.insert(token_hash("live"), session("amy", now() + 60));
+            s.insert(token_hash("stale"), session("amy", now() - 1));
+            s.insert(token_hash("gone"), session("bob", now() + 60));
+            s.insert(token_hash("sso"), Session { sso: true, ..session("eve", now() + 60) });
         });
         assert!(!std::fs::read_to_string(&path).unwrap().contains("live"), "the file holds hashes, not tokens");
 
         let Auth::Form(second) = Auth::new(cfg()).unwrap() else { panic!() };
-        assert_eq!(second.session_user("live").as_deref(), Some("amy"));
-        assert_eq!(second.session_user("stale"), None);
-        assert_eq!(second.session_user("gone"), None, "a user removed from the config loses the session");
+        let user = |t| second.session(t).map(|s| s.user);
+        assert_eq!(user("live").as_deref(), Some("amy"));
+        assert_eq!(user("stale"), None);
+        assert_eq!(user("gone"), None, "a user removed from the config loses the session");
+        assert_eq!(user("sso"), None, "single sign-on sessions end when OIDC is turned off");
         let _ = std::fs::remove_file(&path);
     }
 

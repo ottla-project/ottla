@@ -32,7 +32,7 @@ export type GroupLag = { lag: number; topics: Record<string, number> };
 export type TopicGroup = { id: string; state: string | null; lag: number };
 export type Page<T> = { total: number; items: T[] };
 
-export type Me = { authEnabled: boolean; user: string | null };
+export type Me = { authEnabled: boolean; user: string | null; oidc: boolean };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch('/api' + path, init);

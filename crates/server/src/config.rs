@@ -48,10 +48,13 @@ pub struct ConnectConfig {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
+// Parsed once at startup.
+#[allow(clippy::large_enum_variant)]
 pub enum AuthConfig {
     #[default]
     Disabled,
     Form {
+        #[serde(default)]
         users: Vec<UserConfig>,
         #[serde(default = "default_ttl")]
         session_ttl_hours: u64,
@@ -63,6 +66,8 @@ pub enum AuthConfig {
         /// For scripts and MCP clients: `Authorization: Bearer <token>`.
         #[serde(default)]
         tokens: Vec<TokenConfig>,
+        /// Single sign-on next to, or instead of, the password users.
+        oidc: Option<crate::oidc::OidcConfig>,
     },
 }
 

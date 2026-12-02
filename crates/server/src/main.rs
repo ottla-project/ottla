@@ -7,6 +7,7 @@ mod filter;
 mod masking;
 mod mcp;
 mod metrics;
+mod oidc;
 mod rbac;
 mod registry;
 mod state;

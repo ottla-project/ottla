@@ -36,7 +36,8 @@ pub fn cluster(c: &ClusterConfig) -> Value {
 pub fn global(cfg: &Config) -> Value {
     let auth = match &cfg.auth {
         AuthConfig::Disabled => json!({ "type": "disabled" }),
-        AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens } => json!({
+        AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc } => json!({
+            "oidc": oidc.as_ref().map(|o| json!({ "issuer": o.issuer, "clientId": o.client_id, "scopes": o.scopes, "usernameClaim": o.username_claim, "groupsClaim": o.groups_claim })),
             "type": "form", "users": users.iter().map(|u| &u.name).collect::<Vec<_>>(), "tokens": tokens.iter().map(|t| &t.name).collect::<Vec<_>>(),
             "sessionTtlHours": session_ttl_hours, "secureCookie": secure_cookie, "sessionFile": session_file,
         }),

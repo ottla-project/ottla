@@ -37,6 +37,8 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/me", get(auth::me))
+        .route("/auth/oidc/login", get(crate::oidc::login))
+        .route("/auth/oidc/callback", get(crate::oidc::callback))
         .route("/clusters", get(clusters))
         .route("/clusters/{c}", get(overview))
         .route("/clusters/{c}/topics", get(topics).post(admin::create_topic))

@@ -1,10 +1,12 @@
 import { useLocation } from '@solidjs/router';
-import { createSignal, Show } from 'solid-js';
-import { post } from '../api';
+import { createMemo, createSignal, Loading, Show } from 'solid-js';
+import { get, type Me, post } from '../api';
 
 export function Login() {
   const loc = useLocation();
-  const [error, setError] = createSignal<string>();
+  const query = new URLSearchParams(loc.search);
+  const [error, setError] = createSignal<string | undefined>(query.get('error') === 'sso' ? 'Single sign-on failed.' : undefined);
+  const me = createMemo(() => get<Me>('/auth/me'));
   const [busy, setBusy] = createSignal(false);
 
   const submit = async (e: SubmitEvent) => {
@@ -38,6 +40,11 @@ export function Login() {
         <div class="notice danger" role="alert">{error()}</div>
       </Show>
       <button class="primary" type="submit" disabled={busy()}>Sign in</button>
+      <Loading>
+        <Show when={me().oidc}>
+          <a class="btn" style={{ 'text-align': 'center' }} href={'/api/auth/oidc/login?next=' + encodeURIComponent(query.get('next') ?? '/')}>Sign in with SSO</a>
+        </Show>
+      </Loading>
     </form>
   );
 }
