@@ -6,7 +6,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use ottla_kafka::model::*;
-use ottla_serde::Serde as Format;
+use ottla_serde::{Part, Serde as Format};
 use serde::{Deserialize, Serialize};
 use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::{Stream, StreamExt};
@@ -109,8 +109,8 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
 
 fn decoders(key: Format, value: Format) -> Decoders {
     // String is the backend's default rendering.
-    let decoder = |f: Format| (f != Format::String).then(|| Arc::new(move |b: &[u8]| f.decode(b)) as Decoder);
-    Decoders { key: decoder(key), value: decoder(value) }
+    let decoder = |f: Format, part| (f != Format::String).then(|| Arc::new(move |b: &[u8]| f.decode(part, b)) as Decoder);
+    Decoders { key: decoder(key, Part::Key), value: decoder(value, Part::Value) }
 }
 
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.

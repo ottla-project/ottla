@@ -27,23 +27,44 @@ pub(crate) struct Span {
 /// partition -> offsets [from, to)
 type Ranges = BTreeMap<i32, (i64, i64)>;
 
+/// Cuts at a character boundary; true when something was cut.
+fn cut(mut s: String, limit: usize) -> (String, bool) {
+    if s.len() <= limit {
+        return (s, false);
+    }
+    let mut n = limit;
+    while !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    s.truncate(n);
+    (s, true)
+}
+
 /// `limit` caps how many bytes of the key, value and each header value are kept.
 fn message(r: ConsumerRecord, limit: usize, decode: &Decoders) -> Message {
     let preview = |b: &[u8]| String::from_utf8_lossy(&b[..b.len().min(limit)]).into_owned();
     let over = |b: Option<&[u8]>| b.is_some_and(|b| b.len() > limit);
-    // `None` inside: the decoder rejected the bytes.
-    let decoded = |b: Option<&[u8]>, d: &Option<Decoder>| b.zip(d.as_ref()).map(|(b, d)| d(&b[..b.len().min(limit)]));
-    let (key, value) = (decoded(r.key.as_deref(), &decode.key), decoded(r.value.as_deref(), &decode.value));
+    // A decoder sees the whole bytes, since a prefix of a structured format does not parse; its text is cut instead.
+    // Returns (text, decoder rejected the bytes, something was cut).
+    let render = |b: Option<&[u8]>, d: &Option<Decoder>| match (b, b.zip(d.as_ref()).map(|(b, d)| d(b))) {
+        (_, Some(Some(s))) => {
+            let (s, cut) = cut(s, limit);
+            (Some(s), false, cut)
+        }
+        (b, failed) => (b.map(preview), failed.is_some(), over(b)),
+    };
+    let (key, key_failed, key_cut) = render(r.key.as_deref(), &decode.key);
+    let (value, value_failed, value_cut) = render(r.value.as_deref(), &decode.value);
     Message {
-        fallback: key == Some(None) || value == Some(None),
-        truncated: over(r.key.as_deref()) || over(r.value.as_deref()) || r.headers.iter().any(|(_, v)| over(v.as_deref())),
+        fallback: key_failed || value_failed,
+        truncated: key_cut || value_cut || r.headers.iter().any(|(_, v)| over(v.as_deref())),
         partition: r.partition,
         offset: r.offset,
         timestamp: r.timestamp,
         key_size: r.key.as_ref().map_or(0, |b| b.len()),
         value_size: r.value.as_ref().map_or(0, |b| b.len()),
-        key: key.flatten().or_else(|| r.key.as_deref().map(preview)),
-        value: value.flatten().or_else(|| r.value.as_deref().map(preview)),
+        key,
+        value,
         headers: r.headers.into_iter().map(|(key, v)| Header { key, value: v.as_deref().map(preview) }).collect(),
     }
 }

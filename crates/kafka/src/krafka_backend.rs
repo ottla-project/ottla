@@ -434,6 +434,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn decoders_see_whole_bytes_and_their_text_is_cut() {
+        let (_broker, b) = seeded(&[1]).await;
+        let producer = b.kafka.producer().build().await.unwrap();
+        let _ = producer.send(Record::new(TOPIC, "x".repeat(5000)).partition(0)).await.unwrap();
+        let read_one = async |d: Decoder| {
+            let (tx, mut rx) = tokio::sync::mpsc::channel(8);
+            b.messages(TOPIC, MessageQuery { decode: Decoders { key: None, value: Some(d) }, ..query(Mode::Backward, None, 1) }, tx).await.unwrap();
+            match rx.recv().await {
+                Some(MessageEvent::Message(m)) => m,
+                e => panic!("{e:?}"),
+            }
+        };
+
+        let m = read_one(std::sync::Arc::new(|b| Some(b.len().to_string()))).await;
+        assert_eq!((m.value.as_deref(), m.truncated), (Some("5000"), false));
+        let m = read_one(std::sync::Arc::new(|b| Some("é".repeat(b.len())))).await;
+        assert_eq!((m.value.unwrap().len(), m.truncated), (2048, true));
+    }
+
+    #[tokio::test]
     async fn fetches_one_record_whole() {
         let (_broker, b) = seeded(&[1]).await;
         let big = "x".repeat(5000);

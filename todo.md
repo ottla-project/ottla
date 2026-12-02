@@ -57,7 +57,8 @@
 - [x] CEL 필터 (`filter` 파라미터, `cel` 0.16; 변수 key·value·keyText·valueText·headers·partition·offset·timestamp; 스캔 수 표시)
 - [ ] 텍스트 포함 검색 단축 입력, 저장된 필터
 - [x] 내장 serde 1차: String, Base64, Hex, Int/UInt 32·64, UUID (`ottla-serde`, `keySerde`/`valueSerde`, 안 맞으면 텍스트로 대체하고 `fallback` 표시)
-- [ ] 내장 serde 나머지: Avro embedded, Protobuf file/raw, MessagePack, `__consumer_offsets`, MM2 3종, Struct
+- [x] 내장 serde 2차: MessagePack, Protobuf raw, MM2 3종(실제 MM2 토픽으로는 미검증). 디코더는 전체 바이트를 받고 결과 텍스트를 자른다
+- [ ] 내장 serde 나머지: Avro embedded, Protobuf file(설정 필요), `__consumer_offsets`(값 해석에 키 필요 → Decoder를 레코드 단위로), Struct
 - [ ] 데이터 마스킹
 - [ ] 발행
 - [ ] CSV 내보내기
