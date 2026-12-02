@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: emitter 통합 테스트, CEL 필터, Range 모드)
+- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: CEL 필터, Range 모드)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -52,7 +52,7 @@
 - [ ] Range 모드(끝 경계 지정), 스로틀
 - [x] 행 펼침 시 전체 페이로드 요청 (`GET .../messages/{partition}/{offset}`, `truncated`일 때만)
 - [ ] 가상 스크롤, 컬럼 선택
-- [ ] emitter 통합 테스트 (krafka `test-broker` FakeBroker; 현재 범위 분할만 단위 테스트, 나머지는 로컬 Kafka로 수동 확인)
+- [x] emitter 통합 테스트 (krafka `test-broker` FakeBroker)
 - [ ] CEL 필터
 - [ ] 내장 serde
 - [ ] 데이터 마스킹

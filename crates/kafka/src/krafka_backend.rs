@@ -181,10 +181,12 @@ impl KafkaBackend for KrafkaBackend {
             .filter(|p| q.partitions.is_empty() || q.partitions.contains(&p.id))
             .filter_map(|p| Some((p.id, p.start_offset?, p.end_offset?)))
             .collect();
+        let consumer = self.kafka.consumer_without_group().build().await?;
+        // Asked through the consumer: the admin client retries "no record that new" until it times out.
         let by_time = match q.seek {
             Some(Seek::Timestamp(ts)) => {
-                let tps: Vec<TopicPartition> = bounds.iter().map(|(p, ..)| TopicPartition::new(topic, *p)).collect();
-                self.offsets(&tps, OffsetSpec::Timestamp(ts)).await?
+                let tps: Vec<(&str, i32)> = bounds.iter().map(|(p, ..)| (topic, *p)).collect();
+                consumer.offsets_for_times(&tps, ts).await
             }
             _ => HashMap::new(),
         };
@@ -196,14 +198,16 @@ impl KafkaBackend for KrafkaBackend {
                     None => end,
                     Some(Seek::Offset(o)) => o.saturating_add((q.mode == Mode::Backward) as i64),
                     // No record that new: nothing ahead, everything behind.
-                    Some(Seek::Timestamp(_)) => by_time.get(&TopicPartition::new(topic, p)).copied().filter(|o| *o >= 0).unwrap_or(end),
+                    Some(Seek::Timestamp(_)) => match by_time.get(&(topic.to_string(), p)) {
+                        Some(Ok(o)) if *o >= 0 => *o,
+                        _ => end,
+                    },
                     Some(Seek::Cursor(c)) => c.get(&p).copied().unwrap_or(if q.mode == Mode::Backward { start } else { end }),
                 };
                 (p, Span { start, end, at: at.clamp(start, end) })
             })
             .collect();
 
-        let consumer = self.kafka.consumer_without_group().build().await?;
         let result = emit::run(&consumer, topic, spans, &q, &tx).await;
         consumer.close().await?;
         result
@@ -214,5 +218,150 @@ impl KafkaBackend for KrafkaBackend {
         let result = emit::one(&consumer, topic, partition, offset).await;
         consumer.close().await?;
         result?.ok_or_else(|| Error::NotFound(format!("message {topic}-{partition}@{offset}")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use krafka::producer::Record;
+    use krafka::testing::FakeBroker;
+    use tokio::sync::mpsc;
+
+    use super::*;
+
+    const TOPIC: &str = "t";
+
+    /// Two partitions; partition `p` holds values `p-0..p-n` with timestamps 1000, 1001, ...
+    async fn seeded(per_partition: &[usize]) -> (FakeBroker, KrafkaBackend) {
+        let broker = FakeBroker::start().await.unwrap();
+        broker.create_topic(TOPIC, per_partition.len() as i32);
+        let backend = KrafkaBackend::connect(&broker.bootstrap_servers()).await.unwrap();
+        let producer = backend.kafka.producer().build().await.unwrap();
+        for (p, n) in per_partition.iter().enumerate() {
+            for i in 0..*n {
+                let r = Record::new(TOPIC, format!("{p}-{i}")).partition(p as i32).timestamp(1000 + i as i64);
+                let _ = producer.send(r).await.unwrap();
+            }
+        }
+        producer.close().await.unwrap();
+        (broker, backend)
+    }
+
+    fn query(mode: Mode, seek: Option<Seek>, limit: usize) -> MessageQuery {
+        MessageQuery { mode, partitions: vec![], seek, limit }
+    }
+
+    /// Values in arrival order, and the closing event.
+    async fn read(b: &KrafkaBackend, q: MessageQuery) -> (Vec<String>, Done) {
+        let (tx, mut rx) = mpsc::channel(4);
+        let (r, out) = tokio::join!(b.messages(TOPIC, q, tx), async {
+            let mut values = vec![];
+            while let Some(e) = rx.recv().await {
+                match e {
+                    MessageEvent::Message(m) => values.push(m.value.unwrap()),
+                    MessageEvent::Done(d) => return (values, d),
+                    MessageEvent::Error(e) => panic!("{e}"),
+                }
+            }
+            panic!("no done event")
+        });
+        r.unwrap();
+        out
+    }
+
+    /// Follows cursors to the end, returning every value seen.
+    async fn all_pages(b: &KrafkaBackend, mode: Mode, limit: usize) -> Vec<String> {
+        let (mut all, mut seek) = (vec![], None);
+        loop {
+            let (values, done) = read(b, query(mode, seek, limit)).await;
+            assert!(values.len() <= limit);
+            all.extend(values);
+            if !done.more {
+                return all;
+            }
+            seek = Some(Seek::Cursor(done.cursor.into_iter().collect()));
+        }
+    }
+
+    fn sorted(mut v: Vec<String>) -> Vec<String> {
+        v.sort();
+        v
+    }
+
+    #[tokio::test]
+    async fn backward_returns_newest_first_and_pages_to_the_start() {
+        let (_broker, b) = seeded(&[5, 2]).await;
+        let (values, done) = read(&b, query(Mode::Backward, None, 4)).await;
+        assert_eq!(sorted(values), ["0-3", "0-4", "1-0", "1-1"]);
+        assert_eq!(done.cursor, BTreeMap::from([(0, 3), (1, 0)]));
+        assert!(done.more);
+
+        let all = all_pages(&b, Mode::Backward, 3).await;
+        assert_eq!(all.len(), 7);
+        assert_eq!(sorted(all), ["0-0", "0-1", "0-2", "0-3", "0-4", "1-0", "1-1"]);
+    }
+
+    #[tokio::test]
+    async fn forward_pages_every_record_once() {
+        let (_broker, b) = seeded(&[5, 2]).await;
+        let all = all_pages(&b, Mode::Forward, 3).await;
+        assert_eq!(all.len(), 7);
+        assert_eq!(sorted(all), ["0-0", "0-1", "0-2", "0-3", "0-4", "1-0", "1-1"]);
+    }
+
+    #[tokio::test]
+    async fn seeks_by_offset_and_timestamp() {
+        let (_broker, b) = seeded(&[5]).await;
+        let b = &b;
+        let values = |mode, seek| async move { read(b, query(mode, Some(seek), 2)).await.0 };
+        assert_eq!(values(Mode::Forward, Seek::Offset(3)).await, ["0-3", "0-4"]);
+        assert_eq!(values(Mode::Backward, Seek::Offset(3)).await, ["0-3", "0-2"]);
+        assert_eq!(values(Mode::Forward, Seek::Timestamp(1002)).await, ["0-2", "0-3"]);
+        assert_eq!(values(Mode::Backward, Seek::Timestamp(1002)).await, ["0-1", "0-0"]);
+        // Nothing is that new: forward finds nothing, backward starts from the end.
+        assert!(values(Mode::Forward, Seek::Timestamp(9999)).await.is_empty());
+        assert_eq!(values(Mode::Backward, Seek::Timestamp(9999)).await, ["0-4", "0-3"]);
+    }
+
+    #[tokio::test]
+    async fn empty_topic_is_done_at_once() {
+        let (_broker, b) = seeded(&[0, 0]).await;
+        let (values, done) = read(&b, query(Mode::Backward, None, 10)).await;
+        assert!(values.is_empty() && !done.more && !done.partial);
+    }
+
+    #[tokio::test]
+    async fn tailing_delivers_new_records_until_the_receiver_drops() {
+        let (_broker, b) = seeded(&[3]).await;
+        let (tx, mut rx) = mpsc::channel(4);
+        let producer = b.kafka.producer().build().await.unwrap();
+        let reader = b.messages(TOPIC, query(Mode::Tailing, None, 1), tx);
+        let test = async {
+            // Existing records are skipped, so nothing arrives until something is produced.
+            assert!(tokio::time::timeout(Duration::from_millis(500), rx.recv()).await.is_err());
+            let _ = producer.send(Record::new(TOPIC, "new").partition(0)).await.unwrap();
+            let Some(MessageEvent::Message(m)) = rx.recv().await else { panic!("expected a message") };
+            assert_eq!((m.offset, m.value.as_deref()), (3, Some("new")));
+            drop(rx);
+        };
+        let (r, ()) = tokio::time::timeout(Duration::from_secs(10), async { tokio::join!(reader, test) }).await.expect("reader stops");
+        r.unwrap();
+    }
+
+    #[tokio::test]
+    async fn fetches_one_record_whole() {
+        let (_broker, b) = seeded(&[1]).await;
+        let big = "x".repeat(5000);
+        let producer = b.kafka.producer().build().await.unwrap();
+        let _ = producer.send(Record::new(TOPIC, big.clone()).partition(0).header("h", "v")).await.unwrap();
+
+        let (values, _) = read(&b, query(Mode::Backward, None, 1)).await;
+        assert_eq!(values[0].len(), 2048);
+        let m = b.message(TOPIC, 0, 1).await.unwrap();
+        assert_eq!(m.value.as_deref(), Some(big.as_str()));
+        assert_eq!((m.headers[0].key.as_str(), m.headers[0].value.as_deref(), m.truncated), ("h", Some("v"), false));
     }
 }
