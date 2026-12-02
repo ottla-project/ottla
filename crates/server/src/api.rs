@@ -109,8 +109,11 @@ async fn topic(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) 
 
 fn decoders(key: Format, value: Format) -> Decoders {
     // String is the backend's default rendering.
-    let decoder = |f: Format, part| (f != Format::String).then(|| Arc::new(move |b: &[u8]| f.decode(part, b)) as Decoder);
-    Decoders { key: decoder(key, Part::Key), value: decoder(value, Part::Value) }
+    let text = |f: Format| f != Format::String;
+    Decoders {
+        key: text(key).then(|| Arc::new(move |b: &[u8], _: Option<&[u8]>| key.decode(Part::Key, b)) as Decoder),
+        value: text(value).then(|| Arc::new(move |b: &[u8], key: Option<&[u8]>| value.decode(Part::Value { key }, b)) as Decoder),
+    }
 }
 
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.

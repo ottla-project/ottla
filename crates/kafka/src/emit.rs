@@ -68,7 +68,7 @@ fn message(r: ConsumerRecord, limit: usize, decode: &Decoders) -> Message {
     let over = |b: Option<&[u8]>| b.is_some_and(|b| b.len() > limit);
     // A decoder sees the whole bytes, since a prefix of a structured format does not parse; its text is cut instead.
     // Returns (text, decoder rejected the bytes, something was cut).
-    let render = |b: Option<&[u8]>, d: &Option<Decoder>| match (b, b.zip(d.as_ref()).map(|(b, d)| d(b))) {
+    let render = |b: Option<&[u8]>, d: &Option<Decoder>| match (b, b.zip(d.as_ref()).map(|(b, d)| d(b, r.key.as_deref()))) {
         (_, Some(Some(s))) => {
             let (s, cut) = cut(s, limit);
             (Some(s), false, cut)

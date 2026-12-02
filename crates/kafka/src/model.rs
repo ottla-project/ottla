@@ -183,7 +183,8 @@ pub enum Until {
 pub type RecordFilter = Arc<dyn Fn(&RecordView) -> bool + Send + Sync>;
 
 /// Renders bytes as text; `None` when they do not fit the format.
-pub type Decoder = Arc<dyn Fn(&[u8]) -> Option<String> + Send + Sync>;
+/// The second argument is the record's key, which says what some values are.
+pub type Decoder = Arc<dyn Fn(&[u8], Option<&[u8]>) -> Option<String> + Send + Sync>;
 
 /// Absent means lossy UTF-8.
 #[derive(Clone, Default)]

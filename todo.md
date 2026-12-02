@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: `__consumer_offsets` serde, 마스킹, 발행)
+- [ ] 3단계 계속 → 아래 "3. 메시지" (다음: 마스킹, 발행)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -58,7 +58,8 @@
 - [ ] 텍스트 포함 검색 단축 입력, 저장된 필터
 - [x] 내장 serde 1차: String, Base64, Hex, Int/UInt 32·64, UUID (`ottla-serde`, `keySerde`/`valueSerde`, 안 맞으면 텍스트로 대체하고 `fallback` 표시)
 - [x] 내장 serde 2차: Avro embedded, MessagePack, Protobuf raw, MM2 3종(실제 MM2 토픽으로는 미검증). 디코더는 전체 바이트를 받고 결과 텍스트를 자른다
-- [ ] 내장 serde 나머지: Protobuf file(설정 필요), `__consumer_offsets`(값 해석에 키 필요 → Decoder를 레코드 단위로), Struct
+- [x] `__consumer_offsets` serde: Kafka 4.1 메시지 정의(`consumer_offsets.json`)로 해석, 값 디코더는 키도 받는다. 로컬 4.1에서 확인
+- [ ] 내장 serde 나머지: Protobuf file(설정 필요), Struct, classic 그룹의 subscription·assignment bytes 해석
 - [ ] 데이터 마스킹
 - [ ] 발행
 - [ ] CSV 내보내기

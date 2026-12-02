@@ -1,26 +1,9 @@
 use serde_json::{Map, Value as Json};
 
+use crate::reader::Reader;
+
 /// Nested messages deeper than this are shown as bytes.
 const MAX_DEPTH: usize = 32;
-
-fn varint(b: &mut &[u8]) -> Option<u64> {
-    let mut v = 0u64;
-    for i in 0..10 {
-        let (x, rest) = b.split_first()?;
-        *b = rest;
-        v |= u64::from(x & 0x7f) << (7 * i);
-        if x & 0x80 == 0 {
-            return Some(v);
-        }
-    }
-    None
-}
-
-fn take<'a>(b: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
-    let (x, rest) = b.split_at_checked(n)?;
-    *b = rest;
-    Some(x)
-}
 
 /// The wire format does not say which of these a length-delimited field is, so guess:
 /// plain text, else a message, else any UTF-8, else hex.
@@ -35,19 +18,20 @@ fn delimited(b: &[u8], depth: usize) -> Json {
     text.map_or_else(|| super::hex(b).into(), Into::into)
 }
 
-fn message(mut b: &[u8], depth: usize) -> Option<Json> {
+fn message(b: &[u8], depth: usize) -> Option<Json> {
+    let mut b = Reader(b);
     let mut out = Map::new();
-    while !b.is_empty() {
-        let tag = varint(&mut b)?;
+    while !b.0.is_empty() {
+        let tag = b.uvarint()?;
         let field = tag >> 3;
         let v: Json = match tag & 7 {
-            0 => varint(&mut b)?.into(),
-            1 => u64::from_le_bytes(take(&mut b, 8)?.try_into().ok()?).into(),
+            0 => b.uvarint()?.into(),
+            1 => u64::from_le_bytes(b.take(8)?.try_into().ok()?).into(),
             2 => {
-                let n = usize::try_from(varint(&mut b)?).ok()?;
-                delimited(take(&mut b, n)?, depth)
+                let n = usize::try_from(b.uvarint()?).ok()?;
+                delimited(b.take(n)?, depth)
             }
-            5 => u32::from_le_bytes(take(&mut b, 4)?.try_into().ok()?).into(),
+            5 => u32::from_le_bytes(b.take(4)?.try_into().ok()?).into(),
             _ => return None,
         };
         if field == 0 {

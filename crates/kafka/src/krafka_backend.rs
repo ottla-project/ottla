@@ -431,7 +431,7 @@ mod tests {
         let (_broker, b) = seeded(&[1]).await;
         let producer = b.kafka.producer().build().await.unwrap();
         let _ = producer.send(Record::new(TOPIC, 42i64.to_be_bytes().to_vec()).partition(0)).await.unwrap();
-        let int64: Decoder = std::sync::Arc::new(|b| Some(i64::from_be_bytes(b.try_into().ok()?).to_string()));
+        let int64: Decoder = std::sync::Arc::new(|b, _| Some(i64::from_be_bytes(b.try_into().ok()?).to_string()));
         let decode = Decoders { key: Some(int64.clone()), value: Some(int64) };
 
         let (values, _) = read(&b, MessageQuery { decode: decode.clone(), ..query(Mode::Backward, None, 2) }).await;
@@ -455,9 +455,9 @@ mod tests {
             }
         };
 
-        let m = read_one(std::sync::Arc::new(|b| Some(b.len().to_string()))).await;
+        let m = read_one(std::sync::Arc::new(|b, _| Some(b.len().to_string()))).await;
         assert_eq!((m.value.as_deref(), m.truncated), (Some("5000"), false));
-        let m = read_one(std::sync::Arc::new(|b| Some("é".repeat(b.len())))).await;
+        let m = read_one(std::sync::Arc::new(|b, _| Some("é".repeat(b.len())))).await;
         assert_eq!((m.value.unwrap().len(), m.truncated), (2048, true));
     }
 
