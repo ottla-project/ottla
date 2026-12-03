@@ -66,10 +66,9 @@ export function Shell(props: { children?: JSX.Element }) {
         </Errored>
       </header>
       <nav class="sidebar">
-        <Show when={cluster()} fallback={<><div class="label">ottla</div><Link href="/" end>All clusters</Link><Link href="/settings">Settings</Link></>}>
+        <Show when={cluster()} fallback={<><Link href="/" end>All clusters</Link><Link href="/settings">Settings</Link></>}>
           {(c) => (
             <>
-              <div class="label">Cluster</div>
               <Errored fallback={() => null}>
                 <Loading>
                   <For each={NAV.filter(([, , needs]) => !needs || clusters().find((x) => x.name === c())?.[needs])}>
