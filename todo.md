@@ -99,7 +99,7 @@
 - [x] Kafka Connect: 커넥터 목록·상세·생성·설정·일시정지/재개/정지/재시작·태스크 재시작·삭제, 플러그인, 비밀 값 마스킹 (cp-kafka-connect 7.9에서 확인)
 - [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
 - [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
-- [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율), PushGateway·remote write(`[metrics]`). 모의 exporter + 로컬 PushGateway·Prometheus로 확인, 실제 JMX exporter는 미검증
+- [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율), PushGateway·remote write(`[metrics]`). 모의 exporter + 로컬 PushGateway·Prometheus로 확인. 실제 JMX exporter(jmx_prometheus_javaagent 1.0.1, Kafka 4.2.0, 규칙 `.*`)에서도 확인: 시리즈 1만여 개 재노출, 바이트 처리율이 exporter의 OneMinuteRate와 일치
 - [x] Metrics 화면: 클러스터 지표 추이 6종
 - [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag (토픽·그룹별 그래프는 미구현)
 - [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). 메시지 본문 색인은 없음
