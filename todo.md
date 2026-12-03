@@ -110,7 +110,7 @@
 - [x] 역할 추출기: 일반 OIDC 그룹 클레임 → `group:<name>` 주체
 - [x] 역할 추출기: `[auth.oidc] provider` = cognito(`cognito:groups`)·google(`hd` 도메인)·github(조직·`조직/팀`, OAuth + API), LDAP·AD는 `[auth.ldap]`. GitHub는 모의 API 테스트, 세 공급자 모두 실제 서비스로는 미검증
 - [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
-- [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API로 확인, 화면은 타입 검사까지만
+- [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API로 확인, 화면은 타입 검사까지만. 인증(`[auth]`)이 꺼져 있으면 편집 거부
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)
 - [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema는 중첩까지, Protobuf는 루트만), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)

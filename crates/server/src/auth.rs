@@ -249,10 +249,10 @@ impl Access {
         self.sees_cluster(cluster).then_some(()).ok_or_else(|| ApiError::not_found(format!("cluster {cluster}")))
     }
 
-    /// May read and replace the whole configuration: everyone without auth, otherwise whoever
-    /// may edit the application config of every cluster.
+    /// May read and replace the whole configuration: whoever may edit the application config of
+    /// every cluster.
     pub fn config_admin(&self) -> bool {
-        self.unrestricted() || self.state.configs().all(|c| self.allowed(&c.name, Resource::ApplicationConfig, Action::Edit, ""))
+        self.state.configs().all(|c| self.allowed(&c.name, Resource::ApplicationConfig, Action::Edit, ""))
     }
 
     pub fn audit(&self, resource: &str, action: &str, allowed: bool) {

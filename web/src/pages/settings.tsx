@@ -126,7 +126,7 @@ export function Settings() {
       <div class="meta">The configuration in effect, from ottla.toml. Secrets are not shown.</div>
       <Load>
         <h2>Edit</h2>
-        <Show when={s().dynamicConfig} fallback={<div class="meta">Editing here is off. Set <span class="mono">dynamic_config = true</span> in the file to turn it on, or edit the file and restart.</div>}>
+        <Show when={s().dynamicConfig && s().auth.type !== 'disabled'} fallback={<div class="meta">Editing here is off. It needs <span class="mono">dynamic_config = true</span> and an <span class="mono">[auth]</span> block in the file; otherwise edit the file and restart.</div>}>
           <Editor onApplied={reload} />
         </Show>
         <h2>Server</h2>

@@ -106,11 +106,15 @@ pub struct Applied {
     restart_needed: bool,
 }
 
-/// Editing is opt-in (`dynamic_config = true`) and for whoever may edit every cluster's application
-/// config: the file holds everyone's roles, and secrets where they are not `${ENV}` references.
+/// Editing is opt-in (`dynamic_config = true`), needs sign-in to be configured, and is for whoever may
+/// edit every cluster's application config: the file holds everyone's roles, and secrets where they are
+/// not `${ENV}` references.
 fn editor(s: &AppState, a: &Access, action: &str) -> Result<(), ApiError> {
     if !s.dynamic_config {
         return Err(ApiError::bad_request("editing is off; set dynamic_config = true in the configuration file"));
+    }
+    if matches!(s.auth, crate::auth::Auth::Disabled) {
+        return Err(ApiError::bad_request("editing the configuration needs sign-in; add an [auth] block to the file"));
     }
     let allowed = a.config_admin();
     a.audit("ApplicationConfig", action, allowed);

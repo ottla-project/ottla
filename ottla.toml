@@ -1,6 +1,6 @@
 listen = "127.0.0.1:8080"
-# dynamic_config = true   # the Settings page may edit this file and apply it without a restart;
-#                         # with auth on, for whoever may edit application_config on every cluster
+# dynamic_config = true   # the Settings page may edit this file and apply it without a restart.
+#                         # Needs [auth]; for whoever may edit application_config on every cluster
 
 [[clusters]]
 name = "local"
