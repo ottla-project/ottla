@@ -12,6 +12,13 @@ const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
   ['quotas', 'Quotas'], ['transactions', 'Transactions'], ['metrics', 'Metrics'],
 ];
 
+/** Monitor, sun, moon. */
+const THEME_ICON = {
+  auto: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  light: 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  dark: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+};
+
 export function Shell(props: { children?: JSX.Element }) {
   const loc = useLocation();
   const nav = useNavigate();
@@ -44,7 +51,11 @@ export function Shell(props: { children?: JSX.Element }) {
           </form>
         </Show>
         <span class="grow" />
-        <button onClick={nextTheme} title="Switch between the system's theme, light and dark">Theme: {theme()}</button>
+        <button class="icon" onClick={nextTheme} aria-label={'Theme: ' + theme()} title={`Theme: ${theme()} (click to switch)`}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d={THEME_ICON[theme()]} />
+          </svg>
+        </button>
         <Errored fallback={() => null}>
           <Loading>
             <Show when={me().user}>
@@ -55,7 +66,7 @@ export function Shell(props: { children?: JSX.Element }) {
         </Errored>
       </header>
       <nav class="sidebar">
-        <Show when={cluster()}>
+        <Show when={cluster()} fallback={<><div class="label">ottla</div><Link href="/" end>All clusters</Link><Link href="/settings">Settings</Link></>}>
           {(c) => (
             <>
               <div class="label">Cluster</div>
@@ -69,9 +80,6 @@ export function Shell(props: { children?: JSX.Element }) {
             </>
           )}
         </Show>
-        <div class="label">ottla</div>
-        <Link href="/" end>All clusters</Link>
-        <Link href="/settings">Settings</Link>
       </nav>
       <main class="work">{props.children}</main>
     </div>
