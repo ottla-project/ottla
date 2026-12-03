@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
+
+use ottla_serde::wasm::Plugin;
 use std::time::Duration;
 
 use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
@@ -30,6 +32,7 @@ pub struct ClusterEntry {
     history: History,
     scraped: Mutex<Scraped>,
     proto: Vec<ProtoRule>,
+    wasm: Vec<(String, Arc<Plugin>)>,
 }
 
 /// Topic glob, key message, value message.
@@ -42,6 +45,11 @@ fn proto(c: &ClusterConfig) -> anyhow::Result<Vec<ProtoRule>> {
         Ok((p.topics.clone(), find(&p.key_message)?, find(&p.value_message)?))
     };
     c.protobuf.iter().map(|p| rule(p).map_err(|e: String| anyhow::anyhow!("cluster {}: protobuf for {}: {e}", c.name, p.topics))).collect()
+}
+
+fn wasm(c: &ClusterConfig) -> anyhow::Result<Vec<(String, Arc<Plugin>)>> {
+    let load = |w: &crate::config::WasmConfig| Ok((w.topics.clone(), Arc::new(Plugin::load(&w.file).map_err(|e| anyhow::anyhow!("cluster {}: wasm for {}: {e}", c.name, w.topics))?)));
+    c.wasm.iter().map(load).collect()
 }
 
 /// What the router holds: the state in effect, replaced whole when the configuration is edited.
@@ -97,8 +105,10 @@ impl AppState {
         let settings = crate::api::settings::global(&cfg);
         let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
         let protos = cfg.clusters.iter().map(proto).collect::<anyhow::Result<Vec<_>>>()?;
-        let clusters = cfg.clusters.into_iter().zip(protos).map(|(config, proto)| ClusterEntry {
+        let plugins = cfg.clusters.iter().map(wasm).collect::<anyhow::Result<Vec<_>>>()?;
+        let clusters = cfg.clusters.into_iter().zip(protos).zip(plugins).map(|((config, proto), wasm)| ClusterEntry {
             proto,
+            wasm,
             registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
             connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
             ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
@@ -141,6 +151,12 @@ impl AppState {
         let rule = self.entry(cluster)?.proto.iter().find(|(glob, ..)| crate::rbac::glob(glob, topic));
         let found = rule.and_then(|(_, k, v)| if key { k.clone() } else { v.clone() });
         found.ok_or_else(|| ApiError::bad_request(format!("no protobuf {} message is configured for topic {topic}", if key { "key" } else { "value" })))
+    }
+
+    /// The plugin configured for a topic.
+    pub fn wasm(&self, cluster: &str, topic: &str) -> Result<Arc<Plugin>, ApiError> {
+        let found = self.entry(cluster)?.wasm.iter().find(|(glob, _)| crate::rbac::glob(glob, topic));
+        found.map(|(_, p)| p.clone()).ok_or_else(|| ApiError::bad_request(format!("no wasm plugin is configured for topic {topic}")))
     }
 
     pub fn history(&self, cluster: &str) -> Result<&History, ApiError> {

@@ -242,6 +242,10 @@ fn registry_for(s: &AppState, cluster: &str, topic: &str, key: Format, value: Fo
                 let desc = s.proto(cluster, topic, is_key)?;
                 Some(Arc::new(move |b: &[u8], _key: Option<&[u8]>| ottla_serde::protofile::decode(&desc, b)))
             }
+            Format::Wasm => {
+                let plugin = s.wasm(cluster, topic)?;
+                Some(Arc::new(move |b: &[u8], _key: Option<&[u8]>| plugin.decode(b, is_key)))
+            }
             _ => None,
         })
     };

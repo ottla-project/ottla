@@ -45,6 +45,13 @@ bootstrap = "localhost:9092"
 # value_message = "shop.Order"
 # key_message = "shop.OrderKey"
 #
+# A serde of your own, for the "WASM plugin" serde: a WebAssembly module with no imports that exports
+# memory, alloc(len) -> ptr and decode(ptr, len, is_key) -> (out_ptr << 32 | out_len), 0 for bytes that
+# do not fit. The output is UTF-8 text, JSON when structured. examples/wasm-serde is one in Rust.
+# [[clusters.wasm]]
+# topics = "telemetry*"
+# file = "/etc/ottla/telemetry.wasm"
+#
 # Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
 # type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
 #         mask (keep the shape: X for upper case, x lower, n digit, - other)

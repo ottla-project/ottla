@@ -1437,6 +1437,11 @@
                   "type": "string",
                   "const": "protobuf-file",
                   "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
                 }
               ]
             }
@@ -1514,6 +1519,11 @@
                   "type": "string",
                   "const": "protobuf-file",
                   "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
                 }
               ]
             }
@@ -1892,6 +1902,11 @@
                   "type": "string",
                   "const": "protobuf-file",
                   "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
                 }
               ]
             }
@@ -1969,6 +1984,11 @@
                   "type": "string",
                   "const": "protobuf-file",
                   "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
                 }
               ]
             }
@@ -2130,6 +2150,11 @@
                   "type": "string",
                   "const": "protobuf-file",
                   "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
                 }
               ]
             }
@@ -2207,6 +2232,11 @@
                   "type": "string",
                   "const": "protobuf-file",
                   "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
                 }
               ]
             }
@@ -6343,6 +6373,11 @@
             "type": "string",
             "const": "protobuf-file",
             "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+          },
+          {
+            "type": "string",
+            "const": "wasm",
+            "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
           }
         ]
       },

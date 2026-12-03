@@ -44,11 +44,22 @@ pub struct ClusterConfig {
     /// `.proto` files for the protobuf-file serde, `[[clusters.protobuf]]`.
     #[serde(default)]
     pub protobuf: Vec<ProtobufConfig>,
+    /// Plugins for the wasm serde, `[[clusters.wasm]]`.
+    #[serde(default)]
+    pub wasm: Vec<WasmConfig>,
     /// The brokers' Prometheus endpoints, `[clusters.metrics]`.
     pub metrics: Option<crate::scrape::ScrapeConfig>,
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WasmConfig {
+    /// Glob of the topics the plugin decodes; the first matching entry wins.
+    pub topics: String,
+    pub file: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

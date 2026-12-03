@@ -8,6 +8,7 @@ mod protobuf;
 pub mod protofile;
 mod reader;
 pub mod registry;
+pub mod wasm;
 
 use std::fmt::Write;
 
@@ -67,6 +68,8 @@ pub enum Serde {
     /// Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry.
     #[serde(rename = "protobuf-file")]
     ProtobufFile,
+    /// A WebAssembly plugin the server is configured with (see [`wasm`]).
+    Wasm,
 }
 
 fn base64(b: &[u8]) -> String {
@@ -107,7 +110,7 @@ impl Serde {
             Self::Mm2Heartbeat => mm2::heartbeat(part, b)?.to_string(),
             Self::Mm2Checkpoint => mm2::checkpoint(part, b)?.to_string(),
             Self::Mm2OffsetSync => mm2::offset_sync(part, b)?.to_string(),
-            Self::SchemaRegistry | Self::ProtobufFile => return None,
+            Self::SchemaRegistry | Self::ProtobufFile | Self::Wasm => return None,
         })
     }
 }

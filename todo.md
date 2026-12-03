@@ -83,7 +83,7 @@
 - [x] Schema Registry CRUD, 호환성 (`ottla-integr`, `schema_registry = { url }`; Redpanda SR에서 확인; 버전 diff)
 - [x] SR serde: Avro, Protobuf, JSON Schema, 참조 해석 (`schema-registry` serde, 읽기 전용; Avro만 실제 SR로 확인, Protobuf·참조는 단위 테스트)
 - [x] SR serde로 발행: `<topic>-key|value` 최신 스키마로 JSON 인코딩 (Avro·JSON·Protobuf 첫 메시지; Redpanda에서 Avro 확인)
-- [ ] WASM serde 플러그인
+- [x] WASM serde 플러그인: `[[clusters.wasm]]` topics/file, `wasm` serde(읽기 전용). `wasmi`로 실행 — import 없음, 레코드마다 새 인스턴스, 연료·메모리 한도. ABI는 `memory`·`alloc`·`decode`; 예제 `examples/wasm-serde`(Rust). 4.4에서 확인
 
 ## 5. 관리
 - [x] 토픽 생성·삭제·설정 변경, 파티션 증가, 레코드 삭제(퍼지) (`Admin` trait, `crates/kafka/src/admin.rs`; 로컬 4.1에서 확인)

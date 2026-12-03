@@ -116,7 +116,7 @@ export type ScramUser = { name: string; credentials: ScramCredential[] };
 
 export type SearchHits = { topics: string[]; groups: string[]; schemas: string[]; connectors: ([string, string])[] };
 
-export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | "mm2-checkpoint" | "mm2-offset-sync" | "string" | "int32" | "consumer-offsets" | "transaction-state" | "share-group-state" | "avro-embedded" | "msgpack" | "protobuf-raw" | "mm2-heartbeat" | "schema-registry" | "protobuf-file";
+export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | "mm2-checkpoint" | "mm2-offset-sync" | "string" | "int32" | "consumer-offsets" | "transaction-state" | "share-group-state" | "avro-embedded" | "msgpack" | "protobuf-raw" | "mm2-heartbeat" | "schema-registry" | "protobuf-file" | "wasm";
 
 export type Sizes = { min: number; max: number; sum: number };
 
