@@ -18,8 +18,6 @@ mod state;
 mod stats;
 mod web;
 
-use std::sync::Arc;
-
 use axum::Router;
 use clap::Parser;
 use tower_http::trace::TraceLayer;
@@ -49,8 +47,7 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
     let cfg = config::Config::load()?;
     let listen = cfg.listen.clone();
-    let state = Arc::new(state::AppState::new(cfg)?);
-    audit::spawn(state.clone());
+    let state = state::Shared::new(state::AppState::new(cfg)?);
     stats::spawn(state.clone());
     push::spawn(state.clone());
 

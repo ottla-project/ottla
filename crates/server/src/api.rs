@@ -33,7 +33,7 @@ type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
 
 /// Every handler below takes [`Access`], which rejects unauthenticated callers.
-pub fn router() -> Router<Arc<AppState>> {
+pub fn router() -> Router<crate::state::Shared> {
     Router::new()
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))
@@ -70,6 +70,8 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
         .route("/settings", get(settings::get))
+        .route("/settings/config", get(settings::config).put(settings::apply))
+        .route("/settings/config/check", post(settings::check))
         .route("/openapi.json", get(openapi::get))
         .route("/clusters/{c}/history", get(history))
         .route("/clusters/{c}/broker-metrics", get(broker_metrics))

@@ -1,13 +1,11 @@
 //! Pushes what `/metrics` serves, unfiltered, to a PushGateway and to a Prometheus remote-write endpoint.
 
-use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ottla_integr::Endpoint;
 use serde::Deserialize;
 
 use crate::scrape::Series;
-use crate::state::AppState;
 
 /// `[metrics]`: where to push, on the stats interval.
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -99,19 +97,20 @@ async fn push(client: &reqwest::Client, cfg: &PushConfig, text: String) {
     }
 }
 
-pub fn spawn(state: Arc<AppState>) {
-    let cfg = state.push.clone();
-    if cfg.pushgateway.is_none() && cfg.remote_write.is_none() {
-        return;
-    }
-    let every = if state.stats_interval.is_zero() { Duration::from_secs(60) } else { state.stats_interval };
+pub fn spawn(shared: crate::state::Shared) {
     tokio::spawn(async move {
         let client = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().unwrap_or_default();
-        let mut tick = tokio::time::interval(every);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
-            tick.tick().await;
-            push(&client, &cfg, crate::metrics::text(&state, None).await).await;
+            let state = shared.get();
+            if state.push.pushgateway.is_none() && state.push.remote_write.is_none() {
+                tokio::time::sleep(crate::stats::IDLE).await;
+                continue;
+            }
+            let every = if state.stats_interval.is_zero() { Duration::from_secs(60) } else { state.stats_interval };
+            let started = tokio::time::Instant::now();
+            push(&client, &state.push, crate::metrics::text(&state, None).await).await;
+            drop(state);
+            tokio::time::sleep_until(started + every).await;
         }
     });
 }

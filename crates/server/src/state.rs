@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
@@ -44,7 +44,41 @@ fn proto(c: &ClusterConfig) -> anyhow::Result<Vec<ProtoRule>> {
     c.protobuf.iter().map(|p| rule(p).map_err(|e: String| anyhow::anyhow!("cluster {}: protobuf for {}: {e}", c.name, p.topics))).collect()
 }
 
+/// What the router holds: the state in effect, replaced whole when the configuration is edited.
+/// Handlers take `State<Arc<AppState>>` and keep the one they started with.
+#[derive(Clone)]
+pub struct Shared(Arc<RwLock<Arc<AppState>>>);
+
+impl Shared {
+    pub fn new(state: AppState) -> Self {
+        let state = Arc::new(state);
+        crate::audit::spawn(&state);
+        Self(Arc::new(RwLock::new(state)))
+    }
+
+    pub fn get(&self) -> Arc<AppState> {
+        self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Puts `next` in effect; it keeps the sessions and the history of what it replaces.
+    pub fn replace(&self, next: AppState) {
+        let mut current = self.0.write().unwrap_or_else(|e| e.into_inner());
+        next.adopt(&current);
+        let next = Arc::new(next);
+        crate::audit::spawn(&next);
+        *current = next;
+    }
+}
+
+impl axum::extract::FromRef<Shared> for Arc<AppState> {
+    fn from_ref(s: &Shared) -> Self {
+        s.get()
+    }
+}
+
 pub struct AppState {
+    pub listen: String,
+    pub dynamic_config: bool,
     clusters: Vec<ClusterEntry>,
     index: HashMap<String, usize>,
     pub auth: Auth,
@@ -72,7 +106,16 @@ impl AppState {
             history: History::default(),
             scraped: Mutex::default(),
         }).collect();
-        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, settings })
+        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, settings })
+    }
+
+    fn adopt(&self, old: &AppState) {
+        self.auth.adopt(&old.auth);
+        for c in &self.clusters {
+            if let Ok(before) = old.entry(&c.config.name) {
+                before.history.samples().into_iter().for_each(|s| c.history.push(s));
+            }
+        }
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {

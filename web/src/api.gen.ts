@@ -3,11 +3,15 @@
 /** Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`. */
 export type Acl = { resourceType: string; resourceName: string; patternType: string; principal: string; host: string; operation: string; permission: string };
 
+export type Applied = { restartNeeded: boolean };
+
 export type Assignment = { topic: string; partitions: number[] };
 
 export type Broker = { id: number; host: string; port: number; rack: string | null };
 
 export type BrokerSummary = { broker: number; error: string | null; series: number; bytesInPerSec: number | null; bytesOutPerSec: number | null };
+
+export type ClusterCheck = { name: string; error: string | null };
 
 export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean };
 
@@ -15,7 +19,14 @@ export type Compatibility = { is_compatible: boolean; messages: string[] };
 
 export type CompatibilityLevel = { level: string };
 
+export type ConfigCheck = { error: string | null; clusters: ClusterCheck[] };
+
 export type ConfigEntry = { name: string; value: string | null; source: string; isDefault: boolean; readOnly: boolean; sensitive: boolean; doc: string | null };
+
+/** The configuration file as text, for the editor. */
+export type ConfigFile = { path: string; text: string };
+
+export type ConfigText = { text: string };
 
 export type ConnectorListing = { connectors: ConnectorRow[]; errors: ([string, string])[] };
 

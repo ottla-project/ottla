@@ -122,6 +122,16 @@ impl Auth {
     }
 }
 
+impl Auth {
+    /// Carries the sessions of the configuration this one replaces, where they still apply.
+    pub fn adopt(&self, old: &Auth) {
+        let (Self::Form(new), Self::Form(old)) = (self, old) else { return };
+        let before = old.sessions.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let sso = new.oidc.is_some() || new.ldap.is_some();
+        new.update(|s| s.extend(before.into_iter().filter(|(_, v)| if v.sso { sso } else { new.users.contains_key(&v.user) })));
+    }
+}
+
 pub(crate) fn token() -> anyhow::Result<String> {
     let mut buf = [0u8; 32];
     getrandom::fill(&mut buf).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -204,10 +214,11 @@ pub struct Access {
     state: Arc<AppState>,
 }
 
-impl FromRequestParts<Arc<AppState>> for Access {
+impl FromRequestParts<crate::state::Shared> for Access {
     type Rejection = ApiError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &Arc<AppState>) -> Result<Self, ApiError> {
+    async fn from_request_parts(parts: &mut Parts, shared: &crate::state::Shared) -> Result<Self, ApiError> {
+        let state = &shared.get();
         let (user, groups) = match &state.auth {
             Auth::Disabled => ("anonymous".to_string(), vec![]),
             Auth::Form(f) => match f.bearer_user(parts) {
@@ -236,6 +247,16 @@ impl Access {
     /// Hidden clusters look the same as missing ones.
     pub fn cluster(&self, cluster: &str) -> Result<(), ApiError> {
         self.sees_cluster(cluster).then_some(()).ok_or_else(|| ApiError::not_found(format!("cluster {cluster}")))
+    }
+
+    /// May read and replace the whole configuration: everyone without auth, otherwise whoever
+    /// may edit the application config of every cluster.
+    pub fn config_admin(&self) -> bool {
+        self.unrestricted() || self.state.configs().all(|c| self.allowed(&c.name, Resource::ApplicationConfig, Action::Edit, ""))
+    }
+
+    pub fn audit(&self, resource: &str, action: &str, allowed: bool) {
+        self.state.audit.record(&self.user, "", resource, action, "", allowed);
     }
 
     /// For filtering lists; not audited.

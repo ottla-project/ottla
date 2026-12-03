@@ -13,7 +13,7 @@ use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
-use super::{admin, analysis, connect, ksql, produce, schemas, search};
+use super::{admin, analysis, connect, ksql, produce, schemas, search, settings};
 use super::{ClusterRef, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
@@ -73,6 +73,9 @@ const OPS: &[Op] = &[
     op("get", "/auth/oidc/login", "Auth", "Redirect to the identity provider"),
     op("get", "/auth/oidc/callback", "Auth", "Where the identity provider sends the browser back"),
     op("get", "/settings", "Settings", "The configuration in effect, without secrets").ok(of::<Value>),
+    op("get", "/settings/config", "Settings", "The configuration file as text; needs dynamic_config").ok(of::<settings::ConfigFile>),
+    op("put", "/settings/config", "Settings", "Replace the configuration file and put it in effect").body(of::<settings::ConfigText>).ok(of::<settings::Applied>),
+    op("post", "/settings/config/check", "Settings", "Parse a configuration and try to reach its clusters").body(of::<settings::ConfigText>).ok(of::<settings::ConfigCheck>),
     op("get", "/clusters", "Clusters", "The clusters the caller may see").ok(of::<Vec<ClusterRef>>),
     op("get", "/clusters/{c}", "Clusters", "Brokers, controller and counts").ok(of::<Overview>),
     op("get", "/clusters/{c}/history", "Clusters", "Cluster totals over time, from the stats scheduler").ok(of::<HistoryReply>),

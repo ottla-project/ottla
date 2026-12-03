@@ -39,12 +39,15 @@ impl Audit {
 }
 
 /// Starts the writer for the topic sink, if one is configured. Records are keyed by user.
-pub fn spawn(state: Arc<AppState>) {
+/// The writer ends with the state it belongs to, which it must not keep alive itself.
+pub fn spawn(state: &Arc<AppState>) {
     let Some((cluster, topic)) = state.audit.sink.clone() else { return };
     let (tx, mut rx) = mpsc::channel::<String>(BACKLOG);
     let _ = state.audit.tx.set(tx);
+    let state = Arc::downgrade(state);
     tokio::spawn(async move {
         while let Some(line) = rx.recv().await {
+            let Some(state) = state.upgrade() else { return };
             let key = serde_json::from_str::<serde_json::Value>(&line).ok().and_then(|v| Some(v.get("user")?.as_str()?.as_bytes().to_vec()));
             let record = ProduceRecord { key, value: Some(line.into_bytes()), ..Default::default() };
             let sent = async { state.backend(&cluster).await.map_err(|_| "cluster unavailable".to_string())?.produce(&topic, record).await.map_err(|e| e.to_string()) };

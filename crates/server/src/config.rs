@@ -7,6 +7,9 @@ use crate::rbac::Role;
 pub struct Config {
     #[serde(default = "default_listen")]
     pub listen: String,
+    /// Lets the Settings page edit this file and apply it without a restart.
+    #[serde(default)]
+    pub dynamic_config: bool,
     pub clusters: Vec<ClusterConfig>,
     #[serde(default)]
     pub auth: AuthConfig,
@@ -159,11 +162,19 @@ fn default_ttl() -> u64 {
 }
 
 impl Config {
-    /// Reads `$OTTLA_CONFIG`, default `ottla.toml`.
+    /// `$OTTLA_CONFIG`, default `ottla.toml`.
+    pub fn path() -> std::path::PathBuf {
+        std::env::var_os("OTTLA_CONFIG").unwrap_or_else(|| "ottla.toml".into()).into()
+    }
+
     pub fn load() -> anyhow::Result<Self> {
-        let path = std::env::var("OTTLA_CONFIG").unwrap_or_else(|_| "ottla.toml".into());
-        let text = std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("{path}: {e}"))?;
-        Self::parse(&expand_env(&text, |name| std::env::var(name).ok())?)
+        let path = Self::path();
+        Self::from_text(&std::fs::read_to_string(&path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?)
+    }
+
+    /// The file's text, with `${NAME}` taken from the environment.
+    pub fn from_text(text: &str) -> anyhow::Result<Self> {
+        Self::parse(&expand_env(text, |name| std::env::var(name).ok())?)
     }
 
     fn parse(text: &str) -> anyhow::Result<Self> {

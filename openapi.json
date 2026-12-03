@@ -240,6 +240,141 @@
         }
       }
     },
+    "/settings/config": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "The configuration file as text; needs dynamic_config",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigFile"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Replace the configuration file and put it in effect",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Applied"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigText"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/settings/config/check": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Parse a configuration and try to reach its clusters",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigCheck"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigText"
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters": {
       "get": {
         "tags": [
@@ -4460,6 +4595,18 @@
         ],
         "description": "Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`."
       },
+      "Applied": {
+        "type": "object",
+        "properties": {
+          "restartNeeded": {
+            "type": "boolean",
+            "description": "The listen address changed, which only a restart picks up."
+          }
+        },
+        "required": [
+          "restartNeeded"
+        ]
+      },
       "Assignment": {
         "type": "object",
         "properties": {
@@ -4548,6 +4695,25 @@
           "bytesOutPerSec"
         ]
       },
+      "ClusterCheck": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the cluster could not be reached; absent when it answered."
+          }
+        },
+        "required": [
+          "name",
+          "error"
+        ]
+      },
       "ClusterRef": {
         "type": "object",
         "properties": {
@@ -4606,6 +4772,28 @@
           "level"
         ]
       },
+      "ConfigCheck": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the text is not a usable configuration."
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterCheck"
+            }
+          }
+        },
+        "required": [
+          "error",
+          "clusters"
+        ]
+      },
       "ConfigEntry": {
         "type": "object",
         "properties": {
@@ -4647,6 +4835,33 @@
           "readOnly",
           "sensitive",
           "doc"
+        ]
+      },
+      "ConfigFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "text"
+        ],
+        "description": "The configuration file as text, for the editor."
+      },
+      "ConfigText": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
         ]
       },
       "ConnectorListing": {

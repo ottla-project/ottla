@@ -1,7 +1,11 @@
 //! The configuration in effect, read-only and without secrets.
 
+use std::time::Duration;
+
 use axum::Json;
 use axum::extract::State;
+use ottla_kafka::{KafkaBackend, KrafkaBackend};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::{R, S};
@@ -9,6 +13,7 @@ use crate::auth::Access;
 use crate::config::{AuthConfig, ClusterConfig, Config};
 use crate::error::ApiError;
 use crate::rbac::{Action, Resource};
+use crate::state::{AppState, Shared};
 
 fn endpoint(e: &ottla_integr::Endpoint) -> Value {
     json!({ "url": e.url, "username": e.username })
@@ -49,7 +54,7 @@ pub fn global(cfg: &Config) -> Value {
         "permissions": r.permissions.iter().map(|p| json!({ "resource": format!("{:?}", p.resource), "actions": p.actions, "pattern": p.pattern })).collect::<Vec<_>>(),
     })).collect();
     json!({
-        "listen": cfg.listen, "auth": auth, "roles": roles,
+        "listen": cfg.listen, "dynamicConfig": cfg.dynamic_config, "auth": auth, "roles": roles,
         "stats": { "intervalSecs": cfg.stats.interval_secs },
         "metrics": { "pushgateway": cfg.metrics.pushgateway.as_ref().map(|p| json!({ "url": p.endpoint.url, "job": p.job })), "remoteWrite": cfg.metrics.remote_write.as_ref().map(|e| &e.url) },
         "audit": { "console": cfg.audit.console.unwrap_or(true), "cluster": cfg.audit.cluster, "topic": cfg.audit.topic },
@@ -65,4 +70,102 @@ pub async fn get(State(s): S, a: Access) -> R<Value> {
     let mut out = s.settings.clone();
     out["clusters"] = clusters.into();
     Ok(Json(out))
+}
+
+/// The configuration file as text, for the editor.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ConfigFile {
+    path: String,
+    text: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct ConfigText {
+    text: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ConfigCheck {
+    /// Why the text is not a usable configuration.
+    error: Option<String>,
+    clusters: Vec<ClusterCheck>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ClusterCheck {
+    name: String,
+    /// Why the cluster could not be reached; absent when it answered.
+    error: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    /// The listen address changed, which only a restart picks up.
+    restart_needed: bool,
+}
+
+/// Editing is opt-in (`dynamic_config = true`) and for whoever may edit every cluster's application
+/// config: the file holds everyone's roles, and secrets where they are not `${ENV}` references.
+fn editor(s: &AppState, a: &Access, action: &str) -> Result<(), ApiError> {
+    if !s.dynamic_config {
+        return Err(ApiError::bad_request("editing is off; set dynamic_config = true in the configuration file"));
+    }
+    let allowed = a.config_admin();
+    a.audit("ApplicationConfig", action, allowed);
+    allowed.then_some(()).ok_or_else(ApiError::forbidden)
+}
+
+pub async fn config(State(s): S, a: Access) -> R<ConfigFile> {
+    editor(&s, &a, "view")?;
+    let path = Config::path();
+    let text = std::fs::read_to_string(&path).map_err(|e| ApiError::bad_request(format!("{}: {e}", path.display())))?;
+    Ok(Json(ConfigFile { path: path.display().to_string(), text }))
+}
+
+/// How long a cluster gets to answer a check.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
+
+async fn reach(c: &ClusterConfig) -> Option<String> {
+    let connect = async {
+        let b = KrafkaBackend::connect(&c.bootstrap, &c.security).await?;
+        b.cluster().await.map(drop)
+    };
+    match tokio::time::timeout(CHECK_TIMEOUT, connect).await {
+        Ok(Ok(())) => None,
+        Ok(Err(e)) => Some(e.to_string()),
+        Err(_) => Some(format!("no answer within {} s", CHECK_TIMEOUT.as_secs())),
+    }
+}
+
+/// Parses the text as the server would at startup, then tries each cluster in it.
+pub async fn check(State(s): S, a: Access, Json(b): Json<ConfigText>) -> R<ConfigCheck> {
+    editor(&s, &a, "view")?;
+    let cfg = match Config::from_text(&b.text) {
+        Ok(cfg) => cfg,
+        Err(e) => return Ok(Json(ConfigCheck { error: Some(format!("{e:#}")), clusters: vec![] })),
+    };
+    let reached = futures_util::future::join_all(cfg.clusters.iter().map(async |c| ClusterCheck { name: c.name.clone(), error: reach(c).await })).await;
+    let error = AppState::new(cfg).err().map(|e| format!("{e:#}"));
+    Ok(Json(ConfigCheck { error, clusters: reached }))
+}
+
+/// Writes the file (the previous one stays beside it as `.bak`) and puts it in effect.
+pub async fn apply(State(shared): State<Shared>, a: Access, Json(b): Json<ConfigText>) -> R<Applied> {
+    let current = shared.get();
+    editor(&current, &a, "edit")?;
+    let bad = |e: anyhow::Error| ApiError::bad_request(format!("{e:#}"));
+    let next = AppState::new(Config::from_text(&b.text).map_err(bad)?).map_err(bad)?;
+    let path = Config::path();
+    let io = |e: std::io::Error| ApiError::bad_request(format!("{}: {e}", path.display()));
+    let tmp = path.with_extension("toml.tmp");
+    // Owner-only like the sessions: the file can hold secrets.
+    crate::auth::write_private(&tmp, b.text.as_bytes()).map_err(io)?;
+    if path.exists() {
+        std::fs::copy(&path, path.with_extension("toml.bak")).map_err(io)?;
+    }
+    std::fs::rename(&tmp, &path).map_err(io)?;
+    let restart_needed = next.listen != current.listen;
+    shared.replace(next);
+    Ok(Json(Applied { restart_needed }))
 }
