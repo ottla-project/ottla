@@ -43,12 +43,12 @@
 - [x] 컨슈머 그룹 상세: 오프셋·lag·멤버 (classic, consumer)
 - [x] share 그룹 지원: 목록·오프셋·lag·멤버·할당·리셋·오프셋 삭제·그룹 삭제·그룹 설정 (Kafka 4.4.0에서 확인)
   - [x] 테스트 브로커: `ottla-kafka41`(9092)·`ottla-kafka41-sasl`(9093)·`ottla-kafka42`(9095, share.version=1)·`ottla-kafka44`(9094, share.version=2). `ottla-connect`·`ottla-ksql`은 `ottla-redpanda`의 네트워크를 쓴다
-  - [x] 멤버·할당: krafka 0.32.1에 ShareGroupDescribe가 없어 `internal` 기능의 연결 풀로 v1 요청을 직접 보냄 (`crates/kafka/src/share.rs`). 미지원 브로커는 멤버 없이 표시
+  - [x] 멤버·할당: krafka 0.33.0의 `describe_share_groups` (ShareGroupDescribe v1). 미지원 브로커는 멤버 없이 표시
   - [x] lag: 브로커가 주는 share-partition lag(4.3+), 없으면 end − SPSO. 그룹 목록 합계·`/metrics`에 반영
   - [x] 오프셋 리셋(AlterShareGroupOffsets), 토픽 단위 오프셋 삭제(`DELETE .../groups/{id}/offsets?topic=`, 일반 그룹도), 그룹 삭제
   - [x] 그룹 설정 조회·수정 (`.../groups/{id}/config`, Config 탭; 모든 그룹 타입)
   - [x] `/metrics`(`ottla_group_info`에 `type` 라벨)·MCP·CLI 확인
-  - [ ] krafka에 `describe_share_groups`가 들어오면 `internal` 의존 제거 (요청 이슈: https://github.com/hupe1980/krafka/issues/89)
+  - [x] krafka 0.33.0으로 올리고 직접 인코딩한 요청과 `internal` 의존 제거 (https://github.com/hupe1980/krafka/issues/89, 4.4에서 확인)
   - [x] `ottla-kafka42`에서 lag 대체 계산(end − SPSO) 확인: `kafka-share-groups.sh`와 같은 값. 3.9는 호환성 문제가 나올 때
   - [ ] 미확인: 브로커 여러 대(코디네이터 이동), SASL/ACL 아래의 share 그룹
 - [x] streams 그룹 상세: 토폴로지(Topology 탭)·멤버 태스크(active/standby/warmup, 조정 중 표시)·오프셋·lag. 멤버의 파티션은 active 태스크의 소스 토픽으로 계산 (Kafka 4.4.0 WordCount, `group.protocol=streams`로 확인)

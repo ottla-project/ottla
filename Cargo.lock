@@ -1312,9 +1312,9 @@ dependencies = [
 
 [[package]]
 name = "krafka"
-version = "0.32.1"
+version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "339c656f3bddd0dcd21664a03eaae5d8eee4d7596ba27296c4d014a4d64156c9"
+checksum = "fa5957aa68e20801ecea8ce99e9117e8747d49d269c4fb6f9fab30f532bbe139"
 dependencies = [
  "ahash",
  "arc-swap",
@@ -1611,7 +1611,6 @@ name = "ottla-kafka"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "bytes",
  "futures-util",
  "getrandom 0.4.3",
  "krafka",
@@ -1657,6 +1656,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "snap",
  "tokio",
  "tokio-stream",
  "toml",

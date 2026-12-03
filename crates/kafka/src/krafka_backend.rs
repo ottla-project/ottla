@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use krafka::Kafka;
+use krafka::error::ProtocolErrorKind;
 use krafka::admin::{AdminClient, GroupType, OffsetSpec, TopicPartition};
 
 use krafka::producer::{Producer, Record};
@@ -65,6 +66,19 @@ impl KrafkaBackend {
         });
         Ok(rows.collect())
     }
+}
+
+fn share_member(m: krafka::admin::ShareGroupMember) -> GroupMember {
+    let mut assignments: Vec<Assignment> = m
+        .assignment
+        .into_iter()
+        .map(|mut a| {
+            a.partitions.sort_unstable();
+            Assignment { topic: a.topic_name, partitions: a.partitions }
+        })
+        .collect();
+    assignments.sort_by(|a, b| a.topic.cmp(&b.topic));
+    GroupMember { member_id: m.member_id, client_id: m.client_id, host: m.client_host, instance_id: None, assignments, tasks: None }
 }
 
 #[async_trait::async_trait]
@@ -157,9 +171,15 @@ impl KafkaBackend for KrafkaBackend {
             let d = self.admin.describe_streams_groups([id], Default::default()).await?.remove(id).ok_or_else(not_found)??;
             (topology, members) = crate::streams::detail(d);
         } else if share {
-            match crate::share::describe(&self.kafka, group.coordinator, id).await? {
-                Some(d) => (assignor, members) = (Some(d.assignor), d.members),
-                None => members_known = false,
+            match self.admin.describe_share_groups([id], Default::default()).await?.remove(id).ok_or_else(not_found)? {
+                Ok(d) => {
+                    assignor = Some(d.assignor_name);
+                    members = d.members.into_iter().map(share_member).collect();
+                    members.sort_by(|a, b| (&a.client_id, &a.member_id).cmp(&(&b.client_id, &b.member_id)));
+                }
+                // The coordinator does not speak ShareGroupDescribe v1 (4.0's early access).
+                Err(e) if e.protocol_error_kind() == Some(ProtocolErrorKind::UnknownApiVersion) => members_known = false,
+                Err(e) => return Err(e.into()),
             }
         } else {
             let d = self.admin.describe_consumer_groups([id], Default::default()).await?.remove(id).ok_or_else(not_found)??;
