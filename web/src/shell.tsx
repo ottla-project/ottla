@@ -3,6 +3,7 @@ import type { JSX } from '@solidjs/web';
 import { createMemo, Errored, For, Loading, Show } from 'solid-js';
 import { type ClusterRef, enc, get, type Me, post } from './api';
 import { Link } from './ui';
+import { nextTheme, theme } from './theme';
 
 /** `needs` names the integration a cluster must have configured for the entry to show. */
 const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
@@ -43,6 +44,7 @@ export function Shell(props: { children?: JSX.Element }) {
           </form>
         </Show>
         <span class="grow" />
+        <button onClick={nextTheme} title="Switch between the system's theme, light and dark">Theme: {theme()}</button>
         <Errored fallback={() => null}>
           <Loading>
             <Show when={me().user}>

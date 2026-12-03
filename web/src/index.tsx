@@ -1,3 +1,4 @@
+import './theme';
 import { createRouter } from '@solidjs/router';
 import { render } from '@solidjs/web';
 import './app.css';
