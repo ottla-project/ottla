@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use axum::Json;
 use ottla_integr::schema_registry::{Compatibility, NewSchema, SchemaVersion};
-use ottla_kafka::admin::{Acl, ConfigEntry, GroupLag, LogDir, NewTopic, Quota, QuotaChange, Reassignment, ScramUser};
+use ottla_kafka::admin::{Acl, ConfigEntry, GroupLag, LogDir, NewTopic, Quota, QuotaChange, Reassignment, ScramUser, Transaction, TransactionDetail};
 use ottla_kafka::model::*;
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, SchemaGenerator};
@@ -117,6 +117,8 @@ const OPS: &[Op] = &[
     op("delete", "/clusters/{c}/scram/{user}", "Security", "Delete a SCRAM credential").query(inline::<admin::Mechanism>),
     op("get", "/clusters/{c}/quotas", "Security", "Client quotas").ok(of::<Vec<Quota>>),
     op("post", "/clusters/{c}/quotas", "Security", "Set or remove a client quota").body(of::<QuotaChange>),
+    op("get", "/clusters/{c}/transactions", "Transactions", "Transactional ids and their state").ok(of::<Vec<Transaction>>),
+    op("get", "/clusters/{c}/transactions/{id}", "Transactions", "One transaction: producer, timeout, partitions").ok(of::<TransactionDetail>),
     op("get", "/clusters/{c}/schemas", "Schemas", "A page of subjects, each at its latest version").query(inline::<ListQuery>).ok(of::<Page<SchemaVersion>>),
     op("get", "/clusters/{c}/schemas/{subject}", "Schemas", "A subject's versions and compatibility").ok(of::<schemas::Detail>),
     op("post", "/clusters/{c}/schemas/{subject}", "Schemas", "Register a version").body(of::<NewSchema>).ok(of::<schemas::Registered>),

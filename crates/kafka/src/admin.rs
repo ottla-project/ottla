@@ -105,6 +105,36 @@ pub struct ScramCredential {
     pub iterations: i32,
 }
 
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Transaction {
+    pub id: String,
+    pub producer_id: i64,
+    /// `Ongoing`, `PrepareCommit`, `CompleteAbort`, `Empty`, …
+    pub state: String,
+    /// The broker that coordinates it.
+    pub coordinator: i32,
+}
+
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TransactionDetail {
+    pub id: String,
+    pub state: String,
+    pub producer_id: i64,
+    pub producer_epoch: i16,
+    pub timeout_ms: u64,
+    /// Epoch milliseconds; absent without an open transaction.
+    pub started: Option<i64>,
+    pub partitions: Vec<TransactionPartition>,
+}
+
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub struct TransactionPartition {
+    pub topic: String,
+    pub partition: i32,
+}
+
 /// Entity keys are `user`, `client-id`, `ip`; a null name is that type's default entity.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Quota {
@@ -170,6 +200,9 @@ pub trait Admin: Send + Sync {
     async fn upsert_scram(&self, user: &str, mechanism: &str, password: &str, iterations: i32) -> Result<()>;
     async fn delete_scram(&self, user: &str, mechanism: &str) -> Result<()>;
     async fn quotas(&self) -> Result<Vec<Quota>>;
+    /// Every transactional id the coordinators know, open or not.
+    async fn transactions(&self) -> Result<Vec<Transaction>>;
+    async fn transaction(&self, id: &str) -> Result<TransactionDetail>;
     async fn alter_quota(&self, change: QuotaChange) -> Result<()>;
 }
 
@@ -526,6 +559,27 @@ impl Admin for KrafkaBackend {
         let mut quotas: Vec<Quota> = found.into_iter().map(|(e, v)| Quota { entity: e.0, values: v.into_iter().collect() }).collect();
         quotas.sort_by(|a, b| a.entity.cmp(&b.entity));
         Ok(quotas)
+    }
+
+    async fn transactions(&self) -> Result<Vec<Transaction>> {
+        let by_broker = all(self.admin.list_transactions(Default::default()).await.map_err(refused)?)?;
+        let mut list: Vec<Transaction> = by_broker
+            .into_iter()
+            .flat_map(|(broker, found)| found.into_iter().map(move |t| Transaction { id: t.transactional_id, producer_id: t.producer_id, state: t.state, coordinator: broker }))
+            .collect();
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(list)
+    }
+
+    async fn transaction(&self, id: &str) -> Result<TransactionDetail> {
+        let found = self.admin.describe_transactions([id], Default::default()).await.map_err(refused)?.remove(id);
+        let d = match found.ok_or_else(|| Error::NotFound(format!("transaction {id}")))? {
+            Err(KrafkaError::Broker { code: krafka::error::ErrorCode::TransactionalIdNotFound, .. }) => return Err(Error::NotFound(format!("transaction {id}"))),
+            other => other.map_err(refused)?,
+        };
+        let mut partitions: Vec<TransactionPartition> = d.partitions.into_iter().map(|p| TransactionPartition { topic: p.topic, partition: p.partition }).collect();
+        partitions.sort_by(|a, b| (&a.topic, a.partition).cmp(&(&b.topic, b.partition)));
+        Ok(TransactionDetail { id: id.into(), state: d.state, producer_id: d.producer_id, producer_epoch: d.producer_epoch, timeout_ms: d.timeout.as_millis() as u64, started: (d.start_time_ms >= 0).then_some(d.start_time_ms), partitions })
     }
 
     async fn alter_quota(&self, c: QuotaChange) -> Result<()> {

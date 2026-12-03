@@ -11,7 +11,7 @@
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
 - [x] 디자인 시스템: `DESIGN.md` 채택 (토큰은 `web/src/app.css`)
-- [ ] 리뷰 반영, 확정
+- [x] 리뷰 반영, 확정 (2026-12-04): 영어·현재 내비게이션 확정, 다크 모드(시스템 + 상단 바 전환)와 트랜잭션 목록·상세 화면 추가. 결정은 `screens.md`의 "확정"
 
 ## 0. 검증
 - [x] krafka 연결: PLAINTEXT (로컬 Kafka 4.1)

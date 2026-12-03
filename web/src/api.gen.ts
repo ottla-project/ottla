@@ -131,3 +131,9 @@ export type TopicGroup = { id: string; state: string | null; lag: number };
 export type TopicSummary = { name: string; internal: boolean; partitions: number; replicationFactor: number; outOfSyncReplicas: number; offlinePartitions: number; messages: number | null };
 
 export type Topology = { epoch: number; subtopologies: Subtopology[] };
+
+export type Transaction = { id: string; producerId: number; state: string; coordinator: number };
+
+export type TransactionDetail = { id: string; state: string; producerId: number; producerEpoch: number; timeoutMs: number; started: number | null; partitions: TransactionPartition[] };
+
+export type TransactionPartition = { topic: string; partition: number };

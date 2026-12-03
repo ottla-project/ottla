@@ -3416,6 +3416,113 @@
         }
       }
     },
+    "/clusters/{c}/transactions": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "Transactional ids and their state",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Transaction"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/transactions/{id}": {
+      "get": {
+        "tags": [
+          "Transactions"
+        ],
+        "summary": "One transaction: producer, timeout, partitions",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/schemas": {
       "get": {
         "tags": [
@@ -6675,6 +6782,98 @@
         "required": [
           "epoch",
           "subtopologies"
+        ]
+      },
+      "Transaction": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "producerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`Ongoing`, `PrepareCommit`, `CompleteAbort`, `Empty`, …"
+          },
+          "coordinator": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The broker that coordinates it."
+          }
+        },
+        "required": [
+          "id",
+          "producerId",
+          "state",
+          "coordinator"
+        ]
+      },
+      "TransactionDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "producerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "producerEpoch": {
+            "type": "integer",
+            "format": "int16",
+            "minimum": -32768,
+            "maximum": 32767
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "started": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Epoch milliseconds; absent without an open transaction."
+          },
+          "partitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionPartition"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "producerId",
+          "producerEpoch",
+          "timeoutMs",
+          "started",
+          "partitions"
+        ]
+      },
+      "TransactionPartition": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "topic",
+          "partition"
         ]
       }
     },

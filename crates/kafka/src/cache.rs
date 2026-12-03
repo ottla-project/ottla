@@ -190,6 +190,14 @@ impl<B: KafkaBackend> Admin for Cached<B> {
         self.inner.quotas().await
     }
 
+    async fn transactions(&self) -> Result<Vec<Transaction>> {
+        self.inner.transactions().await
+    }
+
+    async fn transaction(&self, id: &str) -> Result<TransactionDetail> {
+        self.inner.transaction(id).await
+    }
+
     async fn alter_quota(&self, change: QuotaChange) -> Result<()> {
         self.inner.alter_quota(change).await
     }

@@ -9,7 +9,7 @@ import { nextTheme, theme } from './theme';
 const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
   ['', 'Overview'], ['brokers', 'Brokers'], ['topics', 'Topics'], ['groups', 'Consumer groups'],
   ['schemas', 'Schemas', 'schemaRegistry'], ['connect', 'Kafka Connect', 'connect'], ['ksql', 'ksqlDB', 'ksql'], ['acls', 'ACLs'],
-  ['quotas', 'Quotas'], ['metrics', 'Metrics'],
+  ['quotas', 'Quotas'], ['transactions', 'Transactions'], ['metrics', 'Metrics'],
 ];
 
 export function Shell(props: { children?: JSX.Element }) {

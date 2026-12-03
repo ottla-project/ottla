@@ -86,6 +86,8 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/connect/{connect}/connectors/{name}/{action}", post(connect::act))
         .route("/clusters/{c}/ksql", get(ksql::info).post(ksql::run))
         .route("/clusters/{c}/quotas", get(admin::quotas).post(admin::alter_quota))
+        .route("/clusters/{c}/transactions", get(admin::transactions))
+        .route("/clusters/{c}/transactions/{id}", get(admin::transaction))
         .fallback(|| async { ApiError::not_found("endpoint") })
 }
 

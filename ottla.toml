@@ -137,6 +137,7 @@ bootstrap = "localhost:9092"
 # topic = "ottla-audit"
 #
 # With auth on, a user sees only what a role grants.
+# (cluster_config view also covers the Transactions pages.)
 # resource: topic, consumer, schema, connect, connector, ksql, acl, audit,
 #           client_quota, cluster_config, application_config
 # actions:  view, create, edit, delete, messages_read, messages_produce,

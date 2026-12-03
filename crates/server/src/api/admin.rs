@@ -228,6 +228,17 @@ pub async fn quotas(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<Quot
     Ok(Json(s.backend(&c).await?.quotas().await?))
 }
 
+/// Coordinator state rather than any one topic's, so it goes with the cluster's configuration.
+pub async fn transactions(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<Transaction>> {
+    a.check(&c, Resource::ClusterConfig, Action::View, "")?;
+    Ok(Json(s.backend(&c).await?.transactions().await?))
+}
+
+pub async fn transaction(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<TransactionDetail> {
+    a.check(&c, Resource::ClusterConfig, Action::View, "")?;
+    Ok(Json(s.backend(&c).await?.transaction(&id).await?))
+}
+
 pub async fn alter_quota(State(s): S, a: Access, Path(c): Path<String>, Json(q): Json<QuotaChange>) -> Done {
     a.check(&c, Resource::ClientQuota, Action::Edit, "")?;
     Ok(s.backend(&c).await?.alter_quota(q).await?)

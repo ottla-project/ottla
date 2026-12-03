@@ -15,6 +15,7 @@ import { Login } from './pages/login';
 import { Overview } from './pages/overview';
 import { Quotas } from './pages/quotas';
 import { Planned } from './pages/planned';
+import { TransactionPage, Transactions } from './pages/transactions';
 import { Topic } from './pages/topic';
 import { Topics } from './pages/topics';
 import { Schema, Schemas } from './pages/schemas';
@@ -29,6 +30,8 @@ const Router = createRouter({
     { path: '/c/:c/brokers/:id/:tab?', component: Broker },
     { path: '/c/:c/acls/:tab?', component: AclPage },
     { path: '/c/:c/quotas', component: Quotas },
+    { path: '/c/:c/transactions', component: Transactions },
+    { path: '/c/:c/transactions/:id', component: TransactionPage },
     { path: '/c/:c/connect/:tab?', component: Connect, matchFilters: { tab: /^~/ } },
     { path: '/c/:c/connect/:connect/:name/:tab?', component: Connector },
     { path: '/c/:c/ksql', component: Ksql },
