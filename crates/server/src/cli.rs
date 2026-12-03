@@ -24,6 +24,8 @@ pub enum Command {
     HashPassword,
     /// Print a new API token and its hash for [[auth.tokens]].
     NewToken,
+    /// Print the API's OpenAPI document.
+    Openapi,
     /// Save a server as a context and make it current.
     Login {
         /// e.g. https://ottla.example.com
@@ -251,7 +253,7 @@ fn record_line(m: &Value) -> String {
 
 pub async fn run(command: Command) -> anyhow::Result<()> {
     match command {
-        Command::Serve | Command::HashPassword | Command::NewToken => unreachable!("handled by main"),
+        Command::Serve | Command::HashPassword | Command::NewToken | Command::Openapi => unreachable!("handled by main"),
         Command::Login { url, name, token, cluster } => {
             let name = name.or_else(|| reqwest::Url::parse(&url).ok()?.host_str().map(str::to_string)).context("not a URL")?;
             let client = Client { ctx: Ctx { url, token, cluster }, http: reqwest::Client::new() };

@@ -1,0 +1,296 @@
+//! The API described as OpenAPI 3.1, from the same types the handlers use.
+//!
+//! `OPS` lists every route; a test holds it against the router. `ottla openapi` prints the
+//! document, and `web/src/api.gen.ts` is generated from it (`pnpm gen:api`).
+
+use std::collections::{BTreeMap, HashMap};
+
+use axum::Json;
+use ottla_integr::schema_registry::{Compatibility, NewSchema, SchemaVersion};
+use ottla_kafka::admin::{Acl, ConfigEntry, GroupLag, LogDir, NewTopic, Quota, QuotaChange, Reassignment, ScramUser};
+use ottla_kafka::model::*;
+use schemars::generate::SchemaSettings;
+use schemars::{JsonSchema, SchemaGenerator};
+use serde_json::{Map, Value, json};
+
+use super::{admin, analysis, connect, ksql, produce, schemas, search};
+use super::{ClusterRef, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery};
+
+/// Takes the generator for responses or the one for requests: an optional field is always
+/// present in what the server writes, and may be left out of what it reads.
+type Gen = fn(&mut SchemaGenerator) -> Value;
+
+/// A reference to the type's schema, which lands under `components`.
+fn of<T: JsonSchema>(g: &mut SchemaGenerator) -> Value {
+    g.subschema_for::<T>().to_value()
+}
+
+/// The type's schema with nothing referenced, for query structs whose fields become parameters.
+fn inline<T: JsonSchema>(_: &mut SchemaGenerator) -> Value {
+    SchemaSettings::draft2020_12().with(|s| s.inline_subschemas = true).into_generator().into_root_schema_for::<T>().to_value()
+}
+
+struct Op {
+    method: &'static str,
+    path: &'static str,
+    tag: &'static str,
+    summary: &'static str,
+    query: Option<Gen>,
+    body: Option<Gen>,
+    ok: Option<Gen>,
+    /// The success body's media type when it is not JSON.
+    media: Option<&'static str>,
+}
+
+const fn op(method: &'static str, path: &'static str, tag: &'static str, summary: &'static str) -> Op {
+    Op { method, path, tag, summary, query: None, body: None, ok: None, media: None }
+}
+
+impl Op {
+    const fn query(self, g: Gen) -> Self {
+        Op { query: Some(g), ..self }
+    }
+
+    const fn body(self, g: Gen) -> Self {
+        Op { body: Some(g), ..self }
+    }
+
+    const fn ok(self, g: Gen) -> Self {
+        Op { ok: Some(g), ..self }
+    }
+
+    const fn media(self, m: &'static str) -> Self {
+        Op { media: Some(m), ..self }
+    }
+}
+
+type Changes = BTreeMap<String, Option<String>>;
+
+const OPS: &[Op] = &[
+    op("post", "/auth/login", "Auth", "Sign in with a username and password; sets the session cookie").body(of::<crate::auth::Login>).ok(of::<crate::auth::Me>),
+    op("post", "/auth/logout", "Auth", "End the session"),
+    op("get", "/auth/me", "Auth", "Who is signed in, and whether sign-in is required").ok(of::<crate::auth::Me>),
+    op("get", "/auth/oidc/login", "Auth", "Redirect to the identity provider"),
+    op("get", "/auth/oidc/callback", "Auth", "Where the identity provider sends the browser back"),
+    op("get", "/settings", "Settings", "The configuration in effect, without secrets").ok(of::<Value>),
+    op("get", "/clusters", "Clusters", "The clusters the caller may see").ok(of::<Vec<ClusterRef>>),
+    op("get", "/clusters/{c}", "Clusters", "Brokers, controller and counts").ok(of::<Overview>),
+    op("get", "/clusters/{c}/history", "Clusters", "Cluster totals over time, from the stats scheduler").ok(of::<HistoryReply>),
+    op("get", "/clusters/{c}/broker-metrics", "Brokers", "What each broker's metrics endpoint answered last").ok(of::<Vec<crate::scrape::BrokerSummary>>),
+    op("get", "/clusters/{c}/search", "Clusters", "Topics, groups, schemas and connectors by name").query(inline::<search::Params>).ok(of::<search::Hits>),
+    op("get", "/clusters/{c}/topics", "Topics", "A page of topics").query(inline::<ListQuery>).ok(of::<Page<TopicSummary>>),
+    op("post", "/clusters/{c}/topics", "Topics", "Create a topic").body(of::<NewTopic>),
+    op("get", "/clusters/{c}/topics/{name}", "Topics", "A topic's partitions").ok(of::<Topic>),
+    op("delete", "/clusters/{c}/topics/{name}", "Topics", "Delete a topic"),
+    op("post", "/clusters/{c}/topics/{name}/partitions", "Topics", "Raise the partition count").body(of::<admin::Partitions>),
+    op("post", "/clusters/{c}/topics/{name}/partitions/{partition}/elect", "Topics", "Elect the preferred leader"),
+    op("get", "/clusters/{c}/topics/{name}/config", "Topics", "A topic's configuration").ok(of::<Vec<ConfigEntry>>),
+    op("patch", "/clusters/{c}/topics/{name}/config", "Topics", "Set configuration values; null resets one").body(of::<Changes>),
+    op("get", "/clusters/{c}/topics/{name}/groups", "Topics", "The groups that read a topic").ok(of::<Vec<admin::TopicGroup>>),
+    op("get", "/clusters/{c}/topics/{name}/analysis", "Topics", "Statistics over a sample of the newest records").query(inline::<analysis::Params>).ok(of::<analysis::Analysis>),
+    op("get", "/clusters/{c}/topics/{name}/messages", "Messages", "Records as server-sent events: message, progress, done, error").query(inline::<MessagesQuery>).ok(of::<Message>).media("text/event-stream"),
+    op("post", "/clusters/{c}/topics/{name}/messages", "Messages", "Produce one record").body(of::<produce::Body>).ok(of::<Produced>),
+    op("delete", "/clusters/{c}/topics/{name}/messages", "Messages", "Delete records up to an offset, or all of them").body(of::<admin::Purge>),
+    op("get", "/clusters/{c}/topics/{name}/messages/export", "Messages", "The same read as CSV, untruncated").query(inline::<MessagesQuery>).ok(of::<String>).media("text/csv"),
+    op("get", "/clusters/{c}/topics/{name}/messages/{partition}/{offset}", "Messages", "One record, whole").query(inline::<SerdeQuery>).ok(of::<Message>),
+    op("get", "/clusters/{c}/groups", "Groups", "Consumer, share and streams groups").ok(of::<Vec<Group>>),
+    op("get", "/clusters/{c}/group-lags", "Groups", "Lag per group and topic").ok(of::<HashMap<String, GroupLag>>),
+    op("get", "/clusters/{c}/groups/{id}", "Groups", "Members, offsets and lag").ok(of::<GroupDetail>),
+    op("delete", "/clusters/{c}/groups/{id}", "Groups", "Delete a group"),
+    op("post", "/clusters/{c}/groups/{id}/offsets", "Groups", "Reset offsets; answers the new offset per partition").body(of::<admin::Reset>).ok(of::<BTreeMap<i32, i64>>),
+    op("delete", "/clusters/{c}/groups/{id}/offsets", "Groups", "Delete a group's offsets for a topic").query(inline::<admin::OfTopic>),
+    op("get", "/clusters/{c}/groups/{id}/config", "Groups", "A group's configuration").ok(of::<Vec<ConfigEntry>>),
+    op("patch", "/clusters/{c}/groups/{id}/config", "Groups", "Set configuration values; null resets one").body(of::<Changes>),
+    op("get", "/clusters/{c}/brokers/{id}/config", "Brokers", "A broker's configuration").ok(of::<Vec<ConfigEntry>>),
+    op("patch", "/clusters/{c}/brokers/{id}/config", "Brokers", "Set configuration values; null resets one").body(of::<Changes>),
+    op("get", "/clusters/{c}/log-dirs", "Brokers", "Log directories and the replicas in them").ok(of::<Vec<LogDir>>),
+    op("get", "/clusters/{c}/reassignments", "Brokers", "Partition reassignments in progress").ok(of::<Vec<Reassignment>>),
+    op("post", "/clusters/{c}/reassignments", "Brokers", "Start or cancel a reassignment").body(of::<admin::Reassign>),
+    op("get", "/clusters/{c}/acls", "Security", "ACL bindings").ok(of::<Vec<Acl>>),
+    op("post", "/clusters/{c}/acls", "Security", "Create an ACL binding").body(of::<Acl>),
+    op("delete", "/clusters/{c}/acls", "Security", "Delete an ACL binding").body(of::<Acl>),
+    op("get", "/clusters/{c}/scram", "Security", "SCRAM users").ok(of::<Vec<ScramUser>>),
+    op("put", "/clusters/{c}/scram/{user}", "Security", "Create a SCRAM credential or change its password").body(of::<admin::ScramUpsert>),
+    op("delete", "/clusters/{c}/scram/{user}", "Security", "Delete a SCRAM credential").query(inline::<admin::Mechanism>),
+    op("get", "/clusters/{c}/quotas", "Security", "Client quotas").ok(of::<Vec<Quota>>),
+    op("post", "/clusters/{c}/quotas", "Security", "Set or remove a client quota").body(of::<QuotaChange>),
+    op("get", "/clusters/{c}/schemas", "Schemas", "A page of subjects, each at its latest version").query(inline::<ListQuery>).ok(of::<Page<SchemaVersion>>),
+    op("get", "/clusters/{c}/schemas/{subject}", "Schemas", "A subject's versions and compatibility").ok(of::<schemas::Detail>),
+    op("post", "/clusters/{c}/schemas/{subject}", "Schemas", "Register a version").body(of::<NewSchema>).ok(of::<schemas::Registered>),
+    op("delete", "/clusters/{c}/schemas/{subject}", "Schemas", "Delete a subject").query(inline::<schemas::Delete>),
+    op("post", "/clusters/{c}/schemas/{subject}/check", "Schemas", "Check a schema against the subject's compatibility level").body(of::<NewSchema>).ok(of::<Compatibility>),
+    op("put", "/clusters/{c}/schemas/{subject}/compatibility", "Schemas", "Set a subject's compatibility level").body(of::<schemas::Level>),
+    op("delete", "/clusters/{c}/schemas/{subject}/versions/{version}", "Schemas", "Delete one version"),
+    op("get", "/clusters/{c}/schema-compatibility", "Schemas", "The registry's default compatibility level").ok(of::<String>),
+    op("put", "/clusters/{c}/schema-compatibility", "Schemas", "Set the registry's default compatibility level").body(of::<schemas::Level>),
+    op("get", "/clusters/{c}/connect", "Connect", "Connectors of every Connect cluster").ok(of::<connect::Listing>),
+    op("get", "/clusters/{c}/connect-clusters", "Connect", "Names of the configured Connect clusters").ok(of::<Vec<String>>),
+    op("get", "/clusters/{c}/connect/{connect}/plugins", "Connect", "Installed connector plugins").ok(of::<Value>),
+    op("post", "/clusters/{c}/connect/{connect}/connectors", "Connect", "Create a connector").body(of::<connect::Create>),
+    op("get", "/clusters/{c}/connect/{connect}/connectors/{name}", "Connect", "A connector's config, status and tasks").ok(of::<Value>),
+    op("delete", "/clusters/{c}/connect/{connect}/connectors/{name}", "Connect", "Delete a connector"),
+    op("put", "/clusters/{c}/connect/{connect}/connectors/{name}/config", "Connect", "Replace a connector's config").body(of::<Value>),
+    op("post", "/clusters/{c}/connect/{connect}/connectors/{name}/tasks/{task}/restart", "Connect", "Restart one task"),
+    op("post", "/clusters/{c}/connect/{connect}/connectors/{name}/{action}", "Connect", "pause, resume, stop or restart a connector"),
+    op("get", "/clusters/{c}/ksql", "ksqlDB", "Server info").ok(of::<Value>),
+    op("post", "/clusters/{c}/ksql", "ksqlDB", "Run a statement or a query").body(of::<ksql::Body>).ok(of::<Value>),
+];
+
+const INTEGERS: [&str; 4] = ["partition", "offset", "version", "task"];
+
+/// Points references at `<name>Input` for the names in `renamed`.
+fn retarget(v: &mut Value, renamed: &[String]) {
+    match v {
+        Value::String(s) => {
+            if s.strip_prefix("#/components/schemas/").is_some_and(|n| renamed.iter().any(|r| r == n)) {
+                s.push_str("Input");
+            }
+        }
+        Value::Array(l) => l.iter_mut().for_each(|v| retarget(v, renamed)),
+        Value::Object(m) => m.values_mut().for_each(|v| retarget(v, renamed)),
+        _ => {}
+    }
+}
+
+fn parameters(o: &Op, g: &mut SchemaGenerator) -> Vec<Value> {
+    let in_path = o.path.split('/').filter_map(|s| s.strip_prefix('{')?.strip_suffix('}')).map(|name| {
+        let integer = INTEGERS.contains(&name) || (name == "id" && o.path.contains("/brokers/"));
+        json!({ "name": name, "in": "path", "required": true, "schema": { "type": if integer { "integer" } else { "string" } } })
+    });
+    let query = o.query.map(|q| q(g)).unwrap_or_default();
+    let required: Vec<&str> = query["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let in_query = query["properties"].as_object().into_iter().flatten().map(|(name, schema)| {
+        let mut schema = schema.clone();
+        let description = schema.as_object_mut().and_then(|s| s.remove("description"));
+        let mut p = json!({ "name": name, "in": "query", "required": required.contains(&name.as_str()), "schema": schema });
+        if let Some(d) = description {
+            p["description"] = d;
+        }
+        p
+    });
+    in_path.chain(in_query).collect()
+}
+
+/// Component names may not hold what Rust's generic names do.
+fn clean_names(v: &mut Value) {
+    match v {
+        Value::String(s) if s.starts_with("#/components/schemas/") => *s = s.replace(['<', '>', ' ', ','], "_").trim_end_matches('_').to_string(),
+        Value::Array(l) => l.iter_mut().for_each(clean_names),
+        Value::Object(m) => m.values_mut().for_each(clean_names),
+        _ => {}
+    }
+}
+
+pub fn document() -> Value {
+    let settings = || SchemaSettings::draft2020_12().with(|s| s.definitions_path = "/components/schemas".into());
+    let (mut g, mut requests) = (settings().for_serialize().into_generator(), settings().into_generator());
+    let mut bodies = Map::new();
+    let error = json!({ "description": "The reason, as text", "content": { "application/json": { "schema": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } } } } });
+    let mut paths = Map::new();
+    for o in OPS {
+        let mut operation = json!({ "tags": [o.tag], "summary": o.summary, "parameters": parameters(o, &mut requests), "responses": { "default": error } });
+        if let Some(body) = o.body {
+            bodies.insert(format!("{} {}", o.method, o.path), body(&mut requests));
+        }
+        operation["responses"]["200"] = match o.ok {
+            Some(ok) => json!({ "description": "OK", "content": { o.media.unwrap_or("application/json"): { "schema": ok(&mut g) } } }),
+            None => json!({ "description": "Done" }),
+        };
+        paths.entry(o.path).or_insert_with(|| json!({}))[o.method] = operation;
+    }
+    // A type that is both read and written, and differs between the two, is `<name>Input` when read.
+    let mut schemas: Map<String, Value> = g.take_definitions(true);
+    let mut inputs: Value = requests.take_definitions(true).into();
+    let renamed: Vec<String> = inputs.as_object().into_iter().flatten().filter(|(k, v)| schemas.get(*k).is_some_and(|s| s != *v)).map(|(k, _)| k.clone()).collect();
+    retarget(&mut inputs, &renamed);
+    for (name, schema) in inputs.as_object().cloned().unwrap_or_default() {
+        schemas.insert(if renamed.contains(&name) { name + "Input" } else { name }, schema);
+    }
+    for (at, mut body) in bodies {
+        retarget(&mut body, &renamed);
+        let (method, path) = at.split_once(' ').unwrap_or_default();
+        paths[path][method]["requestBody"] = json!({ "required": true, "content": { "application/json": { "schema": body } } });
+    }
+    schemas.sort_keys();
+    let mut doc = json!({
+        "openapi": "3.1.0",
+        "info": { "title": "ottla", "version": env!("CARGO_PKG_VERSION"), "description": "A web UI for Apache Kafka. Every path is under /api." },
+        "servers": [{ "url": "/api" }],
+        "security": [{ "token": [] }, { "session": [] }],
+        "paths": paths,
+        "components": {
+            "schemas": schemas,
+            "securitySchemes": { "token": { "type": "http", "scheme": "bearer" }, "session": { "type": "apiKey", "in": "cookie", "name": "ottla_session" } },
+        },
+    });
+    clean_names(&mut doc);
+    doc
+}
+
+pub async fn get() -> Json<Value> {
+    Json(document())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    /// (method, path) of every `.route(...)` in the router's source.
+    fn routed() -> BTreeSet<(String, String)> {
+        let mut out = BTreeSet::new();
+        for line in include_str!("../api.rs").lines().filter_map(|l| l.trim().strip_prefix(".route(\"")) {
+            let (path, handlers) = line.split_once('"').unwrap();
+            for method in ["get", "post", "put", "patch", "delete"] {
+                let call = format!("{method}(");
+                if handlers.match_indices(&call).any(|(i, _)| !handlers[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_')) {
+                    out.insert((method.to_string(), path.to_string()));
+                }
+            }
+        }
+        out
+    }
+
+    /// Regenerate with `cargo run -- openapi > openapi.json`, then `pnpm gen:api` in web/.
+    #[test]
+    fn the_committed_document_is_current() {
+        let committed: Value = serde_json::from_str(include_str!("../../../../openapi.json")).unwrap();
+        assert!(committed == document(), "openapi.json is stale");
+    }
+
+    #[test]
+    fn describes_every_route_and_nothing_else() {
+        let described: BTreeSet<(String, String)> = OPS.iter().map(|o| (o.method.to_string(), o.path.to_string())).collect();
+        let mut routed = routed();
+        assert!(routed.remove(&("get".to_string(), "/openapi.json".to_string())));
+        assert_eq!(described, routed);
+    }
+
+    #[test]
+    fn references_resolve_and_parameters_come_from_the_query_types() {
+        let doc = document();
+        fn refs(v: &Value, out: &mut Vec<String>) {
+            match v {
+                Value::Object(m) => m.iter().for_each(|(k, v)| match v.as_str() {
+                    Some(s) if k == "$ref" => out.push(s.to_string()),
+                    _ => refs(v, out),
+                }),
+                Value::Array(l) => l.iter().for_each(|v| refs(v, out)),
+                _ => {}
+            }
+        }
+        let mut all = vec![];
+        refs(&doc, &mut all);
+        assert!(all.len() > 50);
+        for r in all {
+            let name = r.strip_prefix("#/components/schemas/").unwrap_or_else(|| panic!("{r}"));
+            assert!(name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)), "{name}");
+            assert!(doc["components"]["schemas"][name].is_object(), "{name}");
+        }
+        let params = doc["paths"]["/clusters/{c}/topics/{name}/messages"]["get"]["parameters"].as_array().unwrap();
+        let names: Vec<&str> = params.iter().map(|p| p["name"].as_str().unwrap()).collect();
+        assert!(names.starts_with(&["c", "name"]) && names.contains(&"keySerde") && names.contains(&"toOffset"), "{names:?}");
+        assert_eq!(doc["paths"]["/clusters/{c}/brokers/{id}/config"]["get"]["parameters"][1]["schema"]["type"], "integer");
+    }
+}

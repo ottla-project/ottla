@@ -39,6 +39,10 @@ async fn main() -> anyhow::Result<()> {
             println!("token: {token}\nhash:  {hash}\n\nThe token is shown once. Put the hash under [[auth.tokens]] in ottla.toml.");
             return Ok(());
         }
+        Some(cli::Command::Openapi) => {
+            println!("{}", serde_json::to_string_pretty(&api::openapi::document())?);
+            return Ok(());
+        }
         Some(command) => return cli::run(command).await,
     }
 

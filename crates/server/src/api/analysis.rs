@@ -21,12 +21,12 @@ const TOP_KEYS: usize = 10;
 /// Keys counted exactly; past this, new keys only add to `distinctKeys` being a lower bound.
 const MAX_KEYS: usize = 100_000;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct Params {
     sample: Option<usize>,
 }
 
-#[derive(Serialize, Default, Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Default, Clone, Copy, PartialEq, Debug, schemars::JsonSchema)]
 pub struct Sizes {
     min: usize,
     max: usize,
@@ -41,7 +41,7 @@ impl Sizes {
     }
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct PartitionStats {
     messages: u64,
@@ -50,8 +50,9 @@ pub struct PartitionStats {
     max_offset: i64,
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "TopicAnalysis")]
 pub struct Analysis {
     /// Records looked at: the newest ones, up to the sample size.
     messages: u64,

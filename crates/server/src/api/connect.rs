@@ -27,8 +27,9 @@ fn mask(config: &mut Value) {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ConnectorRow")]
 pub struct Row {
     connect: String,
     name: String,
@@ -41,7 +42,8 @@ pub struct Row {
     topics: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ConnectorListing")]
 pub struct Listing {
     connectors: Vec<Row>,
     /// Connect clusters that did not answer, with why.
@@ -95,7 +97,8 @@ pub async fn plugins(State(s): S, a: Access, Path((c, connect)): Path<(String, S
     Ok(Json(s.connect(&c, &connect)?.plugins().await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "NewConnector")]
 pub struct Create {
     name: String,
     config: Value,

@@ -25,7 +25,8 @@ pub async fn delete_topic(State(s): S, a: Access, Path((c, name)): Path<(String,
     Ok(s.backend(&c).await?.delete_topic(&name).await?)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "PartitionCount")]
 pub struct Partitions {
     total: i32,
 }
@@ -35,7 +36,7 @@ pub async fn add_partitions(State(s): S, a: Access, Path((c, name)): Path<(Strin
     Ok(s.backend(&c).await?.add_partitions(&name, p.total).await?)
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, schemars::JsonSchema)]
 pub struct Purge {
     /// Partition to the first offset kept; every partition, emptied, when absent.
     before: Option<BTreeMap<i32, i64>>,
@@ -90,7 +91,7 @@ pub async fn reassignments(State(s): S, a: Access, Path(c): Path<String>) -> R<V
     Ok(Json(s.backend(&c).await?.reassignments().await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct Reassign {
     topic: String,
     partition: i32,
@@ -108,7 +109,8 @@ pub async fn elect_leader(State(s): S, a: Access, Path((c, name, partition)): Pa
     Ok(s.backend(&c).await?.elect_preferred_leader(&name, partition).await?)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "OffsetReset")]
 pub struct Reset {
     topic: String,
     #[serde(default)]
@@ -123,7 +125,7 @@ pub async fn reset_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, 
     Ok(Json(s.backend(&c).await?.reset_offsets(&id, &r.topic, &r.partitions, r.to).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct OfTopic {
     topic: String,
 }
@@ -159,7 +161,7 @@ pub async fn group_lags(State(s): S, a: Access, Path(c): Path<String>) -> R<Hash
     Ok(Json(lags))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct TopicGroup {
     id: String,
     state: Option<String>,
@@ -199,7 +201,7 @@ pub async fn scram_users(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec
     Ok(Json(s.backend(&c).await?.scram_users().await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct ScramUpsert {
     mechanism: String,
     password: String,
@@ -211,7 +213,7 @@ pub async fn upsert_scram(State(s): S, a: Access, Path((c, user)): Path<(String,
     Ok(s.backend(&c).await?.upsert_scram(&user, &u.mechanism, &u.password, u.iterations.unwrap_or(4096)).await?)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct Mechanism {
     mechanism: String,
 }

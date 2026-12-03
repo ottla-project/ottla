@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::krafka_backend::KrafkaBackend;
 use crate::{Error, Result};
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NewTopic {
     pub name: String,
@@ -32,7 +32,7 @@ pub enum ConfigTarget {
     Group(String),
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigEntry {
     pub name: String,
@@ -46,7 +46,7 @@ pub struct ConfigEntry {
     pub doc: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LogDir {
     pub broker: i32,
@@ -59,7 +59,7 @@ pub struct LogDir {
     pub replicas: Vec<LogDirReplica>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LogDirReplica {
     pub topic: String,
@@ -70,7 +70,7 @@ pub struct LogDirReplica {
     pub future: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Reassignment {
     pub topic: String,
     pub partition: i32,
@@ -80,7 +80,7 @@ pub struct Reassignment {
 }
 
 /// Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Acl {
     pub resource_type: String,
@@ -92,13 +92,13 @@ pub struct Acl {
     pub permission: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct ScramUser {
     pub name: String,
     pub credentials: Vec<ScramCredential>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct ScramCredential {
     /// `SCRAM-SHA-256` or `SCRAM-SHA-512`
     pub mechanism: String,
@@ -106,20 +106,20 @@ pub struct ScramCredential {
 }
 
 /// Entity keys are `user`, `client-id`, `ip`; a null name is that type's default entity.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Quota {
     pub entity: BTreeMap<String, Option<String>>,
     pub values: BTreeMap<String, f64>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 pub struct QuotaChange {
     pub entity: BTreeMap<String, Option<String>>,
     /// Null removes the quota.
     pub values: BTreeMap<String, Option<f64>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "to", content = "value", rename_all = "lowercase")]
 pub enum ResetTo {
     Earliest,
@@ -132,7 +132,7 @@ pub enum ResetTo {
     Shift(i64),
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, schemars::JsonSchema)]
 pub struct GroupLag {
     /// Summed over the partitions whose lag is known.
     pub lag: i64,

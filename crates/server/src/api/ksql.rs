@@ -13,7 +13,8 @@ use crate::rbac::{Action, Resource};
 const MAX_ROWS: usize = 1000;
 const DEADLINE: Duration = Duration::from_secs(10);
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "KsqlBody")]
 pub struct Body {
     ksql: String,
 }

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Cluster {
     pub cluster_id: String,
@@ -11,7 +11,7 @@ pub struct Cluster {
     pub brokers: Vec<Broker>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Broker {
     pub id: i32,
     pub host: String,
@@ -19,14 +19,14 @@ pub struct Broker {
     pub rack: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Topic {
     pub name: String,
     pub internal: bool,
     pub partitions: Vec<Partition>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Partition {
     pub id: i32,
@@ -37,7 +37,7 @@ pub struct Partition {
     pub end_offset: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TopicSummary {
     pub name: String,
@@ -65,7 +65,7 @@ impl Topic {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Group {
     pub id: String,
@@ -75,7 +75,7 @@ pub struct Group {
     pub coordinator: i32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupDetail {
     #[serde(flatten)]
@@ -90,13 +90,13 @@ pub struct GroupDetail {
     pub topology: Option<Topology>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Topology {
     pub epoch: i32,
     pub subtopologies: Vec<Subtopology>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Subtopology {
     pub id: String,
@@ -107,7 +107,7 @@ pub struct Subtopology {
 }
 
 /// A streams member's tasks, each named `<subtopology>_<partition>`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberTasks {
     pub active: Vec<String>,
@@ -118,7 +118,7 @@ pub struct MemberTasks {
     pub topology_epoch: i32,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupMember {
     pub member_id: String,
@@ -131,13 +131,13 @@ pub struct GroupMember {
     pub tasks: Option<MemberTasks>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Assignment {
     pub topic: String,
     pub partitions: Vec<i32>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct GroupOffset {
     pub topic: String,
@@ -149,7 +149,7 @@ pub struct GroupOffset {
     pub member_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Message {
     pub partition: i32,
@@ -166,13 +166,13 @@ pub struct Message {
     pub fallback: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Header {
     pub key: String,
     pub value: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// Oldest first, from the seek point up to the end as of the request.
@@ -255,7 +255,7 @@ pub struct ProduceRecord {
     pub timestamp: Option<i64>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Produced {
     pub partition: i32,
     pub offset: i64,
@@ -272,7 +272,7 @@ pub enum MessageEvent {
     Error(String),
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct Done {
     /// Pass back as [`Seek::Cursor`] with the same mode for the next page.
     pub cursor: BTreeMap<i32, i64>,

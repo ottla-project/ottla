@@ -13,7 +13,7 @@ fn avro() -> String {
     "AVRO".into()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Reference {
     /// The name the schema imports it by.
     pub name: String,
@@ -21,7 +21,7 @@ pub struct Reference {
     pub version: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SchemaVersion {
     pub subject: String,
@@ -35,7 +35,7 @@ pub struct SchemaVersion {
     pub references: Vec<Reference>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSchema {
     #[serde(default = "avro")]
@@ -45,7 +45,7 @@ pub struct NewSchema {
     pub references: Vec<Reference>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Compatibility {
     pub is_compatible: bool,
     #[serde(default)]
@@ -82,7 +82,7 @@ impl SchemaRegistry {
 
     /// Returns the schema id; registering an identical schema again returns the existing one.
     pub async fn register(&self, subject: &str, schema: &NewSchema) -> Result<u32> {
-        #[derive(Deserialize)]
+        #[derive(Deserialize, schemars::JsonSchema)]
         struct Id {
             id: u32,
         }
@@ -115,7 +115,7 @@ impl SchemaRegistry {
 
     /// The subject's level, or the global one it inherits; the global level for `None`.
     pub async fn compatibility(&self, subject: Option<&str>) -> Result<String> {
-        #[derive(Deserialize)]
+        #[derive(Deserialize, schemars::JsonSchema)]
         #[serde(rename_all = "camelCase")]
         struct Level {
             compatibility_level: String,

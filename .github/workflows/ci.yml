@@ -24,6 +24,9 @@ jobs:
       # The server embeds web/dist, so the frontend builds first.
       - run: pnpm install --frozen-lockfile && pnpm build
         working-directory: web
+      # The API types come from openapi.json, which a Rust test holds against the server.
+      - run: pnpm gen:api && git diff --exit-code src/api.gen.ts
+        working-directory: web
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

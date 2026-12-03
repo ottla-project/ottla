@@ -23,6 +23,7 @@ mod analysis;
 mod connect;
 mod export;
 mod ksql;
+pub(crate) mod openapi;
 mod produce;
 pub(crate) mod schemas;
 mod search;
@@ -69,6 +70,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
         .route("/settings", get(settings::get))
+        .route("/openapi.json", get(openapi::get))
         .route("/clusters/{c}/history", get(history))
         .route("/clusters/{c}/broker-metrics", get(broker_metrics))
         .route("/clusters/{c}/search", get(search::run))
@@ -85,7 +87,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .fallback(|| async { ApiError::not_found("endpoint") })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ClusterRef {
     name: String,
@@ -101,7 +103,7 @@ pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
     Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some(), connect: !c.connect.is_empty(), ksql: c.ksql.is_some() }).collect())
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Overview {
     #[serde(flatten)]
@@ -119,8 +121,9 @@ pub(crate) async fn overview(State(s): S, a: Access, Path(c): Path<String>) -> R
     Ok(Json(Overview { cluster, topics, groups }))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "History")]
 struct HistoryReply {
     interval_secs: u64,
     samples: Vec<crate::stats::Sample>,
@@ -138,7 +141,7 @@ async fn broker_metrics(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<
     Ok(Json(s.scraped(&c).iter().map(|(id, m)| m.summary(*id)).collect()))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub(crate) struct ListQuery {
     #[serde(default)]
     q: String,
@@ -149,7 +152,8 @@ pub(crate) struct ListQuery {
     internal: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PageOf{T}")]
 pub(crate) struct Page<T> {
     total: usize,
     items: Vec<T>,
@@ -246,7 +250,7 @@ fn registry_for(s: &AppState, cluster: &str, topic: &str, key: Format, value: Fo
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
 const MESSAGE_BUFFER: usize = 64;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MessagesQuery {
     #[serde(default)]
@@ -368,7 +372,7 @@ async fn messages(
     Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 struct SerdeQuery {
     #[serde(default)]

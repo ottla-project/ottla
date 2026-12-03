@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::state::AppState;
 
 /// `[clusters.metrics]`: every broker is scraped at its own host.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ScrapeConfig {
     pub port: u16,
@@ -107,7 +107,7 @@ pub struct BrokerMetrics {
     counters: Option<(Instant, [Option<f64>; 2])>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct BrokerSummary {
     broker: i32,

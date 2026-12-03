@@ -27,7 +27,8 @@ pub async fn list(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query
     Ok(Json(Page { total, items }))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SchemaDetail")]
 pub struct Detail {
     subject: String,
     compatibility: String,
@@ -46,7 +47,7 @@ pub async fn detail(State(s): S, a: Access, Path((c, subject)): Path<(String, St
     Ok(Json(Detail { subject, compatibility, versions }))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct Registered {
     id: u32,
 }
@@ -62,7 +63,8 @@ pub async fn check(State(s): S, a: Access, Path((c, subject)): Path<(String, Str
     Ok(Json(s.registry(&c)?.client.check(&subject, &schema).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "CompatibilityLevel")]
 pub struct Level {
     level: String,
 }
@@ -72,7 +74,7 @@ pub async fn set_compatibility(State(s): S, a: Access, Path((c, subject)): Path<
     Ok(s.registry(&c)?.client.set_compatibility(Some(&subject), &l.level).await?)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct Delete {
     /// Also drops the soft-deleted versions, freeing the subject name's history.
     #[serde(default)]

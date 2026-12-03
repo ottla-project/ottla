@@ -9,8 +9,9 @@ use crate::auth::Access;
 use crate::error::ApiError;
 use crate::rbac::{Action, Resource};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[schemars(rename = "ProduceBody")]
 pub struct Body {
     partition: Option<i32>,
     /// Text in `keySerde`; null or absent for no key.

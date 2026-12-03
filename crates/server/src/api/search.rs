@@ -11,13 +11,14 @@ use crate::rbac::{Action, Resource};
 
 const MAX_PER_KIND: usize = 50;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct Params {
     #[serde(default)]
     q: String,
 }
 
-#[derive(Serialize, Default)]
+#[derive(Serialize, Default, schemars::JsonSchema)]
+#[schemars(rename = "SearchHits")]
 pub struct Hits {
     topics: Vec<String>,
     groups: Vec<String>,

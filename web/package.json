@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "gen:api": "node scripts/gen-api.mjs"
   },
   "dependencies": {
     "@solidjs/router": "^2.0.1",

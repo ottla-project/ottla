@@ -23,7 +23,7 @@ pub enum Part<'a> {
     Value { key: Option<&'a [u8]> },
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Serde {
     /// UTF-8, invalid bytes replaced.

@@ -10,5 +10,6 @@ base64 = "0.22"
 prost-reflect = { version = "0.16", features = ["serde"] }
 protox = "0.10"
 rmpv = "1.3"
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

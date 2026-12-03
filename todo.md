@@ -30,7 +30,7 @@
 - [x] RBAC 골격: 권한 모델(리소스 11종), `Access` 추출기, 목록 필터링
 - [x] 감사 로그: 콘솔 (`audit` 타깃)
 - [x] 감사 로그: 토픽 싱크 (`[audit] cluster, topic`, JSON, 키=사용자)
-- [ ] OpenAPI 생성, 프론트 타입 생성 파이프라인
+- [x] OpenAPI 생성, 프론트 타입 생성 파이프라인: 핸들러 타입에서 `schemars`로 OpenAPI 3.1 생성 (`ottla openapi`, `GET /api/openapi.json`, 저장소의 `openapi.json`), `pnpm gen:api`가 `web/src/api.gen.ts` 생성. 라우터·문서·커밋된 파일의 일치는 테스트와 CI가 확인. Connect·ksqlDB·settings 응답은 스키마 없음
 - [x] 프론트 셸: 라우팅, 레이아웃, 목록/상세 공통 컴포넌트
 - [x] 폼, 드로어, 확인 대화상자 컴포넌트 (`Field`, `Drawer`, `Confirm`, `useTask`)
 - [x] 프론트를 바이너리에 내장 (`rust-embed`)

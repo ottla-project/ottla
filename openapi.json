@@ -1,0 +1,6443 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ottla",
+    "version": "0.1.0",
+    "description": "A web UI for Apache Kafka. Every path is under /api."
+  },
+  "servers": [
+    {
+      "url": "/api"
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    },
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sign in with a username and password; sets the session cookie",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Login"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "End the session",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Who is signed in, and whether sign-in is required",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/oidc/login": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Redirect to the identity provider",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/auth/oidc/callback": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Where the identity provider sends the browser back",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "The configuration in effect, without secrets",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "The clusters the caller may see",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ClusterRef"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "Brokers, controller and counts",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/history": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "Cluster totals over time, from the stats scheduler",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/broker-metrics": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "What each broker's metrics endpoint answered last",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrokerSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/search": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "Topics, groups, schemas and connectors by name",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "A page of topics",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "internal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOfTopicSummary"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Create a topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTopic"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "A topic's partitions",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Topic"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Delete a topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/partitions": {
+      "post": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Raise the partition count",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartitionCount"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/partitions/{partition}/elect": {
+      "post": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Elect the preferred leader",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/config": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "A topic's configuration",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Set configuration values; null resets one",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/groups": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "The groups that read a topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TopicGroup"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/analysis": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Statistics over a sample of the newest records",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sample",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicAnalysis"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/messages": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Records as server-sent events: message, progress, done, error",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "forward",
+                  "description": "Oldest first, from the seek point up to the end as of the request."
+                },
+                {
+                  "type": "string",
+                  "const": "backward",
+                  "description": "Newest first, from the seek point down."
+                },
+                {
+                  "type": "string",
+                  "const": "tailing",
+                  "description": "New records as they arrive, until the receiver goes away."
+                }
+              ]
+            }
+          },
+          {
+            "name": "partitions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Comma-separated ids; all when absent."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Epoch milliseconds."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "`partition:offset,...` from a previous `done` event."
+          },
+          {
+            "name": "toOffset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Last offset to read, inclusive."
+          },
+          {
+            "name": "toTimestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Epoch milliseconds; see [`Until::Timestamp`]."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "keySerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                }
+              ]
+            }
+          },
+          {
+            "name": "valueSerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                }
+              ]
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "CEL expression; see [`crate::filter`]."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Produce one record",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Produced"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProduceBody"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Delete records up to an offset, or all of them",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Purge"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/messages/export": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "The same read as CSV, untruncated",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "forward",
+                  "description": "Oldest first, from the seek point up to the end as of the request."
+                },
+                {
+                  "type": "string",
+                  "const": "backward",
+                  "description": "Newest first, from the seek point down."
+                },
+                {
+                  "type": "string",
+                  "const": "tailing",
+                  "description": "New records as they arrive, until the receiver goes away."
+                }
+              ]
+            }
+          },
+          {
+            "name": "partitions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Comma-separated ids; all when absent."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Epoch milliseconds."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "`partition:offset,...` from a previous `done` event."
+          },
+          {
+            "name": "toOffset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Last offset to read, inclusive."
+          },
+          {
+            "name": "toTimestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Epoch milliseconds; see [`Until::Timestamp`]."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "keySerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                }
+              ]
+            }
+          },
+          {
+            "name": "valueSerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                }
+              ]
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "CEL expression; see [`crate::filter`]."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/messages/{partition}/{offset}": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "One record, whole",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partition",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "keySerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                }
+              ]
+            }
+          },
+          {
+            "name": "valueSerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/groups": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Consumer, share and streams groups",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Group"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/group-lags": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Lag per group and topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/GroupLag"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/groups/{id}": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Members, offsets and lag",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Delete a group",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/groups/{id}/offsets": {
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Reset offsets; answers the new offset per partition",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^-?\\d+$": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OffsetReset"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Delete a group's offsets for a topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/groups/{id}/config": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "A group's configuration",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "Set configuration values; null resets one",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/brokers/{id}/config": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "A broker's configuration",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Set configuration values; null resets one",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/log-dirs": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Log directories and the replicas in them",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogDir"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/reassignments": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Partition reassignments in progress",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Reassignment"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Start or cancel a reassignment",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reassign"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/acls": {
+      "get": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "ACL bindings",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Acl"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Create an ACL binding",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acl"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Delete an ACL binding",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Acl"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/scram": {
+      "get": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "SCRAM users",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScramUser"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/scram/{user}": {
+      "put": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Create a SCRAM credential or change its password",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScramUpsert"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Delete a SCRAM credential",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mechanism",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/quotas": {
+      "get": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Client quotas",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quota"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Set or remove a client quota",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schemas": {
+      "get": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "A page of subjects, each at its latest version",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "internal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOfSchemaVersion"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schemas/{subject}": {
+      "get": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "A subject's versions and compatibility",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Register a version",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Registered"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSchema"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Delete a subject",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "permanent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Also drops the soft-deleted versions, freeing the subject name's history."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schemas/{subject}/check": {
+      "post": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Check a schema against the subject's compatibility level",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Compatibility"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSchema"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schemas/{subject}/compatibility": {
+      "put": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Set a subject's compatibility level",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompatibilityLevel"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schemas/{subject}/versions/{version}": {
+      "delete": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Delete one version",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "subject",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schema-compatibility": {
+      "get": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "The registry's default compatibility level",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Set the registry's default compatibility level",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompatibilityLevel"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect": {
+      "get": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Connectors of every Connect cluster",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorListing"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect-clusters": {
+      "get": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Names of the configured Connect clusters",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/plugins": {
+      "get": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Installed connector plugins",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/connectors": {
+      "post": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Create a connector",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewConnector"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/connectors/{name}": {
+      "get": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "A connector's config, status and tasks",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Delete a connector",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/connectors/{name}/config": {
+      "put": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Replace a connector's config",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": true
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/connectors/{name}/tasks/{task}/restart": {
+      "post": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Restart one task",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/connectors/{name}/{action}": {
+      "post": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "pause, resume, stop or restart a connector",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        }
+      }
+    },
+    "/clusters/{c}/ksql": {
+      "get": {
+        "tags": [
+          "ksqlDB"
+        ],
+        "summary": "Server info",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ksqlDB"
+        ],
+        "summary": "Run a statement or a query",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KsqlBody"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Acl": {
+        "type": "object",
+        "properties": {
+          "resourceType": {
+            "type": "string"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "patternType": {
+            "type": "string"
+          },
+          "principal": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resourceType",
+          "resourceName",
+          "patternType",
+          "principal",
+          "host",
+          "operation",
+          "permission"
+        ],
+        "description": "Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`."
+      },
+      "Assignment": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partitions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "topic",
+          "partitions"
+        ]
+      },
+      "Broker": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rack": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "host",
+          "port",
+          "rack"
+        ]
+      },
+      "BrokerSummary": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "bytesInPerSec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "bytesOutPerSec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "required": [
+          "broker",
+          "error",
+          "series",
+          "bytesInPerSec",
+          "bytesOutPerSec"
+        ]
+      },
+      "ClusterRef": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bootstrap": {
+            "type": "string"
+          },
+          "schemaRegistry": {
+            "type": "boolean",
+            "description": "Which integrations are configured, so the frontend can hide the rest."
+          },
+          "connect": {
+            "type": "boolean"
+          },
+          "ksql": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "bootstrap",
+          "schemaRegistry",
+          "connect",
+          "ksql"
+        ]
+      },
+      "Compatibility": {
+        "type": "object",
+        "properties": {
+          "is_compatible": {
+            "type": "boolean"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "is_compatible",
+          "messages"
+        ]
+      },
+      "CompatibilityLevel": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ]
+      },
+      "ConfigEntry": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent for sensitive entries."
+          },
+          "source": {
+            "type": "string",
+            "description": "Where the value comes from: `topic`, `broker`, `default`, ..."
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "sensitive": {
+            "type": "boolean"
+          },
+          "doc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source",
+          "isDefault",
+          "readOnly",
+          "sensitive",
+          "doc"
+        ]
+      },
+      "ConnectorListing": {
+        "type": "object",
+        "properties": {
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorRow"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Connect clusters that did not answer, with why."
+          }
+        },
+        "required": [
+          "connectors",
+          "errors"
+        ]
+      },
+      "ConnectorRow": {
+        "type": "object",
+        "properties": {
+          "connect": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "source or sink"
+          },
+          "class": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "failedTasks": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "topics": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connect",
+          "name",
+          "kind",
+          "class",
+          "state",
+          "tasks",
+          "failedTasks",
+          "topics"
+        ]
+      },
+      "Group": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "groupType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "classic, consumer, share, streams"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coordinator": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "id",
+          "groupType",
+          "state",
+          "coordinator"
+        ]
+      },
+      "GroupDetail": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "groupType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "classic, consumer, share, streams"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "coordinator": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "assignor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "membersKnown": {
+            "type": "boolean",
+            "description": "False when the broker cannot describe the members (a share group on a broker without ShareGroupDescribe v1)."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupMember"
+            }
+          },
+          "offsets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupOffset"
+            }
+          },
+          "topology": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Topology"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Streams groups only."
+          }
+        },
+        "required": [
+          "id",
+          "groupType",
+          "state",
+          "coordinator",
+          "assignor",
+          "membersKnown",
+          "members",
+          "offsets"
+        ]
+      },
+      "GroupLag": {
+        "type": "object",
+        "properties": {
+          "lag": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Summed over the partitions whose lag is known."
+          },
+          "topics": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        },
+        "required": [
+          "lag",
+          "topics"
+        ]
+      },
+      "GroupMember": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "instanceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            }
+          },
+          "tasks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberTasks"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Streams groups only."
+          }
+        },
+        "required": [
+          "memberId",
+          "clientId",
+          "host",
+          "instanceId",
+          "assignments"
+        ]
+      },
+      "GroupOffset": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Committed offset; for a share group, the share-partition start offset (absent until first read)."
+          },
+          "endOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lag": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "topic",
+          "partition",
+          "offset",
+          "endOffset",
+          "lag",
+          "memberId"
+        ]
+      },
+      "Header": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ]
+      },
+      "HeaderInput": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ]
+      },
+      "History": {
+        "type": "object",
+        "properties": {
+          "intervalSecs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            }
+          }
+        },
+        "required": [
+          "intervalSecs",
+          "samples"
+        ]
+      },
+      "KsqlBody": {
+        "type": "object",
+        "properties": {
+          "ksql": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ksql"
+        ]
+      },
+      "LogDir": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "usableBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes held by the replicas listed."
+          },
+          "replicas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogDirReplica"
+            }
+          }
+        },
+        "required": [
+          "broker",
+          "path",
+          "error",
+          "totalBytes",
+          "usableBytes",
+          "size",
+          "replicas"
+        ]
+      },
+      "LogDirReplica": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "offsetLag": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "future": {
+            "type": "boolean",
+            "description": "Being moved here from another directory."
+          }
+        },
+        "required": [
+          "topic",
+          "partition",
+          "size",
+          "offsetLag",
+          "future"
+        ]
+      },
+      "Login": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "properties": {
+          "authEnabled": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oidc": {
+            "type": "boolean",
+            "description": "Single sign-on is offered."
+          }
+        },
+        "required": [
+          "authEnabled",
+          "user",
+          "oidc"
+        ]
+      },
+      "MemberTasks": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "standby": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warmup": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reconciled": {
+            "type": "boolean",
+            "description": "False while the member still moves towards its target assignment."
+          },
+          "topologyEpoch": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "active",
+          "standby",
+          "warmup",
+          "reconciled",
+          "topologyEpoch"
+        ],
+        "description": "A streams member's tasks, each named `<subtopology>_<partition>`."
+      },
+      "Message": {
+        "type": "object",
+        "properties": {
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keySize": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "valueSize": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Header"
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Key, value or a header was cut to a preview; fetch the single record for the rest."
+          },
+          "fallback": {
+            "type": "boolean",
+            "description": "The key or value did not fit its decoder and is shown as text instead."
+          }
+        },
+        "required": [
+          "partition",
+          "offset",
+          "timestamp",
+          "key",
+          "value",
+          "keySize",
+          "valueSize",
+          "headers",
+          "truncated",
+          "fallback"
+        ]
+      },
+      "NewConnector": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "config": true
+        },
+        "required": [
+          "name",
+          "config"
+        ]
+      },
+      "NewSchema": {
+        "type": "object",
+        "properties": {
+          "schemaType": {
+            "type": "string",
+            "default": "AVRO"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "schema"
+        ]
+      },
+      "NewTopic": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "partitions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "replicationFactor": {
+            "type": "integer",
+            "format": "int16",
+            "minimum": -32768,
+            "maximum": 32767
+          },
+          "configs": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {}
+          }
+        },
+        "required": [
+          "name",
+          "partitions",
+          "replicationFactor"
+        ]
+      },
+      "OffsetReset": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partitions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "const": "earliest"
+              }
+            },
+            "required": [
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "const": "latest"
+              }
+            },
+            "required": [
+              "to"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "const": "offset"
+              },
+              "value": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "to",
+              "value"
+            ],
+            "description": "Clamped to what the partition holds."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "const": "timestamp"
+              },
+              "value": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "to",
+              "value"
+            ],
+            "description": "The first record at or after it; the end when nothing is that new."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "to": {
+                "type": "string",
+                "const": "shift"
+              },
+              "value": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "required": [
+              "to",
+              "value"
+            ],
+            "description": "Relative to the committed offset; partitions without one are left alone."
+          }
+        ]
+      },
+      "Overview": {
+        "type": "object",
+        "properties": {
+          "clusterId": {
+            "type": "string"
+          },
+          "controllerId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "brokers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Broker"
+            }
+          },
+          "topics": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "groups": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "clusterId",
+          "controllerId",
+          "brokers",
+          "topics",
+          "groups"
+        ]
+      },
+      "PageOfSchemaVersion": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaVersion"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ]
+      },
+      "PageOfTopicSummary": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopicSummary"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ]
+      },
+      "Partition": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "leader": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "replicas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "isr": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "startOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "endOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "id",
+          "leader",
+          "replicas",
+          "isr",
+          "startOffset",
+          "endOffset"
+        ]
+      },
+      "PartitionCount": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "total"
+        ]
+      },
+      "PartitionStats": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "minOffset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxOffset": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "messages",
+          "bytes",
+          "minOffset",
+          "maxOffset"
+        ]
+      },
+      "ProduceBody": {
+        "type": "object",
+        "properties": {
+          "partition": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text in `keySerde`; null or absent for no key."
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null or absent writes a tombstone."
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeaderInput"
+            },
+            "description": "Header values are written as UTF-8.",
+            "default": []
+          },
+          "timestamp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "keySerde": {
+            "$ref": "#/components/schemas/Serde"
+          },
+          "valueSerde": {
+            "$ref": "#/components/schemas/Serde"
+          }
+        }
+      },
+      "Produced": {
+        "type": "object",
+        "properties": {
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "partition",
+          "offset",
+          "timestamp"
+        ]
+      },
+      "Purge": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "patternProperties": {
+              "^-?\\d+$": {
+                "type": "integer",
+                "format": "int64"
+              }
+            },
+            "description": "Partition to the first offset kept; every partition, emptied, when absent."
+          }
+        }
+      },
+      "Quota": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        },
+        "required": [
+          "entity",
+          "values"
+        ],
+        "description": "Entity keys are `user`, `client-id`, `ip`; a null name is that type's default entity."
+      },
+      "QuotaChange": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "description": "Null removes the quota."
+          }
+        },
+        "required": [
+          "entity",
+          "values"
+        ]
+      },
+      "Reassign": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "replicas": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "Null cancels the reassignment in progress."
+          }
+        },
+        "required": [
+          "topic",
+          "partition"
+        ]
+      },
+      "Reassignment": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "replicas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "adding": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "removing": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "topic",
+          "partition",
+          "replicas",
+          "adding",
+          "removing"
+        ]
+      },
+      "Reference": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name the schema imports it by."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "name",
+          "subject",
+          "version"
+        ]
+      },
+      "Registered": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Sample": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Epoch milliseconds."
+          },
+          "brokers": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "topics": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "partitions": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "outOfSyncReplicas": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "offlinePartitions": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "endOffsets": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sum of end offsets over every partition; its growth is the produce rate."
+          },
+          "groups": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "lag": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Summed lag of every group, where known."
+          },
+          "bytesInPerSec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "From the brokers' own metrics, when they are scraped (`[clusters.metrics]`)."
+          },
+          "bytesOutPerSec": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "required": [
+          "ts",
+          "brokers",
+          "topics",
+          "partitions",
+          "outOfSyncReplicas",
+          "offlinePartitions",
+          "endOffsets",
+          "groups",
+          "lag"
+        ]
+      },
+      "SchemaDetail": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "compatibility": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaVersion"
+            },
+            "description": "Oldest first."
+          }
+        },
+        "required": [
+          "subject",
+          "compatibility",
+          "versions"
+        ]
+      },
+      "SchemaVersion": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          },
+          "schemaType": {
+            "type": "string",
+            "description": "The registry leaves it out for Avro.",
+            "default": "AVRO"
+          },
+          "schema": {
+            "type": "string"
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            },
+            "default": []
+          }
+        },
+        "required": [
+          "subject",
+          "version",
+          "id",
+          "schemaType",
+          "schema",
+          "references"
+        ]
+      },
+      "ScramCredential": {
+        "type": "object",
+        "properties": {
+          "mechanism": {
+            "type": "string",
+            "description": "`SCRAM-SHA-256` or `SCRAM-SHA-512`"
+          },
+          "iterations": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "mechanism",
+          "iterations"
+        ]
+      },
+      "ScramUpsert": {
+        "type": "object",
+        "properties": {
+          "mechanism": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "iterations": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        },
+        "required": [
+          "mechanism",
+          "password"
+        ]
+      },
+      "ScramUser": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "credentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScramCredential"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "credentials"
+        ]
+      },
+      "SearchHits": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "schemas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Connect cluster, connector."
+          }
+        },
+        "required": [
+          "topics",
+          "groups",
+          "schemas",
+          "connectors"
+        ]
+      },
+      "Serde": {
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "base64",
+              "hex",
+              "int64",
+              "uint32",
+              "uint64",
+              "uuid",
+              "mm2-checkpoint",
+              "mm2-offset-sync"
+            ]
+          },
+          {
+            "type": "string",
+            "const": "string",
+            "description": "UTF-8, invalid bytes replaced."
+          },
+          {
+            "type": "string",
+            "const": "int32",
+            "description": "Integers are big-endian, as Kafka's own serializers write them."
+          },
+          {
+            "type": "string",
+            "const": "consumer-offsets",
+            "description": "Group coordinator records of `__consumer_offsets`."
+          },
+          {
+            "type": "string",
+            "const": "transaction-state",
+            "description": "Transaction coordinator records of `__transaction_state`."
+          },
+          {
+            "type": "string",
+            "const": "share-group-state",
+            "description": "Share coordinator records of `__share_group_state`."
+          },
+          {
+            "type": "string",
+            "const": "avro-embedded",
+            "description": "An Avro object container file, which carries its own schema."
+          },
+          {
+            "type": "string",
+            "const": "msgpack",
+            "description": "One MessagePack value, shown as JSON."
+          },
+          {
+            "type": "string",
+            "const": "protobuf-raw",
+            "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+          },
+          {
+            "type": "string",
+            "const": "mm2-heartbeat",
+            "description": "MirrorMaker 2 internal topics."
+          },
+          {
+            "type": "string",
+            "const": "schema-registry",
+            "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+          },
+          {
+            "type": "string",
+            "const": "protobuf-file",
+            "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+          }
+        ]
+      },
+      "Sizes": {
+        "type": "object",
+        "properties": {
+          "min": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "max": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "sum": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "min",
+          "max",
+          "sum"
+        ]
+      },
+      "Subtopology": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sourceTopics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repartitionSourceTopics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repartitionSinkTopics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changelogTopics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "sourceTopics",
+          "repartitionSourceTopics",
+          "repartitionSinkTopics",
+          "changelogTopics"
+        ]
+      },
+      "Topic": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "internal": {
+            "type": "boolean"
+          },
+          "partitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Partition"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "internal",
+          "partitions"
+        ]
+      },
+      "TopicAnalysis": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Records looked at: the newest ones, up to the sample size."
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "The sample or the time ran out before the start of the topic."
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "minTimestamp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "maxTimestamp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "nullKeys": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "nullValues": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "withHeaders": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "keySize": {
+            "$ref": "#/components/schemas/Sizes"
+          },
+          "valueSize": {
+            "$ref": "#/components/schemas/Sizes"
+          },
+          "distinctKeys": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "distinctKeysCapped": {
+            "type": "boolean",
+            "description": "`distinctKeys` stopped counting at its cap."
+          },
+          "topKeys": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Most frequent keys, as their previews."
+          },
+          "partitions": {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^-?\\d+$": {
+                "$ref": "#/components/schemas/PartitionStats"
+              }
+            }
+          },
+          "hourly": {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^-?\\d+$": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            },
+            "description": "Records per hour, by epoch-millisecond start of the hour."
+          }
+        },
+        "required": [
+          "messages",
+          "cut",
+          "partial",
+          "minTimestamp",
+          "maxTimestamp",
+          "nullKeys",
+          "nullValues",
+          "withHeaders",
+          "keySize",
+          "valueSize",
+          "distinctKeys",
+          "distinctKeysCapped",
+          "topKeys",
+          "partitions",
+          "hourly"
+        ]
+      },
+      "TopicGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lag": {
+            "type": "integer",
+            "format": "int64",
+            "description": "This topic's share of the group's lag."
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "lag"
+        ]
+      },
+      "TopicSummary": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "internal": {
+            "type": "boolean"
+          },
+          "partitions": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "replicationFactor": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "outOfSyncReplicas": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "offlinePartitions": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "messages": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Offset span, an upper bound on the record count."
+          }
+        },
+        "required": [
+          "name",
+          "internal",
+          "partitions",
+          "replicationFactor",
+          "outOfSyncReplicas",
+          "offlinePartitions",
+          "messages"
+        ]
+      },
+      "Topology": {
+        "type": "object",
+        "properties": {
+          "epoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "subtopologies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Subtopology"
+            }
+          }
+        },
+        "required": [
+          "epoch",
+          "subtopologies"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "ottla_session"
+      }
+    }
+  }
+}

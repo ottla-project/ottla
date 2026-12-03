@@ -11,7 +11,7 @@ use crate::state::AppState;
 /// A day at the default interval.
 const KEEP: usize = 1440;
 
-#[derive(Serialize, Clone, Copy, Default, Debug, PartialEq)]
+#[derive(Serialize, Clone, Copy, Default, Debug, PartialEq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Sample {
     /// Epoch milliseconds.
