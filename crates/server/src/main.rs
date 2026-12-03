@@ -10,6 +10,7 @@ mod masking;
 mod mcp;
 mod metrics;
 mod oidc;
+mod odd;
 mod push;
 mod rbac;
 mod scrape;
@@ -50,6 +51,7 @@ async fn main() -> anyhow::Result<()> {
     let state = state::Shared::new(state::AppState::new(cfg)?);
     stats::spawn(state.clone());
     push::spawn(state.clone());
+    odd::spawn(state.clone());
 
     let app = Router::new()
         .nest("/api", api::router())

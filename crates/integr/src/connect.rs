@@ -32,9 +32,13 @@ impl Connect {
     pub async fn connector(&self, name: &str) -> Result<Value> {
         let base = format!("/connectors/{}", seg(name));
         let (info, status) = (self.get(&base).await?, self.get(&format!("{base}/status")).await?);
-        // Older workers have no topics endpoint.
-        let topics = self.get(&format!("{base}/topics")).await.ok().and_then(|t| t.get(name)?.get("topics").cloned());
-        Ok(json!({ "info": info, "status": status, "topics": topics.unwrap_or_else(|| json!([])) }))
+        Ok(json!({ "info": info, "status": status, "topics": self.active_topics(name).await }))
+    }
+
+    /// The topics a connector has used; none from older workers, which have no such endpoint.
+    pub async fn active_topics(&self, name: &str) -> Vec<String> {
+        let topics = self.get(&format!("/connectors/{}/topics", seg(name))).await.ok().and_then(|t| t.get(name)?.get("topics").cloned());
+        topics.and_then(|t| serde_json::from_value(t).ok()).unwrap_or_default()
     }
 
     pub async fn config(&self, name: &str) -> Result<Value> {

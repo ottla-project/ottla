@@ -9,6 +9,7 @@ type Data = {
   dynamicConfig: boolean;
   auth: { type: string; users?: string[]; tokens?: string[]; sessionTtlHours?: number; secureCookie?: boolean; sessionFile?: string | null };
   stats: { intervalSecs: number };
+  odd: { url: string; topics: string; intervalSecs: number } | null;
   audit: { console: boolean; cluster: string | null; topic: string | null };
   roles: { name: string; subjects: string[]; clusters: string[]; permissions: { resource: string; actions: string[]; pattern: string }[] }[];
   clusters: { name: string; bootstrap: string; sasl: { mechanism: string; username?: string; region?: string } | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: Endpoint | null; connect: { name: string; url: string }[]; ksql: Endpoint | null }[];
@@ -136,6 +137,7 @@ export function Settings() {
             <Show when={s().auth.users}><tr><th>Users</th><td class="mono">{s().auth.users!.join(', ') || '–'}</td></tr></Show>
             <Show when={s().auth.tokens}><tr><th>API tokens</th><td class="mono">{s().auth.tokens!.join(', ') || '–'}</td></tr></Show>
             <tr><th>Stats sampling</th><td>{s().stats.intervalSecs ? `every ${s().stats.intervalSecs} s` : 'off'}</td></tr>
+            <Show when={s().odd}>{(o) => <tr><th>OpenDataDiscovery</th><td><span class="mono">{o().url}</span> · topics <span class="mono">{o().topics}</span> · {o().intervalSecs ? `every ${o().intervalSecs} s` : 'off'}</td></tr>}</Show>
             <tr><th>Audit</th><td>{[s().audit.console && 'log', s().audit.topic && `topic ${s().audit.cluster}/${s().audit.topic}`].filter(Boolean).join(' · ') || 'off'}</td></tr>
           </tbody>
         </table>

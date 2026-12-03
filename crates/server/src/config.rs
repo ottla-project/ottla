@@ -20,6 +20,7 @@ pub struct Config {
     /// Where to push metrics.
     #[serde(default)]
     pub metrics: crate::push::PushConfig,
+    pub odd: Option<crate::odd::OddConfig>,
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,

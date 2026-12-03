@@ -56,6 +56,7 @@ pub fn global(cfg: &Config) -> Value {
     json!({
         "listen": cfg.listen, "dynamicConfig": cfg.dynamic_config, "auth": auth, "roles": roles,
         "stats": { "intervalSecs": cfg.stats.interval_secs },
+        "odd": cfg.odd.as_ref().map(|o| json!({ "url": o.url, "topics": o.topics, "intervalSecs": o.interval_secs })),
         "metrics": { "pushgateway": cfg.metrics.pushgateway.as_ref().map(|p| json!({ "url": p.endpoint.url, "job": p.job })), "remoteWrite": cfg.metrics.remote_write.as_ref().map(|e| &e.url) },
         "audit": { "console": cfg.audit.console.unwrap_or(true), "cluster": cfg.audit.cluster, "topic": cfg.audit.topic },
     })

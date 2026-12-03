@@ -116,6 +116,14 @@ bootstrap = "localhost:9092"
 # [metrics.remote_write]
 # url = "http://prometheus:9090/api/v1/write"
 #
+# OpenDataDiscovery: topics (with the fields of their registry schemas) and connectors (with the topics
+# they read or write) are exported to an ODD Platform.
+# [odd]
+# url = "http://odd-platform:8080"
+# token = "${ODD_TOKEN}"             # a collector's token
+# topics = "*"                       # name glob; internal and _-prefixed topics are left out
+# interval_secs = 300                # 0 turns it off
+#
 # Audit records go to the log (target "audit"); optionally also to a topic, as JSON keyed by user.
 # [audit]
 # cluster = "local"

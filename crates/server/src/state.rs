@@ -87,6 +87,7 @@ pub struct AppState {
     /// Zero turns the stats scheduler off.
     pub stats_interval: Duration,
     pub push: crate::push::PushConfig,
+    pub odd: Option<crate::odd::OddConfig>,
     /// What the Settings page shows, minus the clusters.
     pub settings: serde_json::Value,
 }
@@ -106,7 +107,7 @@ impl AppState {
             history: History::default(),
             scraped: Mutex::default(),
         }).collect();
-        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, settings })
+        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, odd: cfg.odd, settings })
     }
 
     fn adopt(&self, old: &AppState) {
