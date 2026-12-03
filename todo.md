@@ -50,7 +50,7 @@
   - [x] `/metrics`(`ottla_group_info`에 `type` 라벨)·MCP·CLI 확인
   - [x] krafka 0.33.0으로 올리고 직접 인코딩한 요청과 `internal` 의존 제거 (https://github.com/hupe1980/krafka/issues/89, 4.4에서 확인)
   - [x] `ottla-kafka42`에서 lag 대체 계산(end − SPSO) 확인: `kafka-share-groups.sh`와 같은 값. 3.9는 호환성 문제가 나올 때
-  - [ ] 미확인: 브로커 여러 대(코디네이터 이동), SASL/ACL 아래의 share 그룹
+  - [x] 4.2.0에서 확인: 브로커 3대에서 코디네이터 브로커를 내린 뒤에도 같은 lag(코디네이터 1 → 2), SASL PLAIN + ACL에서 권한 없는 사용자는 그룹이 안 보이고 Describe(group·topic) 부여 후 `kafka-share-groups.sh`와 같은 값
 - [x] streams 그룹 상세: 토폴로지(Topology 탭)·멤버 태스크(active/standby/warmup, 조정 중 표시)·오프셋·lag. 멤버의 파티션은 active 태스크의 소스 토픽으로 계산 (Kafka 4.4.0 WordCount, `group.protocol=streams`로 확인)
 - [x] 토픽 상세의 Consumers 탭, 그룹 목록의 lag 합계 (`group-lags`, 15초 캐시)
 - [x] 메타데이터 캐시 (목록 5초 TTL, 사용자 간 공유)
