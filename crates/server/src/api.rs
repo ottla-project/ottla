@@ -70,6 +70,7 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
         .route("/settings", get(settings::get))
         .route("/clusters/{c}/history", get(history))
+        .route("/clusters/{c}/broker-metrics", get(broker_metrics))
         .route("/clusters/{c}/search", get(search::run))
         .route("/clusters/{c}/connect", get(connect::list))
         .route("/clusters/{c}/connect-clusters", get(connect::clusters))
@@ -129,6 +130,12 @@ struct HistoryReply {
 async fn history(State(s): S, a: Access, Path(c): Path<String>) -> R<HistoryReply> {
     a.cluster(&c)?;
     Ok(Json(HistoryReply { interval_secs: s.stats_interval.as_secs(), samples: s.history(&c)?.samples() }))
+}
+
+/// What each broker's metrics endpoint answered last; empty when the cluster is not scraped.
+async fn broker_metrics(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<crate::scrape::BrokerSummary>> {
+    a.cluster(&c)?;
+    Ok(Json(s.scraped(&c).iter().map(|(id, m)| m.summary(*id)).collect()))
 }
 
 #[derive(Deserialize)]

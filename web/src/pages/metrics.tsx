@@ -4,7 +4,7 @@ import { enc, get } from '../api';
 import { LineChart, type Point } from '../chart';
 import { Empty, Load, num, Page, Stat } from '../ui';
 
-type Sample = { ts: number; brokers: number; topics: number; partitions: number; outOfSyncReplicas: number; offlinePartitions: number; endOffsets: number; groups: number; lag: number };
+type Sample = { ts: number; brokers: number; topics: number; partitions: number; outOfSyncReplicas: number; offlinePartitions: number; endOffsets: number; groups: number; lag: number; bytesInPerSec?: number; bytesOutPerSec?: number };
 
 export function Metrics() {
   const params = useParams();
@@ -30,6 +30,10 @@ export function Metrics() {
           </Show>
           <div class="charts">
             <LineChart title="Messages in per second" unit="/s" points={rate()} />
+            <Show when={h().samples.some((s) => s.bytesInPerSec != null || s.bytesOutPerSec != null)}>
+              <LineChart title="Bytes in per second" unit=" B/s" points={series((s) => s.bytesInPerSec ?? 0)} />
+              <LineChart title="Bytes out per second" unit=" B/s" points={series((s) => s.bytesOutPerSec ?? 0)} />
+            </Show>
             <LineChart title="Total consumer lag" points={series((s) => s.lag)} />
             <LineChart title="Out-of-sync replicas" points={series((s) => s.outOfSyncReplicas)} />
             <LineChart title="Offline partitions" points={series((s) => s.offlinePartitions)} />

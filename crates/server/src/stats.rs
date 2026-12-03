@@ -26,6 +26,11 @@ pub struct Sample {
     pub groups: usize,
     /// Summed lag of every group, where known.
     pub lag: i64,
+    /// From the brokers' own metrics, when they are scraped (`[clusters.metrics]`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes_in_per_sec: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes_out_per_sec: Option<f64>,
 }
 
 #[derive(Default)]
@@ -50,6 +55,8 @@ async fn sample(state: &AppState, cluster: &str) -> Option<Sample> {
     let (info, names, groups) = tokio::try_join!(b.cluster(), b.topic_names(), b.groups()).ok()?;
     let topics = b.topics(&names).await.ok()?;
     let lags = b.group_lags().await.unwrap_or_default();
+    crate::scrape::run(state, cluster, &info.brokers).await;
+    let [bytes_in_per_sec, bytes_out_per_sec] = crate::scrape::totals(&state.scraped(cluster));
     let parts = || topics.iter().flat_map(|t| &t.partitions);
     Some(Sample {
         ts: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64),
@@ -61,6 +68,8 @@ async fn sample(state: &AppState, cluster: &str) -> Option<Sample> {
         end_offsets: parts().filter_map(|p| p.end_offset).sum(),
         groups: groups.len(),
         lag: lags.values().map(|l| l.lag).sum(),
+        bytes_in_per_sec,
+        bytes_out_per_sec,
     })
 }
 

@@ -28,6 +28,13 @@ bootstrap = "localhost:9092"
 # name = "main"
 # url = "http://localhost:8083"
 #
+# Broker metrics: each broker's Prometheus endpoint (a JMX exporter) is scraped on the stats interval.
+# Adds byte rates to the Brokers and Metrics pages, and the brokers' series to /metrics.
+# [clusters.metrics]
+# port = 7071                       # on each broker's advertised host
+# path = "/metrics"
+# tls = false                       # true = https; username/password = basic auth
+#
 # Protobuf from .proto files, for the "Protobuf (files)" serde; the first entry whose glob matches a topic wins.
 # [[clusters.protobuf]]
 # topics = "orders*"
@@ -81,6 +88,13 @@ bootstrap = "localhost:9092"
 # Overview graphs come from sampling each cluster; a day is kept in memory.
 # [stats]
 # interval_secs = 60                 # 0 turns it off
+#
+# Push the series of /metrics on the stats interval.
+# [metrics.pushgateway]
+# url = "http://pushgateway:9091"
+# job = "ottla"                      # username/password = basic auth
+# [metrics.remote_write]
+# url = "http://prometheus:9090/api/v1/write"
 #
 # Audit records go to the log (target "audit"); optionally also to a topic, as JSON keyed by user.
 # [audit]

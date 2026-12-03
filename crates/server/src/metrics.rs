@@ -1,7 +1,9 @@
 //! `GET /metrics`: metrics inferred from cluster metadata, in the Prometheus text format.
 //!
 //! Authenticated like the API (a Prometheus `bearer_token` works) and filtered by the caller's roles.
+//! Series scraped from the brokers (`[clusters.metrics]`) follow, with `cluster` and `broker` labels added.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -11,6 +13,7 @@ use axum::response::IntoResponse;
 
 use crate::auth::Access;
 use crate::rbac::{Action, Resource};
+use crate::scrape::Scraped;
 use crate::state::AppState;
 
 /// Label values escape backslash, quote and newline.
@@ -44,21 +47,24 @@ struct Cluster {
     groups: Vec<(String, String, String)>,
     /// group, topic, lag
     lags: Vec<(String, String, i64)>,
+    scraped: Scraped,
 }
 
-async fn gather(s: &Arc<AppState>, a: &Access, c: &str) -> Cluster {
+/// Without a caller, everything.
+async fn gather(s: &Arc<AppState>, a: Option<&Access>, c: &str) -> Cluster {
+    let allowed = |resource, name: &str| a.is_none_or(|a| a.allowed(c, resource, Action::View, name));
     let mut out = Cluster { name: c.to_string(), ..Default::default() };
     let Ok(b) = s.backend(c).await else { return out };
     let Ok((cluster, names, groups)) = tokio::try_join!(b.cluster(), b.topic_names(), b.groups()) else { return out };
     out.up = true;
     out.brokers = cluster.brokers.len();
     out.controller = cluster.controller_id;
-    let names: Vec<String> = names.into_iter().filter(|t| a.allowed(c, Resource::Topic, Action::View, t)).collect();
+    let names: Vec<String> = names.into_iter().filter(|t| allowed(Resource::Topic, t)).collect();
     for t in b.topics(&names).await.unwrap_or_default() {
         let s = t.summary();
         out.topics.push((s.name, s.partitions, s.out_of_sync_replicas, s.offline_partitions, s.messages));
     }
-    let seen = |g: &str| a.allowed(c, Resource::Consumer, Action::View, g);
+    let seen = |g: &str| allowed(Resource::Consumer, g);
     out.groups = groups.into_iter().filter(|g| seen(&g.id)).map(|g| (g.id, g.group_type.unwrap_or_else(|| "unknown".into()), g.state.unwrap_or_else(|| "Unknown".into()))).collect();
     for (group, lag) in b.group_lags().await.unwrap_or_default() {
         if seen(&group) {
@@ -68,6 +74,16 @@ async fn gather(s: &Arc<AppState>, a: &Access, c: &str) -> Cluster {
     out.topics.sort();
     out.groups.sort();
     out.lags.sort();
+    out.scraped = s.scraped(c);
+    // Broker series that name a topic follow the topic's visibility.
+    if a.is_some() {
+        for m in out.scraped.values_mut() {
+            if m.scrape.series.iter().any(|s| s.labels.iter().any(|(k, v)| k == "topic" && !allowed(Resource::Topic, v))) {
+                let series = m.scrape.series.iter().filter(|s| s.labels.iter().all(|(k, v)| k != "topic" || allowed(Resource::Topic, v))).cloned().collect();
+                *m = Arc::new(crate::scrape::Scrape { types: m.scrape.types.clone(), series }.into());
+            }
+        }
+    }
     out
 }
 
@@ -114,13 +130,41 @@ fn render(clusters: &[Cluster]) -> String {
             o.sample("ottla_group_lag", &[("cluster", &c.name), ("group", group), ("topic", topic)], lag);
         }
     });
+    scraped(&mut o, clusters);
     o.0
 }
 
+/// The brokers' own series, each metric's samples together across clusters and brokers.
+fn scraped(o: &mut Out, clusters: &[Cluster]) {
+    /// The metric's type, then cluster, broker and series per sample.
+    type Family<'a> = (&'a str, Vec<(&'a str, String, &'a crate::scrape::Series)>);
+    let mut by_name: BTreeMap<&str, Family> = BTreeMap::new();
+    for c in clusters {
+        for (broker, m) in &c.scraped {
+            for s in &m.scrape.series {
+                let ty = m.scrape.types.get(&s.name).map(String::as_str).filter(|t| ["counter", "gauge"].contains(t)).unwrap_or("untyped");
+                by_name.entry(&s.name).or_insert((ty, vec![])).1.push((&c.name, broker.to_string(), s));
+            }
+        }
+    }
+    for (name, (ty, samples)) in by_name {
+        let _ = writeln!(o.0, "# TYPE {name} {ty}");
+        for (cluster, broker, s) in samples {
+            let own = s.labels.iter().filter(|(k, _)| k != "cluster" && k != "broker").map(|(k, v)| (k.as_str(), v.as_str()));
+            let labels: Vec<(&str, &str)> = [("cluster", cluster), ("broker", broker.as_str())].into_iter().chain(own).collect();
+            o.sample(name, &labels, s.value);
+        }
+    }
+}
+
+/// For `a`'s eyes, or everything without a caller.
+pub async fn text(s: &Arc<AppState>, a: Option<&Access>) -> String {
+    let names: Vec<String> = s.configs().filter(|c| a.is_none_or(|a| a.sees_cluster(&c.name))).map(|c| c.name.clone()).collect();
+    render(&futures_util::future::join_all(names.iter().map(|c| gather(s, a, c))).await)
+}
+
 pub async fn get(State(s): State<Arc<AppState>>, a: Access) -> impl IntoResponse {
-    let names: Vec<String> = s.configs().filter(|c| a.sees_cluster(&c.name)).map(|c| c.name.clone()).collect();
-    let clusters = futures_util::future::join_all(names.iter().map(|c| gather(&s, &a, c))).await;
-    ([(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")], render(&clusters))
+    ([(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8")], text(&s, Some(&a)).await)
 }
 
 #[cfg(test)]
@@ -129,7 +173,7 @@ mod tests {
 
     #[test]
     fn renders_families_together_and_escapes_labels() {
-        let up = Cluster { name: "a".into(), up: true, brokers: 3, controller: 1, topics: vec![("t\"x".into(), 2, 1, 0, None)], groups: vec![("g".into(), "share".into(), "Stable".into())], lags: vec![("g".into(), "t".into(), 7)] };
+        let up = Cluster { name: "a".into(), up: true, brokers: 3, controller: 1, topics: vec![("t\"x".into(), 2, 1, 0, None)], groups: vec![("g".into(), "share".into(), "Stable".into())], lags: vec![("g".into(), "t".into(), 7)], scraped: [(2, Arc::new(crate::scrape::parse("# TYPE jvm_threads gauge\njvm_threads 9\nio{topic=\"t\",broker=\"x\"} 1\n").into()))].into() };
         let text = render(&[up, Cluster { name: "down".into(), ..Default::default() }]);
         assert!(text.contains("ottla_cluster_up{cluster=\"a\"} 1\nottla_cluster_up{cluster=\"down\"} 0\n"));
         assert!(text.contains("ottla_topic_out_of_sync_replicas{cluster=\"a\",topic=\"t\\\"x\"} 1\n"));
@@ -137,5 +181,6 @@ mod tests {
         assert!(!text.contains("ottla_topic_messages{"), "an unknown count has no sample");
         assert!(!text.contains("ottla_cluster_brokers{cluster=\"down\"}"));
         assert_eq!(text.matches("# TYPE ottla_group_lag gauge").count(), 1);
+        assert!(text.contains("# TYPE io untyped\nio{cluster=\"a\",broker=\"2\",topic=\"t\"} 1\n# TYPE jvm_threads gauge\njvm_threads{cluster=\"a\",broker=\"2\"} 9\n"), "{text}");
     }
 }

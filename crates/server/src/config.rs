@@ -14,6 +14,9 @@ pub struct Config {
     pub audit: AuditConfig,
     #[serde(default)]
     pub stats: StatsConfig,
+    /// Where to push metrics.
+    #[serde(default)]
+    pub metrics: crate::push::PushConfig,
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,
@@ -37,6 +40,8 @@ pub struct ClusterConfig {
     /// `.proto` files for the protobuf-file serde, `[[clusters.protobuf]]`.
     #[serde(default)]
     pub protobuf: Vec<ProtobufConfig>,
+    /// The brokers' Prometheus endpoints, `[clusters.metrics]`.
+    pub metrics: Option<crate::scrape::ScrapeConfig>,
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,

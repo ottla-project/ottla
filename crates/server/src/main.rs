@@ -9,7 +9,9 @@ mod masking;
 mod mcp;
 mod metrics;
 mod oidc;
+mod push;
 mod rbac;
+mod scrape;
 mod registry;
 mod state;
 mod stats;
@@ -45,6 +47,7 @@ async fn main() -> anyhow::Result<()> {
     let state = Arc::new(state::AppState::new(cfg)?);
     audit::spawn(state.clone());
     stats::spawn(state.clone());
+    push::spawn(state.clone());
 
     let app = Router::new()
         .nest("/api", api::router())

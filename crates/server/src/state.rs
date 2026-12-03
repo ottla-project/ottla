@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
@@ -15,6 +15,7 @@ use crate::error::ApiError;
 use crate::masking::Masks;
 use crate::rbac::Rbac;
 use crate::registry::Registry;
+use crate::scrape::{ScrapeConfig, Scraped};
 use crate::stats::History;
 
 /// How stale cluster-wide listings may be.
@@ -27,6 +28,7 @@ pub struct ClusterEntry {
     connects: Vec<(String, Arc<Connect>)>,
     ksql: Option<Arc<Ksql>>,
     history: History,
+    scraped: Mutex<Scraped>,
     proto: Vec<ProtoRule>,
 }
 
@@ -50,6 +52,7 @@ pub struct AppState {
     pub audit: Audit,
     /// Zero turns the stats scheduler off.
     pub stats_interval: Duration,
+    pub push: crate::push::PushConfig,
     /// What the Settings page shows, minus the clusters.
     pub settings: serde_json::Value,
 }
@@ -67,8 +70,9 @@ impl AppState {
             config,
             backend: OnceCell::new(),
             history: History::default(),
+            scraped: Mutex::default(),
         }).collect();
-        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), settings })
+        Ok(Self { clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, settings })
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {
@@ -97,6 +101,17 @@ impl AppState {
 
     pub fn history(&self, cluster: &str) -> Result<&History, ApiError> {
         Ok(&self.entry(cluster)?.history)
+    }
+
+    /// The cluster's scrape settings and where its results go; `None` when it is not scraped.
+    pub fn scrape(&self, cluster: &str) -> Result<Option<(&ScrapeConfig, &Mutex<Scraped>)>, ApiError> {
+        let e = self.entry(cluster)?;
+        Ok(e.config.metrics.as_ref().map(|c| (c, &e.scraped)))
+    }
+
+    /// What the brokers answered to the last scrape.
+    pub fn scraped(&self, cluster: &str) -> Scraped {
+        self.entry(cluster).map(|e| e.scraped.lock().unwrap_or_else(|e| e.into_inner()).clone()).unwrap_or_default()
     }
 
     pub fn connects(&self, cluster: &str) -> Result<&[(String, Arc<Connect>)], ApiError> {

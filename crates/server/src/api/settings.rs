@@ -29,6 +29,7 @@ pub fn cluster(c: &ClusterConfig) -> Value {
         "schemaRegistry": c.schema_registry.as_ref().map(endpoint),
         "connect": c.connect.iter().map(|k| json!({ "name": k.name, "url": k.endpoint.url })).collect::<Vec<_>>(),
         "ksql": c.ksql.as_ref().map(endpoint),
+        "metrics": c.metrics.as_ref().map(|m| json!({ "port": m.port, "path": m.path, "tls": m.tls, "username": m.username })),
     })
 }
 
@@ -49,6 +50,7 @@ pub fn global(cfg: &Config) -> Value {
     json!({
         "listen": cfg.listen, "auth": auth, "roles": roles,
         "stats": { "intervalSecs": cfg.stats.interval_secs },
+        "metrics": { "pushgateway": cfg.metrics.pushgateway.as_ref().map(|p| json!({ "url": p.endpoint.url, "job": p.job })), "remoteWrite": cfg.metrics.remote_write.as_ref().map(|e| &e.url) },
         "audit": { "console": cfg.audit.console.unwrap_or(true), "cluster": cfg.audit.cluster, "topic": cfg.audit.topic },
     })
 }

@@ -1,15 +1,19 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { enc, get, type LogDir, type Overview, post, type Reassignment } from '../api';
+import { type BrokerMetrics, enc, get, type LogDir, type Overview, post, type Reassignment } from '../api';
 import { ConfigTable } from '../config';
 import { bytes, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Tabs, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
   const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
+  // Empty unless the cluster's brokers are scraped ([clusters.metrics]).
+  const scraped = createMemo(() => get<BrokerMetrics[]>(`/clusters/${enc(props.c)}/broker-metrics`));
+  const of = (id: number) => scraped().find((m) => m.broker === id);
+  const rate = (v: number | null | undefined) => (v == null ? '–' : bytes(Math.round(v)) + '/s');
   return (
     <Load>
       <table>
-        <thead><tr><th class="num">ID</th><th>Host</th><th>Rack</th><th>Role</th></tr></thead>
+        <thead><tr><th class="num">ID</th><th>Host</th><th>Rack</th><th>Role</th><Show when={scraped().length}><th class="num">Bytes in</th><th class="num">Bytes out</th><th>Metrics</th></Show></tr></thead>
         <tbody>
           <For each={o().brokers}>
             {(b) => (
@@ -18,6 +22,11 @@ function List(props: { c: string }) {
                 <td class="mono">{b.host}:{b.port}</td>
                 <td>{b.rack ?? '–'}</td>
                 <td>{b.id === o().controllerId ? <Mark>controller</Mark> : ''}</td>
+                <Show when={scraped().length}>
+                  <td class="num">{rate(of(b.id)?.bytesInPerSec)}</td>
+                  <td class="num">{rate(of(b.id)?.bytesOutPerSec)}</td>
+                  <td>{of(b.id)?.error ? <Mark status="danger">{of(b.id)!.error}</Mark> : `${num(of(b.id)?.series)} series`}</td>
+                </Show>
               </tr>
             )}
           </For>
