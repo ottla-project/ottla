@@ -104,7 +104,7 @@
 - [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). 메시지 본문 색인은 없음
 
 ## 7. 부가
-- [ ] LDAP/AD
+- [x] LDAP/AD: `[auth.ldap]` (서비스 계정으로 검색 → 사용자 DN으로 bind, 그룹 → `group:<name>`; `active_directory = true`면 sAMAccountName·중첩 그룹 기본 필터). OpenLDAP 컨테이너(`ottla-ldap`)로 로그인·그룹 역할 확인, 실제 AD는 미검증
 - [x] OAuth2/OIDC: 인가 코드 + PKCE (`[auth.oidc]`), Dex로 로그인·그룹 역할 확인
 - [x] 역할 추출기: 일반 OIDC 그룹 클레임 → `group:<name>` 주체
 - [ ] 역할 추출기: Cognito·GitHub·Google 전용, LDAP, AD

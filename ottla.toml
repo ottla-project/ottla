@@ -78,6 +78,19 @@ bootstrap = "localhost:9092"
 # username_claim = "preferred_username"     # then email, then sub
 # groups_claim = "groups"
 #
+# Passwords of users not under [[auth.users]] are checked against a directory (LDAP or Active Directory).
+# The groups a user is in match `group:<name>` role subjects.
+# [auth.ldap]
+# url = "ldaps://ldap.example.com:636"
+# bind_dn = "cn=ottla,ou=services,dc=example,dc=com"   # the account that searches; anonymous when absent
+# bind_password = "${LDAP_PASSWORD}"
+# user_base = "ou=people,dc=example,dc=com"
+# user_filter = "(uid={username})"
+# group_base = "ou=groups,dc=example,dc=com"            # no groups when absent
+# group_filter = "(member={dn})"                        # {dn} and {username} are replaced
+# group_name_attr = "cn"
+# active_directory = false          # true: sAMAccountName and nested groups as the default filters
+#
 # API tokens for scripts and MCP clients (`Authorization: Bearer <token>`); create with `ottla new-token`.
 # [[auth.tokens]]
 # name = "bot"                       # acts as user:bot in roles

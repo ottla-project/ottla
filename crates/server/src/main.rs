@@ -5,6 +5,7 @@ mod auth;
 mod config;
 mod error;
 mod filter;
+mod ldap;
 mod masking;
 mod mcp;
 mod metrics;

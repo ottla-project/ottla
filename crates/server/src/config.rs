@@ -90,6 +90,8 @@ pub enum AuthConfig {
         tokens: Vec<TokenConfig>,
         /// Single sign-on next to, or instead of, the password users.
         oidc: Option<crate::oidc::OidcConfig>,
+        /// Passwords of users not listed above are checked against a directory.
+        ldap: Option<crate::ldap::LdapConfig>,
     },
 }
 

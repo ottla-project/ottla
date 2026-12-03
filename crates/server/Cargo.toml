@@ -33,3 +33,4 @@ rust-embed = "8.14.0"
 mime_guess = "2.0.5"
 cel = { version = "0.16.1", features = ["json"] }
 snap = "1"
+ldap3 = { version = "0.12.1", default-features = false, features = ["tls-rustls-aws-lc-rs"] }

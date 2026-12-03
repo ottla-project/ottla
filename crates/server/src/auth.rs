@@ -59,6 +59,7 @@ pub struct FormAuth {
     /// By token hash, so neither memory dumps nor the session file hold a usable token. Value: user, expiry in epoch seconds.
     sessions: Mutex<HashMap<String, Session>>,
     pub oidc: Option<crate::oidc::Oidc>,
+    ldap: Option<crate::ldap::LdapConfig>,
     /// Where sessions survive a restart, when set.
     session_file: Option<PathBuf>,
     /// API tokens: hash to the user it acts as.
@@ -73,7 +74,7 @@ pub struct Session {
     /// From the identity provider; matched by `group:<name>` subjects.
     #[serde(default)]
     pub groups: Vec<String>,
-    /// Signed in through OIDC rather than with a password from the config.
+    /// Signed in through OIDC or LDAP rather than with a password from the config.
     #[serde(default)]
     pub sso: bool,
 }
@@ -99,12 +100,12 @@ impl Auth {
     pub fn new(cfg: AuthConfig) -> anyhow::Result<Self> {
         Ok(match cfg {
             AuthConfig::Disabled => Self::Disabled,
-            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc } => {
+            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => {
                 let session_file = session_file.map(PathBuf::from);
                 // An unreadable or damaged file only costs the sessions in it.
                 let saved = session_file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<HashMap<String, Session>>(&b).ok());
                 let mut sessions = saved.unwrap_or_default();
-                sessions.retain(|_, s| s.expires > now() && if s.sso { oidc.is_some() } else { users.iter().any(|u| u.name == s.user) });
+                sessions.retain(|_, s| s.expires > now() && if s.sso { oidc.is_some() || ldap.is_some() } else { users.iter().any(|u| u.name == s.user) });
                 Self::Form(FormAuth {
                     users: users.into_iter().map(|u| (u.name, u.password_hash)).collect(),
                     dummy_hash: hash_password(&token()?)?,
@@ -112,6 +113,7 @@ impl Auth {
                     secure_cookie,
                     sessions: Mutex::new(sessions),
                     oidc: oidc.map(crate::oidc::Oidc::new),
+                    ldap,
                     session_file,
                     tokens: tokens.into_iter().map(|t| (t.hash.to_ascii_lowercase(), t.name)).collect(),
                 })
@@ -269,14 +271,23 @@ pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Re
     let Auth::Form(f) = &s.auth else { return Err(ApiError::not_found("login")) };
     let hash = f.users.get(&req.username).unwrap_or(&f.dummy_hash).clone();
     let known = f.users.contains_key(&req.username);
-    let password = req.password;
+    let password = req.password.clone();
     // Argon2 is deliberately slow; keep it off the async workers.
-    let ok = tokio::task::spawn_blocking(move || verify(&password, &hash)).await.unwrap_or(false) && known;
+    let local = tokio::task::spawn_blocking(move || verify(&password, &hash)).await.unwrap_or(false) && known;
+    // The directory is asked only about users the config does not define.
+    let groups = match &f.ldap {
+        Some(ldap) if !known => ldap.authenticate(&req.username, &req.password).await.map_err(|e| {
+            tracing::warn!("ldap: {e}");
+            ApiError::bad_gateway("directory: sign-in failed")
+        })?,
+        _ => None,
+    };
+    let ok = local || groups.is_some();
     s.audit.record(&req.username, "", "Session", "login", "", ok);
     if !ok {
         return Err(ApiError::unauthorized());
     }
-    let cookie = f.sign_in(req.username.clone(), vec![], false)?;
+    let cookie = f.sign_in(req.username.clone(), groups.unwrap_or_default(), !local)?;
     let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some() };
     Ok(([(SET_COOKIE, cookie)], Json(me)).into_response())
 }
@@ -315,6 +326,7 @@ mod tests {
             session_file: Some(path.to_string_lossy().into_owned()),
             tokens: vec![],
             oidc: None,
+            ldap: None,
         };
         let Auth::Form(first) = Auth::new(cfg()).unwrap() else { panic!() };
         first.update(|s| {
