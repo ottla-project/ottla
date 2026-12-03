@@ -175,6 +175,55 @@ type SavedFilter = { name: string; filter: string };
 
 /** Live tail keeps only the newest rows so a busy topic cannot grow the page without bound. */
 const LIVE_CAP = 1000;
+/** Rows kept rendered beyond each edge of the viewport. */
+const OVERSCAN = 20;
+
+/**
+ * Virtual scroll for a table body of equal-height rows, one of which (`openAt`, or -1) may have a
+ * detail row under it: only the rows near the viewport of the page's scroller are rendered, and
+ * `top` and `bottom` are the heights of what is left out.
+ */
+function useWindow(count: () => number, openAt: () => number) {
+  const same = (a: Win, b: Win) => a.start === b.start && a.end === b.end && a.top === b.top && a.bottom === b.bottom;
+  type Win = { start: number; end: number; top: number; bottom: number };
+  const [win, setWin] = createSignal<Win>({ start: 0, end: OVERSCAN * 3, top: 0, bottom: 0 }, { equals: same });
+  let body: HTMLElement | undefined;
+  let row = 29;
+  let detail = 0;
+  const measure = () => {
+    const scroller = body?.closest<HTMLElement>('.work');
+    if (!body || !scroller) return;
+    const n = count();
+    const o = openAt();
+    row = body.querySelector('tr.clickable')?.getBoundingClientRect().height || row;
+    // Kept while the open row is scrolled out, so the spacers still hold its place.
+    detail = o < 0 ? 0 : (body.querySelector('tr.detail')?.getBoundingClientRect().height ?? detail);
+    const under = (o + 1) * row;
+    const at = (y: number) => Math.floor((o >= 0 && y > under ? Math.max(y - detail, under) : y) / row);
+    const y = scroller.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    const start = Math.max(0, Math.min(n, at(y)) - OVERSCAN);
+    const end = Math.max(start, Math.min(n, at(y + scroller.clientHeight) + 1 + OVERSCAN));
+    setWin({ start, end, top: start * row + (o >= 0 && o < start ? detail : 0), bottom: (n - end) * row + (o >= end ? detail : 0) });
+  };
+  // The table resizes when rows arrive or a detail opens, which is when the window has to move too.
+  const sizes = new ResizeObserver(measure);
+  const ref = (el: HTMLElement) => {
+    body = el;
+    sizes.disconnect();
+    if (el.parentElement) sizes.observe(el.parentElement);
+  };
+  onSettled(() => {
+    // Scroll events do not bubble; capturing sees the scroller's.
+    document.addEventListener('scroll', measure, { capture: true, passive: true });
+    window.addEventListener('resize', measure);
+    return () => {
+      sizes.disconnect();
+      document.removeEventListener('scroll', measure, { capture: true });
+      window.removeEventListener('resize', measure);
+    };
+  });
+  return { win, ref };
+}
 
 function Messages(props: { c: string; t: Data }) {
   const loc = useLocation();
@@ -308,6 +357,12 @@ function Messages(props: { c: string; t: Data }) {
   });
 
   const id = (m: Message) => m.partition + ':' + m.offset;
+  const view = useWindow(() => rows().length, () => (open() ? rows().findIndex((m) => id(m) === open()) : -1));
+  const gap = (px: number) => (
+    <Show when={px > 0}>
+      <tr aria-hidden="true"><td colspan={columns().length} style={{ height: px + 'px', padding: 0, border: 0 }} /></tr>
+    </Show>
+  );
   const save = () => {
     const name = prompt('Name for this filter')?.trim();
     if (name) setSaved([...saved().filter((f) => f.name !== name), { name, filter: filter() }].sort((a, b) => a.name.localeCompare(b.name)));
@@ -417,8 +472,9 @@ function Messages(props: { c: string; t: Data }) {
           <thead>
             <tr><For each={columns()}>{(c) => <th class={c === 'Partition' || c === 'Offset' ? 'num' : undefined} style={{ width: WIDTH[c] }}>{c}</th>}</For></tr>
           </thead>
-          <tbody>
-            <For each={rows()}>
+          <tbody ref={view.ref}>
+            {gap(view.win().top)}
+            <For each={rows().slice(view.win().start, view.win().end)}>
               {(m) => (
                 <>
                   <tr class={['clickable', { open: open() === id(m) }]} onClick={() => setOpen(open() === id(m) ? undefined : id(m))}>
@@ -437,6 +493,7 @@ function Messages(props: { c: string; t: Data }) {
                 </>
               )}
             </For>
+            {gap(view.win().bottom)}
           </tbody>
         </table>
         <Show when={done()?.more}>

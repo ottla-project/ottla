@@ -65,7 +65,7 @@
 - [x] 스로틀 (클러스터별 `message_bytes_per_sec`, 읽기 하나당 상한)
 - [x] 행 펼침 시 전체 페이로드 요청 (`GET .../messages/{partition}/{offset}`, `truncated`일 때만)
 - [x] 컬럼 선택 (브라우저에 저장)
-- [ ] 가상 스크롤 (페이지 최대 1,000행이라 보류)
+- [x] 가상 스크롤: 메시지 표는 화면 근처 행만 렌더(위아래 여유 20행, 펼친 행의 상세 높이 유지). 브라우저에서 1,000행 중 36–67행만 그려지는 것, 끝까지 스크롤·행 펼침 확인
 - [x] emitter 통합 테스트 (krafka `test-broker` FakeBroker)
 - [x] CEL 필터 (`filter` 파라미터, `cel` 0.16; 변수 key·value·keyText·valueText·headers·partition·offset·timestamp; 스캔 수 표시)
 - [x] 텍스트 포함 검색 단축 입력(`q`), 저장된 필터 (브라우저 localStorage)
