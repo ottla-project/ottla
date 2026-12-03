@@ -70,6 +70,11 @@ bootstrap = "localhost:9092"
 # Single sign-on (OpenID Connect, authorization code + PKCE), next to or instead of [[auth.users]].
 # Groups from the provider match `group:<name>` role subjects.
 # [auth.oidc]
+# provider = "oidc"                 # oidc: claims preferred_username + groups
+#                                   # cognito: cognito:username + cognito:groups
+#                                   # google: email; the Workspace domain is the group (group:example.com)
+#                                   # github: login; groups are organizations and <organization>/<team>
+#                                   #         (no issuer needed; set it, and api_url, for GitHub Enterprise)
 # issuer = "https://idp.example.com/realms/main"
 # client_id = "ottla"
 # client_secret = "${OIDC_CLIENT_SECRET}"

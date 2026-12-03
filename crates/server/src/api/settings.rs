@@ -39,7 +39,7 @@ pub fn global(cfg: &Config) -> Value {
         AuthConfig::Disabled => json!({ "type": "disabled" }),
         AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => json!({
             "ldap": ldap.as_ref().map(|l| json!({ "url": l.url, "bindDn": l.bind_dn, "activeDirectory": l.active_directory, "userBase": l.user_base, "groupBase": l.group_base })),
-            "oidc": oidc.as_ref().map(|o| json!({ "issuer": o.issuer, "clientId": o.client_id, "scopes": o.scopes, "usernameClaim": o.username_claim, "groupsClaim": o.groups_claim })),
+            "oidc": oidc.as_ref().map(|o| json!({ "issuer": o.issuer, "clientId": o.client_id, "provider": format!("{:?}", o.provider).to_lowercase(), "scopes": o.scopes(), "usernameClaim": o.username_claim(), "groupsClaim": o.groups_claim() })),
             "type": "form", "users": users.iter().map(|u| &u.name).collect::<Vec<_>>(), "tokens": tokens.iter().map(|t| &t.name).collect::<Vec<_>>(),
             "sessionTtlHours": session_ttl_hours, "secureCookie": secure_cookie, "sessionFile": session_file,
         }),

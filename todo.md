@@ -107,7 +107,7 @@
 - [x] LDAP/AD: `[auth.ldap]` (서비스 계정으로 검색 → 사용자 DN으로 bind, 그룹 → `group:<name>`; `active_directory = true`면 sAMAccountName·중첩 그룹 기본 필터). OpenLDAP 컨테이너(`ottla-ldap`)로 로그인·그룹 역할 확인, 실제 AD는 미검증
 - [x] OAuth2/OIDC: 인가 코드 + PKCE (`[auth.oidc]`), Dex로 로그인·그룹 역할 확인
 - [x] 역할 추출기: 일반 OIDC 그룹 클레임 → `group:<name>` 주체
-- [ ] 역할 추출기: Cognito·GitHub·Google 전용, LDAP, AD
+- [x] 역할 추출기: `[auth.oidc] provider` = cognito(`cognito:groups`)·google(`hd` 도메인)·github(조직·`조직/팀`, OAuth + API), LDAP·AD는 `[auth.ldap]`. GitHub는 모의 API 테스트, 세 공급자 모두 실제 서비스로는 미검증
 - [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
 - [ ] 동적 설정 편집, 설정 마법사
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)

@@ -176,7 +176,10 @@ impl Config {
         } else {
             anyhow::ensure!(cfg.audit.topic.is_none() && cfg.audit.cluster.is_none(), "audit: topic and cluster go together");
         }
-        if let AuthConfig::Form { users, tokens, .. } = &cfg.auth {
+        if let AuthConfig::Form { users, tokens, oidc, .. } = &cfg.auth {
+            if let Some(o) = oidc {
+                o.validate()?;
+            }
             for t in tokens {
                 anyhow::ensure!(t.hash.len() == 64 && t.hash.bytes().all(|b| b.is_ascii_hexdigit()), "auth.tokens: hash of {:?} is not a SHA-256 hex digest; create one with `ottla new-token`", t.name);
             }
