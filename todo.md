@@ -18,7 +18,7 @@
 - [x] krafka 연결: SASL PLAIN·SCRAM-SHA-512 (SASL+StandardAuthorizer 컨테이너에서 확인, ACL·SCRAM 관리 포함)
 - [x] krafka 연결: TLS·mTLS (`[clusters.tls]`; Kafka 4.1 SSL 리스너 + 클라이언트 인증서로 확인, CA 누락·인증서 누락은 502로 거절)
 - [x] OAUTHBEARER(`token`·`token_file`·`token_command`): Kafka 4.2.0의 OAUTHBEARER 리스너(서명 없는 JWT 검증기)에서 세 방식 모두 접속·발행 확인, 만료·형식 오류 토큰은 502. 실제 IdP가 서명한 토큰은 미검증
-- [x] MSK IAM(정적 키·환경 변수) 구현. 서명은 같은 입력에서 botocore `SigV4QueryAuth`(kafka-cluster, 900초)와 일치(세션 토큰 유무 둘 다, krafka 0.33.0 소스에 임시 테스트를 넣어 대조). **실제 MSK 접속·IAM 정책·환경 변수 자격 증명 경로는 미검증** — AWS 계정이 생기면 확인. floci는 SASL을 강제하지 않아 검증에 못 쓰고, aws-emulator는 MSK 지원을 확인하지 못함
+- [x] MSK IAM(정적 키·환경 변수) 구현. 로컬 검증: TLS 가짜 브로커로 ottla가 실제로 보내는 `AWS_MSK_IAM` 페이로드(환경 변수 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`·`AWS_SESSION_TOKEN`, SaslHandshake → SaslAuthenticate)를 잡아 botocore `SigV4QueryAuth`(kafka-cluster, 900초)로 재계산한 서명과 일치 확인. **실제 MSK 브로커의 수락과 IAM 정책은 미검증** — AWS 계정이 생기면 확인. floci는 SASL을 강제하지 않아 검증에 못 쓰고, aws-emulator는 MSK 지원을 확인하지 못함
 - [x] 그룹 없는 컨슈머로 역방향 조회 (assign + seek)
 - [x] SSE 부하, RSS 측정 (release, 50만 건×200 B): CSV 전체 내보내기 113 MB 1.0초, 동시 SSE 30개×1,000건 1.3초, 필터 전체 스캔 1.2초, RSS 유휴 10 MB·최대 26 MB
 
