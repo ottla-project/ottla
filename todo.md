@@ -15,7 +15,7 @@
 - [ ] 원격 저장소 연결, CI 첫 실행 (브라우저 테스트 포함, 한 번도 돈 적 없음)
 - [ ] 릴리스 워크플로: 태그 → 바이너리·이미지 게시, CHANGELOG
 - [ ] Helm 차트 게시: 이 레포에서 관리, GHCR에 OCI로 올리는 안 (미확정)
-- [ ] rustfmt: `rustfmt.toml`을 맞추거나 일괄 포맷 후 CI 검사 켜기
+- [x] rustfmt: `rustfmt.toml`(`max_width = 200`, `use_small_heuristics = "Max"` — 기존 코드와 차이가 가장 작은 설정)로 일괄 포맷, CI에 `cargo fmt --all --check`
 
 ### 로컬에서 가능한 검증
 - [x] Helm 차트 클러스터 설치 (kind): 파드 Ready(`/healthz`), 서비스 응답, `existingSecret`의 값으로 `${NAME}` 치환, 설정 변경 시 재배포(checksum). Ingress는 템플릿만 확인
@@ -78,7 +78,7 @@
 
 ## 1. 뼈대
 - [x] 워크스페이스, crate 구조 (`ottla-kafka`, `ottla-server`)
-- [x] CI: GitHub Actions (프론트 빌드, clippy, test, 이미지 빌드). rustfmt 검사는 코드가 기본 스타일과 달라 제외
+- [x] CI: GitHub Actions (프론트 빌드, clippy, test, 이미지 빌드). rustfmt 검사는 `rustfmt.toml`을 둔 뒤 추가
 - [x] 설정 로더 (`ottla.toml`, `${ENV}` 치환)
 - [x] 클러스터 팩토리 (`KafkaBackend` trait, 지연 연결)
 - [x] 인증: 비활성, 로그인 폼 (argon2id 고정, 세션 쿠키, `ottla hash-password`)

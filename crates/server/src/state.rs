@@ -4,9 +4,9 @@ use std::sync::{Arc, Mutex, RwLock};
 use ottla_serde::wasm::Plugin;
 use std::time::Duration;
 
-use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
 use ottla_integr::connect::Connect;
 use ottla_integr::ksql::Ksql;
+use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
 use ottla_serde::protofile::{self, MessageDescriptor};
 use tokio::sync::OnceCell;
 
@@ -108,18 +108,37 @@ impl AppState {
         let index = cfg.clusters.iter().enumerate().map(|(i, c)| (c.name.clone(), i)).collect();
         let protos = cfg.clusters.iter().map(proto).collect::<anyhow::Result<Vec<_>>>()?;
         let plugins = cfg.clusters.iter().map(wasm).collect::<anyhow::Result<Vec<_>>>()?;
-        let clusters = cfg.clusters.into_iter().zip(protos).zip(plugins).map(|((config, proto), wasm)| ClusterEntry {
-            proto,
-            wasm,
-            registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
-            connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
-            ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
-            config,
-            backend: OnceCell::new(),
-            history: History::default(),
-            scraped: Mutex::default(),
-        }).collect();
-        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth, cfg.mcp.oauth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, odd: cfg.odd, mcp_write: cfg.mcp.write, settings })
+        let clusters = cfg
+            .clusters
+            .into_iter()
+            .zip(protos)
+            .zip(plugins)
+            .map(|((config, proto), wasm)| ClusterEntry {
+                proto,
+                wasm,
+                registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
+                connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
+                ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
+                config,
+                backend: OnceCell::new(),
+                history: History::default(),
+                scraped: Mutex::default(),
+            })
+            .collect();
+        Ok(Self {
+            listen: cfg.listen,
+            dynamic_config: cfg.dynamic_config,
+            clusters,
+            index,
+            auth: Auth::new(cfg.auth, cfg.mcp.oauth)?,
+            rbac: Rbac::new(cfg.roles),
+            audit: Audit::new(cfg.audit),
+            stats_interval: Duration::from_secs(cfg.stats.interval_secs),
+            push: cfg.metrics,
+            odd: cfg.odd,
+            mcp_write: cfg.mcp.write,
+            settings,
+        })
     }
 
     fn adopt(&self, old: &AppState) {

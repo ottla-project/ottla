@@ -13,8 +13,8 @@ use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
-use super::{admin, analysis, connect, ksql, produce, schemas, search, settings};
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
+use super::{admin, analysis, connect, ksql, produce, schemas, search, settings};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -91,7 +91,10 @@ const OPS: &[Op] = &[
     op("patch", "/clusters/{c}/topics/{name}/config", "Topics", "Set configuration values; null resets one").body(of::<Changes>),
     op("get", "/clusters/{c}/topics/{name}/groups", "Topics", "The groups that read a topic").ok(of::<Vec<admin::TopicGroup>>),
     op("get", "/clusters/{c}/topics/{name}/analysis", "Topics", "Statistics over a sample of the newest records").query(inline::<analysis::Params>).ok(of::<analysis::Analysis>),
-    op("get", "/clusters/{c}/topics/{name}/messages", "Messages", "Records as server-sent events: message, progress, done, error").query(inline::<MessagesQuery>).ok(of::<Message>).media("text/event-stream"),
+    op("get", "/clusters/{c}/topics/{name}/messages", "Messages", "Records as server-sent events: message, progress, done, error")
+        .query(inline::<MessagesQuery>)
+        .ok(of::<Message>)
+        .media("text/event-stream"),
     op("post", "/clusters/{c}/topics/{name}/messages", "Messages", "Produce one record").body(of::<produce::Body>).ok(of::<Produced>),
     op("delete", "/clusters/{c}/topics/{name}/messages", "Messages", "Delete records up to an offset, or all of them").body(of::<admin::Purge>),
     op("post", "/filter/check", "Messages", "Whether a message filter compiles").body(of::<FilterText>).ok(of::<Verdict>),
@@ -195,7 +198,8 @@ pub fn document() -> Value {
     let settings = || SchemaSettings::draft2020_12().with(|s| s.definitions_path = "/components/schemas".into());
     let (mut g, mut requests) = (settings().for_serialize().into_generator(), settings().into_generator());
     let mut bodies = Map::new();
-    let error = json!({ "description": "The reason, as text", "content": { "application/json": { "schema": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } } } } });
+    let error =
+        json!({ "description": "The reason, as text", "content": { "application/json": { "schema": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string" } } } } } });
     let mut paths = Map::new();
     for o in OPS {
         let mut operation = json!({ "tags": [o.tag], "summary": o.summary, "parameters": parameters(o, &mut requests), "responses": { "default": error } });

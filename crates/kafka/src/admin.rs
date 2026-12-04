@@ -5,9 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use futures_util::{StreamExt, stream};
 use krafka::KrafkaError;
 use krafka::admin::{
-    AclBinding, AclFilter, AclOperation, AclPatternType, AclPermissionType, AclResourceType, AlterPartitionReassignmentsOptions, ClientQuotaAlteration,
-    ClientQuotaEntity, ClientQuotaFilter, ConfigOp, ConfigResource, ElectionType, ScramCredentialDeletion, ScramCredentialUpsertion,
-    TopicPartition,
+    AclBinding, AclFilter, AclOperation, AclPatternType, AclPermissionType, AclResourceType, AlterPartitionReassignmentsOptions, ClientQuotaAlteration, ClientQuotaEntity, ClientQuotaFilter, ConfigOp,
+    ConfigResource, ElectionType, ScramCredentialDeletion, ScramCredentialUpsertion, TopicPartition,
 };
 use krafka::auth::ScramMechanism;
 use serde::{Deserialize, Serialize};
@@ -342,11 +341,8 @@ impl Admin for KrafkaBackend {
             })
             .map(|(broker, path, d)| match d {
                 Ok(d) => {
-                    let mut replicas: Vec<LogDirReplica> = d
-                        .replicas
-                        .into_iter()
-                        .map(|(tp, r)| LogDirReplica { topic: tp.topic, partition: tp.partition, size: r.size, offset_lag: r.offset_lag, future: r.is_future })
-                        .collect();
+                    let mut replicas: Vec<LogDirReplica> =
+                        d.replicas.into_iter().map(|(tp, r)| LogDirReplica { topic: tp.topic, partition: tp.partition, size: r.size, offset_lag: r.offset_lag, future: r.is_future }).collect();
                     replicas.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.partition.cmp(&b.partition)));
                     LogDir { broker, path, error: None, total_bytes: d.total_bytes, usable_bytes: d.usable_bytes, size: replicas.iter().map(|r| r.size).sum(), replicas }
                 }
@@ -383,12 +379,8 @@ impl Admin for KrafkaBackend {
     async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>> {
         use crate::KafkaBackend;
         let t = self.topics(&[topic.to_string()]).await?.pop().ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
-        let bounds: BTreeMap<i32, (i64, i64)> = t
-            .partitions
-            .iter()
-            .filter(|p| partitions.is_empty() || partitions.contains(&p.id))
-            .filter_map(|p| Some((p.id, (p.start_offset?, p.end_offset?))))
-            .collect();
+        let bounds: BTreeMap<i32, (i64, i64)> =
+            t.partitions.iter().filter(|p| partitions.is_empty() || partitions.contains(&p.id)).filter_map(|p| Some((p.id, (p.start_offset?, p.end_offset?)))).collect();
         if let Some(missing) = partitions.iter().find(|p| !bounds.contains_key(p)) {
             return Err(Error::Invalid(format!("{topic} has no readable partition {missing}")));
         }
@@ -498,12 +490,8 @@ impl Admin for KrafkaBackend {
 
     async fn delete_acl(&self, acl: Acl) -> Result<usize> {
         let b = binding(&acl)?;
-        let filter = AclFilter::for_resource(b.resource_type, b.resource_name)
-            .pattern_type(b.pattern_type)
-            .principal(b.principal)
-            .host(b.host)
-            .operation(b.operation)
-            .permission_type(b.permission_type);
+        let filter =
+            AclFilter::for_resource(b.resource_type, b.resource_name).pattern_type(b.pattern_type).principal(b.principal).host(b.host).operation(b.operation).permission_type(b.permission_type);
         let results = all(self.admin.delete_acls(vec![filter], Default::default()).await.map_err(refused)?)?;
         let mut deleted = 0;
         for (_, r) in results {
@@ -520,10 +508,7 @@ impl Admin for KrafkaBackend {
         let mut users: Vec<ScramUser> = users
             .into_iter()
             .filter_map(|(name, r)| Some((name, r.ok()?)))
-            .map(|(name, c)| ScramUser {
-                name,
-                credentials: c.into_iter().map(|c| ScramCredential { mechanism: c.mechanism.mechanism_name().into(), iterations: c.iterations }).collect(),
-            })
+            .map(|(name, c)| ScramUser { name, credentials: c.into_iter().map(|c| ScramCredential { mechanism: c.mechanism.mechanism_name().into(), iterations: c.iterations }).collect() })
             .collect();
         users.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(users)
@@ -579,7 +564,15 @@ impl Admin for KrafkaBackend {
         };
         let mut partitions: Vec<TransactionPartition> = d.partitions.into_iter().map(|p| TransactionPartition { topic: p.topic, partition: p.partition }).collect();
         partitions.sort_by(|a, b| (&a.topic, a.partition).cmp(&(&b.topic, b.partition)));
-        Ok(TransactionDetail { id: id.into(), state: d.state, producer_id: d.producer_id, producer_epoch: d.producer_epoch, timeout_ms: d.timeout.as_millis() as u64, started: (d.start_time_ms >= 0).then_some(d.start_time_ms), partitions })
+        Ok(TransactionDetail {
+            id: id.into(),
+            state: d.state,
+            producer_id: d.producer_id,
+            producer_epoch: d.producer_epoch,
+            timeout_ms: d.timeout.as_millis() as u64,
+            started: (d.start_time_ms >= 0).then_some(d.start_time_ms),
+            partitions,
+        })
     }
 
     async fn alter_quota(&self, c: QuotaChange) -> Result<()> {

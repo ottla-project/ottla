@@ -289,10 +289,7 @@ mod tests {
         // Flexible: compact string, then tagged fields (tag 0 = topicId, and an unknown tag 9).
         let id: Vec<u8> = (0..16).collect();
         let v4 = [&4i16.to_be_bytes()[..], &7i64.to_be_bytes(), &5i32.to_be_bytes(), &c("m"), &8i64.to_be_bytes(), &[2, 0, 16], &id, &[9, 1, 0xff]].concat();
-        assert_eq!(
-            value(&key, &v4).unwrap(),
-            r#"{"offset":7,"leaderEpoch":5,"metadata":"m","commitTimestamp":8,"topicId":"00010203-0405-0607-0809-0a0b0c0d0e0f"}"#
-        );
+        assert_eq!(value(&key, &v4).unwrap(), r#"{"offset":7,"leaderEpoch":5,"metadata":"m","commitTimestamp":8,"topicId":"00010203-0405-0607-0809-0a0b0c0d0e0f"}"#);
     }
 
     #[test]
@@ -306,10 +303,7 @@ mod tests {
         // Tag 0: present marker, session timeout, one protocol (name, 2 bytes, no tags), no tags.
         let classic = [&[1][..], &3i32.to_be_bytes(), &[2], &c("p"), &[3, 0, 0xff, 0], &[0]].concat();
         let tagged = [&head[..], &[1, 0, classic.len() as u8], &classic].concat();
-        assert_eq!(
-            value(&key, &tagged).unwrap(),
-            format!(r#"{{{fields},"ClassicMemberMetadata":{{"SessionTimeoutMs":3,"SupportedProtocols":[{{"Name":"p","Metadata":"AP8="}}]}}}}"#)
-        );
+        assert_eq!(value(&key, &tagged).unwrap(), format!(r#"{{{fields},"ClassicMemberMetadata":{{"SessionTimeoutMs":3,"SupportedProtocols":[{{"Name":"p","Metadata":"AP8="}}]}}}}"#));
     }
 
     #[test]
@@ -339,7 +333,22 @@ mod tests {
         let d = |part, b: &[u8]| decode(Log::TransactionState, part, b).map(|v| v.to_string());
         assert_eq!(d(Part::Key, &key).unwrap(), r#"{"TransactionLog":{"TransactionalId":"tx"}}"#);
         // Version 1 is flexible: compact array and string, tagged ClientTransactionVersion (tag 2).
-        let v1 = [&1i16.to_be_bytes()[..], &7i64.to_be_bytes(), &1i16.to_be_bytes(), &60000i32.to_be_bytes(), &[1], &[2], &c("t"), &[2], &0i32.to_be_bytes(), &[0], &8i64.to_be_bytes(), &9i64.to_be_bytes(), &[1, 2, 2, 0, 2]].concat();
+        let v1 = [
+            &1i16.to_be_bytes()[..],
+            &7i64.to_be_bytes(),
+            &1i16.to_be_bytes(),
+            &60000i32.to_be_bytes(),
+            &[1],
+            &[2],
+            &c("t"),
+            &[2],
+            &0i32.to_be_bytes(),
+            &[0],
+            &8i64.to_be_bytes(),
+            &9i64.to_be_bytes(),
+            &[1, 2, 2, 0, 2],
+        ]
+        .concat();
         assert_eq!(
             d(Part::Value { key: Some(&key) }, &v1).unwrap(),
             r#"{"ProducerId":7,"ProducerEpoch":1,"TransactionTimeoutMs":60000,"TransactionStatus":1,"TransactionPartitions":[{"Topic":"t","PartitionIds":[0]}],"TransactionLastUpdateTimestampMs":8,"TransactionStartTimestampMs":9,"ClientTransactionVersion":2}"#

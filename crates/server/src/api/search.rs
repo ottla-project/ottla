@@ -89,7 +89,10 @@ mod tests {
     #[test]
     fn ranks_exact_prefix_word_then_anywhere_and_needs_every_term() {
         let t = |s: &str| vec![s.to_string()];
-        assert_eq!([rank("orders", &t("orders")), rank("orders-dlq", &t("orders")), rank("eu.orders", &t("orders")), rank("reorders", &t("orders")), rank("payments", &t("orders"))], [Some(0), Some(1), Some(2), Some(3), None]);
+        assert_eq!(
+            [rank("orders", &t("orders")), rank("orders-dlq", &t("orders")), rank("eu.orders", &t("orders")), rank("reorders", &t("orders")), rank("payments", &t("orders"))],
+            [Some(0), Some(1), Some(2), Some(3), None]
+        );
         let names = ["reorders", "eu.orders", "orders-dlq", "orders", "payments"].map(String::from);
         assert_eq!(pick(names.clone(), |n| n, &t("orders")), ["orders", "orders-dlq", "eu.orders", "reorders"]);
         assert_eq!(pick(names, |n| n, &["ord".to_string(), "dlq".to_string()]), ["orders-dlq"]);

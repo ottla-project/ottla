@@ -269,7 +269,14 @@ pub async fn callback(State(s): State<Arc<AppState>>, Query(q): Query<Callback>)
     let pending = q.state.and_then(|st| o.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&st)).filter(|p| p.expires > now());
     let (Some(p), Some(code), None) = (pending, q.code, q.error) else { return Ok(failed("")) };
     let d = o.discovery().await?;
-    let form = [("grant_type", "authorization_code"), ("code", &code), ("redirect_uri", &o.cfg.redirect_url), ("client_id", &o.cfg.client_id), ("client_secret", &o.cfg.client_secret), ("code_verifier", &p.verifier)];
+    let form = [
+        ("grant_type", "authorization_code"),
+        ("code", &code),
+        ("redirect_uri", &o.cfg.redirect_url),
+        ("client_id", &o.cfg.client_id),
+        ("client_secret", &o.cfg.client_secret),
+        ("code_verifier", &p.verifier),
+    ];
     // GitHub answers form-encoded unless asked for JSON.
     let reply = o.http.post(&d.token_endpoint).header("accept", "application/json").form(&form).send().await.map_err(|e| bad_gateway("token exchange", e))?;
     if !reply.status().is_success() {

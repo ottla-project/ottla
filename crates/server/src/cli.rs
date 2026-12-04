@@ -290,7 +290,12 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
         Command::Topic { name, target } => {
             let c = Client::current()?;
             let v = c.call("GET", &format!("/clusters/{}/topics/{}", c.cluster(&target).await?, seg(&name)), None).await?;
-            show(&target.out, &v, list(&v["partitions"]), &[("PARTITION", "/id"), ("LEADER", "/leader"), ("REPLICAS", "/replicas"), ("ISR", "/isr"), ("START", "/startOffset"), ("END", "/endOffset")])?;
+            show(
+                &target.out,
+                &v,
+                list(&v["partitions"]),
+                &[("PARTITION", "/id"), ("LEADER", "/leader"), ("REPLICAS", "/replicas"), ("ISR", "/isr"), ("START", "/startOffset"), ("END", "/endOffset")],
+            )?;
         }
         Command::Groups { target } => {
             let c = Client::current()?;
@@ -304,7 +309,13 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
         }
         Command::Consume { topic, target, limit, from_beginning, follow, filter, value_serde } => {
             let c = Client::current()?;
-            let mode = if follow { "tailing" } else if from_beginning { "forward" } else { "backward" };
+            let mode = if follow {
+                "tailing"
+            } else if from_beginning {
+                "forward"
+            } else {
+                "backward"
+            };
             let mut query = vec![("mode", mode.to_string()), ("limit", limit.to_string())];
             query.extend(filter.map(|f| ("filter", f)));
             query.extend(value_serde.map(|s| ("valueSerde", s)));

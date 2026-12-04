@@ -207,7 +207,13 @@ pub fn global(cfg: &Config) -> Settings {
                 username_claim: o.username_claim().into(),
                 groups_claim: o.groups_claim().into(),
             }),
-            ldap: ldap.as_ref().map(|l| LdapSettings { url: l.url.clone(), bind_dn: l.bind_dn.clone(), active_directory: l.active_directory, user_base: l.user_base.clone(), group_base: l.group_base.clone() }),
+            ldap: ldap.as_ref().map(|l| LdapSettings {
+                url: l.url.clone(),
+                bind_dn: l.bind_dn.clone(),
+                active_directory: l.active_directory,
+                user_base: l.user_base.clone(),
+                group_base: l.group_base.clone(),
+            }),
         },
     };
     let roles = cfg.roles.iter().map(|r| RoleSettings {

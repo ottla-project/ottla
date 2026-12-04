@@ -55,8 +55,7 @@ impl OauthConfig {
 const REFETCH: Duration = Duration::from_secs(60);
 
 /// Signatures only the issuer can make; a shared-secret algorithm would let anyone who knows a public key sign.
-const ASYMMETRIC: [Algorithm; 9] =
-    [Algorithm::RS256, Algorithm::RS384, Algorithm::RS512, Algorithm::PS256, Algorithm::PS384, Algorithm::PS512, Algorithm::ES256, Algorithm::ES384, Algorithm::EdDSA];
+const ASYMMETRIC: [Algorithm; 9] = [Algorithm::RS256, Algorithm::RS384, Algorithm::RS512, Algorithm::PS256, Algorithm::PS384, Algorithm::PS512, Algorithm::ES256, Algorithm::ES384, Algorithm::EdDSA];
 
 #[derive(Default)]
 struct Keys {

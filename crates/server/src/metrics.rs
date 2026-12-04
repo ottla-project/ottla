@@ -173,7 +173,16 @@ mod tests {
 
     #[test]
     fn renders_families_together_and_escapes_labels() {
-        let up = Cluster { name: "a".into(), up: true, brokers: 3, controller: 1, topics: vec![("t\"x".into(), 2, 1, 0, None)], groups: vec![("g".into(), "share".into(), "Stable".into())], lags: vec![("g".into(), "t".into(), 7)], scraped: [(2, Arc::new(crate::scrape::parse("# TYPE jvm_threads gauge\njvm_threads 9\nio{topic=\"t\",broker=\"x\"} 1\n").into()))].into() };
+        let up = Cluster {
+            name: "a".into(),
+            up: true,
+            brokers: 3,
+            controller: 1,
+            topics: vec![("t\"x".into(), 2, 1, 0, None)],
+            groups: vec![("g".into(), "share".into(), "Stable".into())],
+            lags: vec![("g".into(), "t".into(), 7)],
+            scraped: [(2, Arc::new(crate::scrape::parse("# TYPE jvm_threads gauge\njvm_threads 9\nio{topic=\"t\",broker=\"x\"} 1\n").into()))].into(),
+        };
         let text = render(&[up, Cluster { name: "down".into(), ..Default::default() }]);
         assert!(text.contains("ottla_cluster_up{cluster=\"a\"} 1\nottla_cluster_up{cluster=\"down\"} 0\n"));
         assert!(text.contains("ottla_topic_out_of_sync_replicas{cluster=\"a\",topic=\"t\\\"x\"} 1\n"));

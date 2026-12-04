@@ -21,7 +21,9 @@ use serde::Deserialize;
 pub enum Part<'a> {
     Key,
     /// With the record's key, which says what some values are.
-    Value { key: Option<&'a [u8]> },
+    Value {
+        key: Option<&'a [u8]>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, schemars::JsonSchema)]
@@ -162,7 +164,9 @@ mod tests {
 
     #[test]
     fn encode_is_the_inverse_of_decode() {
-        for (s, text) in [(String, "héllo"), (Base64, "AP8="), (Hex, "00ff"), (Int32, "-2"), (UInt32, "4294967294"), (Int64, "-2"), (UInt64, "18446744073709551615"), (Uuid, "00010203-0405-0607-0809-0a0b0c0d0e0f")] {
+        for (s, text) in
+            [(String, "héllo"), (Base64, "AP8="), (Hex, "00ff"), (Int32, "-2"), (UInt32, "4294967294"), (Int64, "-2"), (UInt64, "18446744073709551615"), (Uuid, "00010203-0405-0607-0809-0a0b0c0d0e0f")]
+        {
             assert_eq!(s.decode(VALUE, &s.encode(text).unwrap()).unwrap(), text, "{s:?}");
         }
         assert!(Int32.encode("x").is_err() && Hex.encode("abc").is_err() && Uuid.encode("00").is_err() && Msgpack.encode("1").is_err());

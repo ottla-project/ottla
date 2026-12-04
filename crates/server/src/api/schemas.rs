@@ -40,10 +40,7 @@ pub async fn detail(State(s): S, a: Access, Path((c, subject)): Path<(String, St
     a.check(&c, Resource::Schema, Action::View, &subject)?;
     let r = s.registry(&c)?;
     let numbers = r.client.versions(&subject).await?;
-    let (versions, compatibility) = tokio::try_join!(
-        try_join_all(numbers.iter().map(async |v| r.client.version(&subject, &v.to_string()).await)),
-        r.client.compatibility(Some(&subject))
-    )?;
+    let (versions, compatibility) = tokio::try_join!(try_join_all(numbers.iter().map(async |v| r.client.version(&subject, &v.to_string()).await)), r.client.compatibility(Some(&subject)))?;
     Ok(Json(Detail { subject, compatibility, versions }))
 }
 

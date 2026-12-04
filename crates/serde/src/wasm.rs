@@ -110,9 +110,13 @@ mod tests {
 
     #[test]
     fn output_outside_memory_or_not_text_is_an_error() {
-        let fixed = |ret: &str, data: &str| format!(r#"(module (memory (export "memory") 1) (data (i32.const 0) "{data}")
+        let fixed = |ret: &str, data: &str| {
+            format!(
+                r#"(module (memory (export "memory") 1) (data (i32.const 0) "{data}")
             (func (export "alloc") (param i32) (result i32) (i32.const 8))
-            (func (export "decode") (param i32 i32 i32) (result i64) (i64.const {ret})))"#);
+            (func (export "decode") (param i32 i32 i32) (result i64) (i64.const {ret})))"#
+            )
+        };
         let p = Plugin::new(&wat::parse_str(fixed("0", "")).unwrap()).unwrap();
         assert_eq!(p.decode(b"x", false), None);
         // 2 bytes at 0: invalid UTF-8; then a length past the end of memory.

@@ -221,14 +221,14 @@ impl Config {
                 o.validate()?;
             }
             for t in tokens {
-                anyhow::ensure!(t.hash.len() == 64 && t.hash.bytes().all(|b| b.is_ascii_hexdigit()), "auth.tokens: hash of {:?} is not a SHA-256 hex digest; create one with `ottla new-token`", t.name);
+                anyhow::ensure!(
+                    t.hash.len() == 64 && t.hash.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "auth.tokens: hash of {:?} is not a SHA-256 hex digest; create one with `ottla new-token`",
+                    t.name
+                );
             }
             for u in users {
-                anyhow::ensure!(
-                    crate::auth::is_argon2id(&u.password_hash),
-                    "auth.users: password_hash of {:?} is not an argon2id hash; create one with `ottla hash-password`",
-                    u.name
-                );
+                anyhow::ensure!(crate::auth::is_argon2id(&u.password_hash), "auth.users: password_hash of {:?} is not an argon2id hash; create one with `ottla hash-password`", u.name);
             }
         }
         Ok(cfg)

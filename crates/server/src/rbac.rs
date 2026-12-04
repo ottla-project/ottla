@@ -124,9 +124,11 @@ impl Rbac {
     }
 
     pub fn allowed(&self, subject: &str, cluster: &str, resource: Resource, action: Action, name: &str) -> bool {
-        self.roles.iter().filter(|r| r.applies(subject, cluster)).flat_map(|r| &r.permissions).any(|p| {
-            p.resource == resource && p.actions.iter().any(|a| a == "*" || a == action.as_str()) && glob(&p.pattern, name)
-        })
+        self.roles
+            .iter()
+            .filter(|r| r.applies(subject, cluster))
+            .flat_map(|r| &r.permissions)
+            .any(|p| p.resource == resource && p.actions.iter().any(|a| a == "*" || a == action.as_str()) && glob(&p.pattern, name))
     }
 }
 
@@ -198,12 +200,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_action() {
-        let role = Role {
-            name: "x".into(),
-            subjects: vec![],
-            clusters: vec![],
-            permissions: vec![Permission { resource: Resource::Topic, actions: vec!["veiw".into()], pattern: any() }],
-        };
+        let role = Role { name: "x".into(), subjects: vec![], clusters: vec![], permissions: vec![Permission { resource: Resource::Topic, actions: vec!["veiw".into()], pattern: any() }] };
         assert!(role.validate().is_err());
     }
 }

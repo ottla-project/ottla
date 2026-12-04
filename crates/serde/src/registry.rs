@@ -201,14 +201,17 @@ mod tests {
         let p = Parsed::new("PROTOBUF", schema, vec![Reference { name: "common.proto".into(), schema: common.into() }]).unwrap();
         let f = p.proto_fields(2).unwrap();
         let row = |f: &ProtoField| (f.name.clone(), f.kind, f.type_name.clone(), f.optional, f.fields.len());
-        assert_eq!(f.iter().map(row).collect::<Vec<_>>(), [
-            ("id".into(), "string", "string".into(), false, 0),
-            ("total".into(), "struct", "common.Money".into(), true, 2),
-            ("parts".into(), "list", "Order".into(), false, 6),
-            ("tags".into(), "map", "map<string, int32>".into(), false, 0),
-            ("state".into(), "enum", "State".into(), false, 0),
-            ("rate".into(), "number", "double".into(), true, 0),
-        ]);
+        assert_eq!(
+            f.iter().map(row).collect::<Vec<_>>(),
+            [
+                ("id".into(), "string", "string".into(), false, 0),
+                ("total".into(), "struct", "common.Money".into(), true, 2),
+                ("parts".into(), "list", "Order".into(), false, 6),
+                ("tags".into(), "map", "map<string, int32>".into(), false, 0),
+                ("state".into(), "enum", "State".into(), false, 0),
+                ("rate".into(), "number", "double".into(), true, 0),
+            ]
+        );
         // The second level is the last one followed.
         assert!(f[2].fields.iter().all(|f| f.fields.is_empty()));
         assert_eq!(Parsed::new("JSON", "{}", vec![]).unwrap().proto_fields(2), None);

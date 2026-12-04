@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use krafka::Kafka;
-use krafka::error::ProtocolErrorKind;
 use krafka::admin::{AdminClient, GroupType, OffsetSpec, TopicPartition};
+use krafka::error::ProtocolErrorKind;
 
 use krafka::producer::{Producer, Record};
 use tokio::sync::OnceCell;
@@ -52,12 +52,8 @@ impl KrafkaBackend {
         let mut names: Vec<String> = by_tp.keys().map(|tp| tp.topic.clone()).collect();
         names.sort_unstable();
         names.dedup();
-        let ends: HashMap<(String, i32), i64> = self
-            .topics(&names)
-            .await?
-            .into_iter()
-            .flat_map(|t| t.partitions.into_iter().filter_map(move |p| Some(((t.name.clone(), p.id), p.end_offset?))))
-            .collect();
+        let ends: HashMap<(String, i32), i64> =
+            self.topics(&names).await?.into_iter().flat_map(|t| t.partitions.into_iter().filter_map(move |p| Some(((t.name.clone(), p.id), p.end_offset?)))).collect();
         let rows = by_tp.into_iter().filter_map(|(tp, r)| Some((tp, r.ok()?))).map(|(tp, o)| {
             let start = (o.start_offset >= 0).then_some(o.start_offset);
             let end = ends.get(&(tp.topic.clone(), tp.partition)).copied();
@@ -85,11 +81,7 @@ fn share_member(m: krafka::admin::ShareGroupMember) -> GroupMember {
 impl KafkaBackend for KrafkaBackend {
     async fn cluster(&self) -> Result<Cluster> {
         let c = self.admin.describe_cluster(Default::default()).await?;
-        let mut brokers: Vec<Broker> = c
-            .brokers
-            .into_iter()
-            .map(|b| Broker { id: b.id, host: b.host, port: b.port, rack: b.rack })
-            .collect();
+        let mut brokers: Vec<Broker> = c.brokers.into_iter().map(|b| Broker { id: b.id, host: b.host, port: b.port, rack: b.rack }).collect();
         brokers.sort_by_key(|b| b.id);
         Ok(Cluster { cluster_id: c.cluster_id, controller_id: c.controller_id, brokers })
     }
@@ -104,14 +96,8 @@ impl KafkaBackend for KrafkaBackend {
         }
         let described = self.admin.describe_topics(names, Default::default()).await?;
         let descs: Vec<_> = described.into_values().filter_map(|r| r.ok()).collect();
-        let tps: Vec<TopicPartition> = descs
-            .iter()
-            .flat_map(|d| d.partitions.iter().map(|p| TopicPartition::new(d.name.clone(), p.partition)))
-            .collect();
-        let (start, end) = tokio::try_join!(
-            self.offsets(&tps, OffsetSpec::Earliest),
-            self.offsets(&tps, OffsetSpec::Latest)
-        )?;
+        let tps: Vec<TopicPartition> = descs.iter().flat_map(|d| d.partitions.iter().map(|p| TopicPartition::new(d.name.clone(), p.partition))).collect();
+        let (start, end) = tokio::try_join!(self.offsets(&tps, OffsetSpec::Earliest), self.offsets(&tps, OffsetSpec::Latest))?;
         let mut topics: Vec<Topic> = descs
             .into_iter()
             .map(|d| {
@@ -120,14 +106,7 @@ impl KafkaBackend for KrafkaBackend {
                     .into_iter()
                     .map(|p| {
                         let tp = TopicPartition::new(d.name.clone(), p.partition);
-                        Partition {
-                            id: p.partition,
-                            leader: p.leader,
-                            replicas: p.replicas,
-                            isr: p.isr,
-                            start_offset: start.get(&tp).copied(),
-                            end_offset: end.get(&tp).copied(),
-                        }
+                        Partition { id: p.partition, leader: p.leader, replicas: p.replicas, isr: p.isr, start_offset: start.get(&tp).copied(), end_offset: end.get(&tp).copied() }
                     })
                     .collect();
                 partitions.sort_by_key(|p| p.id);
@@ -192,20 +171,13 @@ impl KafkaBackend for KrafkaBackend {
                     client_id: m.client_id,
                     host: m.client_host,
                     instance_id: m.instance_id,
-                    assignments: m
-                        .assignment
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|a| Assignment { topic: a.topic_name, partitions: a.partitions })
-                        .collect(),
+                    assignments: m.assignment.unwrap_or_default().into_iter().map(|a| Assignment { topic: a.topic_name, partitions: a.partitions }).collect(),
                     tasks: None,
                 })
                 .collect();
         }
-        let owner: HashMap<(&str, i32), &str> = members
-            .iter()
-            .flat_map(|m| m.assignments.iter().flat_map(move |a| a.partitions.iter().map(move |p| ((a.topic.as_str(), *p), m.member_id.as_str()))))
-            .collect();
+        let owner: HashMap<(&str, i32), &str> =
+            members.iter().flat_map(|m| m.assignments.iter().flat_map(move |a| a.partitions.iter().map(move |p| ((a.topic.as_str(), *p), m.member_id.as_str())))).collect();
         let member_of = |tp: &TopicPartition| owner.get(&(tp.topic.as_str(), tp.partition)).map(|s| s.to_string());
 
         let mut offsets: Vec<GroupOffset> = if share {
@@ -216,14 +188,7 @@ impl KafkaBackend for KrafkaBackend {
             by_tp
                 .into_iter()
                 .filter_map(|(tp, r)| Some((tp, r.ok()?)))
-                .map(|(tp, l)| GroupOffset {
-                    member_id: member_of(&tp),
-                    offset: l.committed_offset,
-                    end_offset: Some(l.end_offset),
-                    lag: l.lag,
-                    topic: tp.topic,
-                    partition: tp.partition,
-                })
+                .map(|(tp, l)| GroupOffset { member_id: member_of(&tp), offset: l.committed_offset, end_offset: Some(l.end_offset), lag: l.lag, topic: tp.topic, partition: tp.partition })
                 .collect()
         };
         offsets.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.partition.cmp(&b.partition)));
@@ -232,12 +197,8 @@ impl KafkaBackend for KrafkaBackend {
 
     async fn messages(&self, topic: &str, q: MessageQuery, tx: Sender<MessageEvent>) -> Result<()> {
         let t = self.topics(&[topic.to_string()]).await?.pop().ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
-        let bounds: Vec<(i32, i64, i64)> = t
-            .partitions
-            .iter()
-            .filter(|p| q.partitions.is_empty() || q.partitions.contains(&p.id))
-            .filter_map(|p| Some((p.id, p.start_offset?, p.end_offset?)))
-            .collect();
+        let bounds: Vec<(i32, i64, i64)> =
+            t.partitions.iter().filter(|p| q.partitions.is_empty() || q.partitions.contains(&p.id)).filter_map(|p| Some((p.id, p.start_offset?, p.end_offset?))).collect();
         let consumer = self.kafka.consumer_without_group().build().await?;
         // Asked through the consumer: the admin client retries "no record that new" until it times out.
         // Partitions with no record that new are left out.

@@ -145,10 +145,7 @@ mod tests {
     fn each_action_on_named_fields_at_any_depth() {
         let m = |ty: &str| value_mask(&format!("[[masking]]\ntype = \"{ty}\"\nfields = [\"card\"]\ntopic_values = \"*\""));
         assert_eq!(m("remove").apply(DOC), r#"{"id":7,"user":{"name":"Kim"},"list":[{"x":true}]}"#);
-        assert_eq!(
-            m("replace").apply(DOC),
-            r#"{"id":7,"card":"***DATA_MASKED***","user":{"card":"***DATA_MASKED***","name":"Kim"},"list":[{"card":"***DATA_MASKED***","x":true}]}"#
-        );
+        assert_eq!(m("replace").apply(DOC), r#"{"id":7,"card":"***DATA_MASKED***","user":{"card":"***DATA_MASKED***","name":"Kim"},"list":[{"card":"***DATA_MASKED***","x":true}]}"#);
         assert_eq!(m("mask").apply(DOC), r#"{"id":7,"card":"Xx-nn","user":{"card":{"n":"n"},"name":"Kim"},"list":[{"card":null,"x":true}]}"#);
     }
 

@@ -132,7 +132,16 @@ impl Acc {
 pub async fn run(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Query(q): Query<Params>) -> R<Analysis> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let limit = q.sample.unwrap_or(DEFAULT_SAMPLE).clamp(1, MAX_SAMPLE);
-    let query = MessageQuery { mode: Mode::Backward, partitions: vec![], seek: None, until: None, limit, filter: None, decode: decoders(Format::default(), Format::default(), s.masks(&c, &name), None), full: false };
+    let query = MessageQuery {
+        mode: Mode::Backward,
+        partitions: vec![],
+        seek: None,
+        until: None,
+        limit,
+        filter: None,
+        decode: decoders(Format::default(), Format::default(), s.masks(&c, &name), None),
+        full: false,
+    };
     let b = s.backend(&c).await?;
     let (tx, mut rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     let topic = name.clone();
@@ -167,7 +176,18 @@ mod tests {
     use super::*;
 
     fn msg(partition: i32, offset: i64, key: Option<&str>, value: Option<&str>) -> Message {
-        Message { partition, offset, timestamp: 3_600_000 + offset, key: key.map(Into::into), value: value.map(Into::into), key_size: key.map_or(0, str::len), value_size: value.map_or(0, str::len), headers: vec![], truncated: false, fallback: false }
+        Message {
+            partition,
+            offset,
+            timestamp: 3_600_000 + offset,
+            key: key.map(Into::into),
+            value: value.map(Into::into),
+            key_size: key.map_or(0, str::len),
+            value_size: value.map_or(0, str::len),
+            headers: vec![],
+            truncated: false,
+            fallback: false,
+        }
     }
 
     #[test]

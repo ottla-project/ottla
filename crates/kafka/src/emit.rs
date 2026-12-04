@@ -106,8 +106,7 @@ pub(crate) async fn one(consumer: &Consumer, topic: &str, partition: i32, offset
 /// Splits what is left of the page evenly over partitions that still have older records,
 /// never asking for more than `want` in total so nothing fetched has to be dropped.
 fn backward_round(upper: &BTreeMap<i32, i64>, spans: &BTreeMap<i32, Span>, want: usize) -> Ranges {
-    let live: Vec<(i32, i64, i64)> =
-        upper.iter().map(|(p, u)| (*p, spans[p].start, *u)).filter(|(_, start, u)| u > start).take(want).collect();
+    let live: Vec<(i32, i64, i64)> = upper.iter().map(|(p, u)| (*p, spans[p].start, *u)).filter(|(_, start, u)| u > start).take(want).collect();
     let per = (want / live.len().max(1)).max(1) as i64;
     live.into_iter().map(|(p, start, u)| (p, (start.max(u - per), u))).collect()
 }
@@ -181,14 +180,7 @@ fn passes(q: &MessageQuery, r: &ConsumerRecord) -> bool {
 
 /// Runs one query to completion. Returns early, without error, when the receiver goes away.
 /// `rate` caps the bytes per second fetched, when set.
-pub(crate) async fn run(
-    consumer: &Consumer,
-    topic: &str,
-    spans: BTreeMap<i32, Span>,
-    q: &MessageQuery,
-    rate: Option<u64>,
-    tx: &Sender<MessageEvent>,
-) -> Result<()> {
+pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, Span>, q: &MessageQuery, rate: Option<u64>, tx: &Sender<MessageEvent>) -> Result<()> {
     let throttle = rate.map(|rate| Throttle { rate, tx });
     let parts: Vec<i32> = spans.keys().copied().collect();
     consumer.assign(topic, parts.clone()).await?;

@@ -266,7 +266,9 @@ pub struct Produced {
 pub enum MessageEvent {
     Message(Message),
     /// Sent while a filtered read scans, so a selective filter still shows progress.
-    Progress { scanned: u64 },
+    Progress {
+        scanned: u64,
+    },
     Done(Done),
     /// Sent by the caller of the read when it fails, so one channel carries the whole outcome.
     Error(String),

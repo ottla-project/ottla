@@ -10,8 +10,8 @@ mod streams;
 
 pub use cache::Cached;
 pub use krafka_backend::KrafkaBackend;
-pub use security::Security;
 use model::*;
+pub use security::Security;
 use tokio::sync::mpsc::Sender;
 
 #[derive(Debug, thiserror::Error)]

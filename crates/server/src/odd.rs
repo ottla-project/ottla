@@ -60,18 +60,26 @@ fn field(oddrn: String, name: &str, parent: Option<&str>, ty: &str, logical: &st
 /// An Avro type: its ODD type, its name, whether a union lets it be null, and the record to descend into.
 fn avro(t: &Value) -> (&'static str, String, bool, Option<&Value>) {
     match t {
-        Value::String(s) => (match s.as_str() {
-            "string" => "TYPE_STRING",
-            "int" | "long" => "TYPE_INTEGER",
-            "float" | "double" => "TYPE_NUMBER",
-            "boolean" => "TYPE_BOOLEAN",
-            "bytes" => "TYPE_BINARY",
-            _ => "TYPE_UNKNOWN",
-        }, s.clone(), s == "null", None),
+        Value::String(s) => (
+            match s.as_str() {
+                "string" => "TYPE_STRING",
+                "int" | "long" => "TYPE_INTEGER",
+                "float" | "double" => "TYPE_NUMBER",
+                "boolean" => "TYPE_BOOLEAN",
+                "bytes" => "TYPE_BINARY",
+                _ => "TYPE_UNKNOWN",
+            },
+            s.clone(),
+            s == "null",
+            None,
+        ),
         Value::Array(branches) => {
             let mut rest = branches.iter().filter(|b| b.as_str() != Some("null"));
             match (rest.next(), rest.next()) {
-                (Some(only), None) => { let (ty, name, _, record) = avro(only); (ty, name, branches.len() > 1, record) }
+                (Some(only), None) => {
+                    let (ty, name, _, record) = avro(only);
+                    (ty, name, branches.len() > 1, record)
+                }
                 _ => ("TYPE_UNION", "union".into(), branches.len() > rest.count() + 2, None),
             }
         }
@@ -242,7 +250,8 @@ pub async fn collect(s: &AppState, cluster: &str, pattern: &str) -> Result<Vec<S
             "metadata": metadata("KafkaTopicExtension", json!({ "partitions": t.partitions.len(), "replication_factor": replicas })),
             "dataset": { "field_list": list },
         })
-    })).await;
+    }))
+    .await;
     let mut out = vec![Source { oddrn: root.clone(), name: format!("Kafka {cluster}"), entities }];
     for (connect, client) in s.connects(cluster).map_err(|_| "no such cluster")? {
         let url = cfg.connect.iter().find(|c| &c.name == connect).map_or("", |c| c.endpoint.url.as_str());
@@ -325,7 +334,14 @@ mod tests {
             {"name":"buyer","type":{"type":"record","name":"Buyer","fields":[{"name":"tags","type":{"type":"array","items":"string"}}]}}]}"#;
         let f = fields("//kafka/cluster/b/topics/orders", false, "AVRO", schema);
         let rows: Vec<_> = f.iter().map(row).collect();
-        let want = [("value", "TYPE_STRUCT", false), ("value/fields/id", "TYPE_INTEGER", false), ("value/fields/note", "TYPE_STRING", true), ("value/fields/at", "TYPE_DATETIME", false), ("value/fields/buyer", "TYPE_STRUCT", false), ("value/fields/buyer/fields/tags", "TYPE_LIST", false)];
+        let want = [
+            ("value", "TYPE_STRUCT", false),
+            ("value/fields/id", "TYPE_INTEGER", false),
+            ("value/fields/note", "TYPE_STRING", true),
+            ("value/fields/at", "TYPE_DATETIME", false),
+            ("value/fields/buyer", "TYPE_STRUCT", false),
+            ("value/fields/buyer/fields/tags", "TYPE_LIST", false),
+        ];
         assert_eq!(rows, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c)));
         assert_eq!(f[5]["parent_field_oddrn"], "//kafka/cluster/b/topics/orders/columns/value/fields/buyer");
         assert_eq!((f[0]["is_value"].as_bool(), f[0].get("parent_field_oddrn")), (Some(true), None));
@@ -335,7 +351,13 @@ mod tests {
     fn json_schema_properties_and_bare_types() {
         let schema = r#"{"type":"object","required":["id"],"properties":{"id":{"type":"integer"},"when":{"type":["string","null"],"format":"date-time"},"in":{"type":"object","properties":{"x":{"type":"number"}}}}}"#;
         let rows: Vec<_> = fields("t", true, "JSON", schema).iter().map(row).collect();
-        let want = [("key", "TYPE_STRUCT", false), ("key/fields/id", "TYPE_INTEGER", false), ("key/fields/when", "TYPE_DATETIME", true), ("key/fields/in", "TYPE_STRUCT", true), ("key/fields/in/fields/x", "TYPE_NUMBER", true)];
+        let want = [
+            ("key", "TYPE_STRUCT", false),
+            ("key/fields/id", "TYPE_INTEGER", false),
+            ("key/fields/when", "TYPE_DATETIME", true),
+            ("key/fields/in", "TYPE_STRUCT", true),
+            ("key/fields/in/fields/x", "TYPE_NUMBER", true),
+        ];
         assert_eq!(rows, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c)));
         assert_eq!(fields("t", true, "AVRO", r#""string""#).iter().map(row).collect::<Vec<_>>(), [("key".to_string(), "TYPE_STRING".to_string(), false)]);
         assert_eq!(fields("t", false, "PROTOBUF", "syntax = \"proto3\";").len(), 1);
@@ -348,7 +370,13 @@ mod tests {
         let mut f = fields("t", false, "PROTOBUF", schema);
         proto_fields(&message, "t/columns/value", false, &mut f);
         let rows: Vec<_> = f.iter().map(row).collect();
-        let want = [("value", "TYPE_STRUCT", false), ("value/fields/id", "TYPE_STRING", false), ("value/fields/at", "TYPE_DATETIME", true), ("value/fields/items", "TYPE_LIST", false), ("value/fields/items/fields/qty", "TYPE_INTEGER", true)];
+        let want = [
+            ("value", "TYPE_STRUCT", false),
+            ("value/fields/id", "TYPE_STRING", false),
+            ("value/fields/at", "TYPE_DATETIME", true),
+            ("value/fields/items", "TYPE_LIST", false),
+            ("value/fields/items/fields/qty", "TYPE_INTEGER", true),
+        ];
         assert_eq!(rows, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c)));
         assert_eq!(f[4]["type"]["logical_type"], "int32");
     }

@@ -126,7 +126,11 @@ pub(crate) struct ClusterRef {
 
 pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
     let visible = s.configs().filter(|c| a.sees_cluster(&c.name));
-    Json(visible.map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some(), connect: !c.connect.is_empty(), ksql: c.ksql.is_some() }).collect())
+    Json(
+        visible
+            .map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some(), connect: !c.connect.is_empty(), ksql: c.ksql.is_some() })
+            .collect(),
+    )
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -212,9 +216,7 @@ pub(crate) async fn topics(State(s): S, a: Access, Path(c): Path<String>, Query(
     let b = s.backend(&c).await?;
     let needle = q.q.to_lowercase();
     let mut names = b.topic_names().await?;
-    names.retain(|n| {
-        (q.internal || !n.starts_with("__")) && n.to_lowercase().contains(&needle) && a.allowed(&c, Resource::Topic, Action::View, n)
-    });
+    names.retain(|n| (q.internal || !n.starts_with("__")) && n.to_lowercase().contains(&needle) && a.allowed(&c, Resource::Topic, Action::View, n));
     names.sort();
     let total = names.len();
     let size = q.size.unwrap_or(50).clamp(1, 500);
@@ -388,12 +390,7 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
 
 /// Server-sent events: `message` per record, then `done` (bounded modes) or `error`.
 /// Closing the connection stops the read.
-async fn messages(
-    State(s): S,
-    a: Access,
-    Path((c, name)): Path<(String, String)>,
-    Query(mut q): Query<MessagesQuery>,
-) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+async fn messages(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Query(mut q): Query<MessagesQuery>) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
@@ -432,12 +429,7 @@ struct SerdeQuery {
     value_serde: Format,
 }
 
-async fn message(
-    State(s): S,
-    a: Access,
-    Path((c, name, partition, offset)): Path<(String, String, i32, i64)>,
-    Query(q): Query<SerdeQuery>,
-) -> R<Message> {
+async fn message(State(s): S, a: Access, Path((c, name, partition, offset)): Path<(String, String, i32, i64)>, Query(q): Query<SerdeQuery>) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
     let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name), registry.as_ref());

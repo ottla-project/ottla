@@ -13,17 +13,34 @@ pub struct Security {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "mechanism", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Sasl {
-    Plain { username: String, password: String },
+    Plain {
+        username: String,
+        password: String,
+    },
     #[serde(rename = "scram-sha-256")]
-    ScramSha256 { username: String, password: String },
+    ScramSha256 {
+        username: String,
+        password: String,
+    },
     #[serde(rename = "scram-sha-512")]
-    ScramSha512 { username: String, password: String },
+    ScramSha512 {
+        username: String,
+        password: String,
+    },
     /// Exactly one source. A file or command is read again whenever the client needs a token,
     /// which covers projected workload-identity tokens and CLIs such as `gcloud auth print-access-token`.
-    Oauthbearer { token: Option<String>, token_file: Option<String>, token_command: Option<String> },
+    Oauthbearer {
+        token: Option<String>,
+        token_file: Option<String>,
+        token_command: Option<String>,
+    },
     /// Static keys, or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN` from the environment
     /// (read again on every connection, so rotated credentials are picked up). Always over TLS.
-    AwsMskIam { region: String, access_key_id: Option<String>, secret_access_key: Option<String> },
+    AwsMskIam {
+        region: String,
+        access_key_id: Option<String>,
+        secret_access_key: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -79,9 +96,7 @@ impl Security {
             Some(Sasl::ScramSha512 { username, password }) => AuthConfig::sasl_scram_sha512(username, password),
             Some(Sasl::Oauthbearer { token, token_file, token_command }) => match (token, token_file, token_command) {
                 (Some(t), None, None) => AuthConfig::sasl_oauthbearer(t),
-                (None, file, command) if file.is_some() != command.is_some() => {
-                    AuthConfig::sasl_oauthbearer_provider(move || token_from(file.clone(), command.clone()))
-                }
+                (None, file, command) if file.is_some() != command.is_some() => AuthConfig::sasl_oauthbearer_provider(move || token_from(file.clone(), command.clone())),
                 _ => return Err("sasl: give exactly one of token, token_file, token_command".into()),
             },
             Some(Sasl::AwsMskIam { region, access_key_id, secret_access_key }) => {

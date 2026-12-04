@@ -220,12 +220,16 @@ mod tests {
 
     #[test]
     fn byte_rates_come_from_a_rate_or_from_counter_growth() {
-        let direct = parse("kafka_server_BrokerTopicMetrics_OneMinuteRate{name=\"BytesInPerSec\"} 10\nkafka_server_BrokerTopicMetrics_OneMinuteRate{name=\"BytesInPerSec\",topic=\"t\"} 4\nkafka_server_BrokerTopicMetrics_OneMinuteRate{name=\"ReplicationBytesInPerSec\"} 99\nkafka_server_BrokerTopicMetrics_FifteenMinuteRate{name=\"BytesOutPerSec\"} 7\n");
+        let direct = parse(
+            "kafka_server_BrokerTopicMetrics_OneMinuteRate{name=\"BytesInPerSec\"} 10\nkafka_server_BrokerTopicMetrics_OneMinuteRate{name=\"BytesInPerSec\",topic=\"t\"} 4\nkafka_server_BrokerTopicMetrics_OneMinuteRate{name=\"ReplicationBytesInPerSec\"} 99\nkafka_server_BrokerTopicMetrics_FifteenMinuteRate{name=\"BytesOutPerSec\"} 7\n",
+        );
         let m = rates(direct, Instant::now(), None);
         assert_eq!((m.bytes_in_per_sec, m.bytes_out_per_sec), (Some(10.0), None));
 
         let t0 = Instant::now();
-        let counters = |i: u32, o: u32| parse(&format!("kafka_server_brokertopicmetrics_bytesin_total {i}\nkafka_server_brokertopicmetrics_bytesout_total {o}\nkafka_server_brokertopicmetrics_bytesin_total{{topic=\"t\"}} 1\n"));
+        let counters = |i: u32, o: u32| {
+            parse(&format!("kafka_server_brokertopicmetrics_bytesin_total {i}\nkafka_server_brokertopicmetrics_bytesout_total {o}\nkafka_server_brokertopicmetrics_bytesin_total{{topic=\"t\"}} 1\n"))
+        };
         let first = rates(counters(100, 500), t0, None);
         assert_eq!((first.bytes_in_per_sec, first.bytes_out_per_sec), (None, None));
         let second = rates(counters(160, 20), t0 + Duration::from_secs(30), Some(&first));
