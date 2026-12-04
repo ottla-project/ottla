@@ -30,6 +30,20 @@
 - [ ] 실제 IdP가 서명한 OAUTHBEARER 토큰
 - [ ] Cognito·Google·GitHub 로그인
 
+### UI 개선 후보 (2026-12-04 브라우저 점검, 1024×763)
+- [ ] 페이지별 문서 제목 (지금은 모든 화면이 `ottla`)
+- [ ] 없는 토픽·클러스터: 탭·Add partitions/Purge/Delete·사이드바를 숨기고 Not found 화면으로
+- [ ] ACLs: authorizer 없는 브로커에서 원문 오류 대신 안내 문구, Create ACL 비활성
+- [ ] 메시지 행 펼침의 키보드 접근 (`<tr onClick>`뿐, 포커스·Enter 없음)
+- [ ] Consumer groups 목록: 검색·타입/상태 필터·페이징 (토픽 목록에는 있음)
+- [ ] 메시지 도구줄: 컨트롤 11개가 3줄로 접힘, Columns 버튼 글자 세로 정렬 어긋남
+- [ ] 넘침: Settings의 Clusters 표(오른쪽 열 잘림), 브로커 설정 Value 열·`static broker` 배지 줄바꿈, Produce의 체크박스 라벨 줄바꿈
+- [ ] 설정 값 단위 힌트 (`86400000` → 1 d, 바이트, Long.MAX → 제한 없음), Create topic의 Retention 입력도
+- [ ] 그래프: 시작 직후 첫 표본을 바로 떠서 "Collecting samples…" 시간 줄이기
+- [ ] 토픽 Overview의 Messages는 오프셋 차이(921)라 실제 건수(920)와 다름, 라벨·툴팁
+- [ ] 좁은 화면: 반응형 없음 (390px에서 사이드바가 절반 차지). 데스크톱 전용이면 결정에 기록
+- [ ] 로그인 화면이 비밀번호 관리자 확장과 충돌하는지 실제 브라우저에서 확인 (자동화 도구에서만 막혔을 수 있음)
+
 ### 알려진 공백
 - [ ] SCRAM 비밀번호 SASLprep (지금은 ASCII만)
 - [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
