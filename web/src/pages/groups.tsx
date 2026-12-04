@@ -4,6 +4,7 @@ import { del, enc, get, type Group, type GroupDetail, type GroupLag, type Member
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
 import { Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
+import { instant, zone } from '../zone';
 
 const STATE: Record<string, Status> = {
   Stable: 'success', Empty: 'neutral', Dead: 'neutral',
@@ -167,7 +168,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
     e.preventDefault();
     setResult(undefined);
     const ok = await task.run(async () => {
-      const v = to() === 'timestamp' ? new Date(value()).getTime() : Number(value());
+      const v = to() === 'timestamp' ? instant(value()) : Number(value());
       if (needsValue() && Number.isNaN(v)) throw new Error('Enter a value.');
       const body = { topic: topic().trim(), partitions: partitions().split(',').filter((s) => s.trim()).map(Number), to: to(), value: needsValue() ? v : undefined };
       setResult(await post<Record<string, number>>(props.path + '/offsets', body));
@@ -200,7 +201,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
         </select>
       </Field>
       <Show when={needsValue()}>
-        <Field label={to() === 'timestamp' ? 'Time' : to() === 'shift' ? 'Records (negative rewinds)' : 'Offset'}>
+        <Field label={to() === 'timestamp' ? `Time (${zone()})` : to() === 'shift' ? 'Records (negative rewinds)' : 'Offset'}>
           <Show when={to() === 'timestamp'} fallback={<input type="number" required value={value()} onInput={(e) => setValue(e.currentTarget.value)} />}>
             <input type="datetime-local" step="1" required value={value()} onInput={(e) => setValue(e.currentTarget.value)} />
           </Show>

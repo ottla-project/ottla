@@ -38,6 +38,12 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(row).toContainText('source=e2e');
   await expect(page.getByText('1 messages')).toBeVisible();
 
+  // Times read in UTC until the top bar switches them to the browser's zone.
+  await expect(row).toContainText(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/);
+  await page.getByRole('button', { name: 'Time zone: UTC' }).click();
+  await expect(row).toContainText(/\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d/);
+  await page.getByRole('button', { name: /Time zone: [+-]/ }).click();
+
   // The row opens from the keyboard too.
   await row.focus();
   await page.keyboard.press('Enter');

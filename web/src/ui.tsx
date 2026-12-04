@@ -82,11 +82,7 @@ export function Empty(props: { children: JSX.Element }) {
 
 export const num = (n: number | null | undefined) => (n == null ? '–' : n.toLocaleString('en-US'));
 
-export function time(ms: number) {
-  const d = new Date(ms);
-  const p = (n: number, w = 2) => String(n).padStart(w, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
-}
+export { time } from './zone';
 
 /** Side panel for a short task that should not leave the list behind it. */
 export function Drawer(props: { title: string; onClose: () => void; children: JSX.Element }) {
