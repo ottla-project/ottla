@@ -330,7 +330,14 @@ pub async fn apply(State(shared): State<Shared>, a: Access, Json(b): Json<Config
     let current = shared.get();
     editor(&current, &a, "edit")?;
     let bad = |e: anyhow::Error| ApiError::bad_request(format!("{e:#}"));
-    let next = AppState::new(Config::from_text(&b.text).map_err(bad)?).map_err(bad)?;
+    let cfg = Config::from_text(&b.text).map_err(bad)?;
+    // The same bar as the check, held here so nothing gets around it: a cluster that does not answer keeps the file out.
+    let down = futures_util::future::join_all(cfg.clusters.iter().map(async |c| reach(c).await.map(|e| format!("{}: {e}", c.name)))).await;
+    let down: Vec<String> = down.into_iter().flatten().collect();
+    if !down.is_empty() {
+        return Err(ApiError::bad_request(format!("not reachable: {}", down.join("; "))));
+    }
+    let next = AppState::new(cfg).map_err(bad)?;
     let path = Config::path();
     let io = |e: std::io::Error| ApiError::bad_request(format!("{}: {e}", path.display()));
     let tmp = path.with_extension("toml.tmp");

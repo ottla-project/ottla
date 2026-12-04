@@ -44,8 +44,8 @@
 - [ ] 좁은 화면: 반응형 없음 (390px에서 사이드바가 절반 차지). 데스크톱 전용이면 결정에 기록
 - [ ] 로그인 화면이 비밀번호 관리자 확장과 충돌하는지 실제 브라우저에서 확인 (자동화 도구에서만 막혔을 수 있음)
 
-### 구문 강조·편집 검증 (2026-12-04 결정, 미착수)
-- 하이라이터: `@pierre/highlights` 0.6.0 고정(베타), `/core` + JSON·TOML·Protobuf·SQL만 (약 50 kB gzip). WASM은 코드 화면을 처음 열 때 로드, 실패하면 색 없이 표시. CEL은 내장 렉서가 없어 강조 생략
+### 구문 강조·편집 검증 (2026-12-04 결정·구현)
+- 하이라이터: `@pierre/highlights` 0.6.0 고정(베타), `/core` + JSON·TOML·Protobuf·SQL만 (gzip 37 kB). WASM은 코드 화면을 처음 열 때 로드, 실패하면 색 없이 표시. CEL은 내장 렉서가 없어 강조 생략
 - 화면에 입히기: CSS Custom Highlight API. 편집기는 `<textarea>` → `contenteditable="plaintext-only"`
 - 검증은 서버의 실제 파서가 판정. 문법 오류는 제출 차단, 스키마 호환성 위반은 경고
 - [x] 구문 색 토큰: `DESIGN.md`의 "Syntax", `app.css`의 `--syn-*` (문자열·숫자·키워드·주석; 키는 `ink`, 오류는 `danger` 물결 밑줄)
@@ -53,7 +53,7 @@
 - [x] 편집기 컴포넌트 `CodeInput`(`contenteditable="plaintext-only"`, Tab은 공백 2칸, `required`·오류 메시지는 숨은 textarea의 폼 검증으로, 오류 범위는 `syn-error` 밑줄): 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장. Chromium에서 입력·Enter·Tab·붙여넣기·실행 취소 확인, `required`와 Firefox·Safari는 미확인
 - [x] JSON 편집: `JSON.parse` 실패 시 제출 차단, 사유는 필드 아래에, 오류 문자에 밑줄(위치는 `jsonErrorAt`이 직접 찾음 — V8은 위치를 자주 생략). 커넥터 설정, 스키마 등록(Avro·JSON Schema), 발행(Schema Registry·Protobuf files serde일 때). 발행 화면만 브라우저 테스트
 - [x] 서버 검증: `POST /clusters/{c}/schema-parse`(참조까지 받아 `Parsed::new`), `POST /filter/check`(CEL 컴파일), `POST /clusters/{c}/connect/{connect}/validate`(워커의 `config/validate`, 오류 있는 항목만). 화면: 스키마 등록은 입력이 멈추면 검사해 제출 차단, 필터는 Run 차단, 커넥터는 생성·저장 전에 검증. Redpanda SR·cp-kafka-connect 7.9로 API 확인, 필터만 브라우저 테스트. 호환성 위반 경고는 기존 Check compatibility 버튼 그대로
-- [ ] Settings: 현재 텍스트가 Check(파싱 + 클러스터 연결)를 통과해야 Save 가능, 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화
+- [x] Settings: 현재 텍스트가 Check(파싱 + 클러스터 연결)를 통과해야 Save 가능. 서버의 `PUT /settings/config`도 응답 없는 클러스터가 있으면 400이라 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화. 브라우저 테스트로 확인
 
 ### 알려진 공백
 - [ ] SCRAM 비밀번호 SASLprep (지금은 ASCII만)
