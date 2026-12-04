@@ -173,7 +173,7 @@ export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | 
 
 export type Series = { intervalSecs: number; points: Point[] };
 
-export type Settings = { listen: string; dynamicConfig: boolean; auth: AuthSettings; roles: RoleSettings[]; stats: StatsSettings; odd: OddSettings | null; metrics: PushSettings; audit: AuditSettings; clusters: ClusterSettings[] };
+export type Settings = { listen: string; dynamicConfig: boolean; auth: AuthSettings; roles: RoleSettings[]; stats: StatsSettings; odd: OddSettings | null; metrics: PushSettings; audit: AuditSettings; mcpWrite: boolean; clusters: ClusterSettings[] };
 
 export type Sizes = { min: number; max: number; sum: number };
 

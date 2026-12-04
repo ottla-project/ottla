@@ -110,7 +110,10 @@ bootstrap = "localhost:9092"
 # name = "bot"                       # acts as user:bot in roles
 # hash = "<sha-256 hex>"
 #
-# MCP: POST /mcp (Streamable HTTP), read-only tools under the caller's roles.
+# MCP: POST /mcp (Streamable HTTP); tools run under the caller's roles. Read-only unless:
+# [mcp]
+# write = true                       # adds create_topic, produce_message, alter_topic_config,
+#                                    # reset_consumer_group_offsets (nothing that deletes)
 #
 # Overview graphs come from sampling each cluster; a day is kept in memory.
 # [stats]

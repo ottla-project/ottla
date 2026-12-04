@@ -7383,6 +7383,10 @@
           "audit": {
             "$ref": "#/components/schemas/AuditSettings"
           },
+          "mcpWrite": {
+            "type": "boolean",
+            "description": "Whether MCP offers the tools that change things."
+          },
           "clusters": {
             "type": "array",
             "items": {
@@ -7400,6 +7404,7 @@
           "odd",
           "metrics",
           "audit",
+          "mcpWrite",
           "clusters"
         ]
       },

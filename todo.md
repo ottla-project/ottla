@@ -6,7 +6,7 @@
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
 ## 다음 세션에서 이어서
-- 남은 것은 아래 체크되지 않은 항목뿐: 실제 클라우드 인증 검증, OpenAPI, streams 그룹, Protobuf file serde·WASM 플러그인, 메트릭 스크래핑, LDAP, 동적 설정 편집, ODD
+- 남은 것: MCP OAuth(방식 결정), 외부 계정이 필요한 검증(실제 MSK·AD·IdP 서명 토큰·Cognito/Google/GitHub), Helm 차트의 클러스터 설치, CI에서의 브라우저 테스트 실행 확인
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -112,7 +112,8 @@
 - [x] 역할 추출기: `[auth.oidc] provider` = cognito(`cognito:groups`)·google(`hd` 도메인)·github(조직·`조직/팀`, OAuth + API), LDAP·AD는 `[auth.ldap]`. GitHub는 모의 API 테스트, 세 공급자 모두 실제 서비스로는 미검증
 - [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
 - [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API와 브라우저 테스트(`web/e2e/settings.spec.ts`)로 확인. 인증(`[auth]`)이 꺼져 있으면 편집 거부
-- [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)
+- [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종. 쓰기 도구 4종(`create_topic`·`produce_message`·`alter_topic_config`·`reset_consumer_group_offsets`, 삭제류 없음)은 `[mcp] write = true`일 때만; 로컬 4.1에서 호출·권한 거부·끄기 확인
+- [ ] MCP OAuth: 방식 결정 필요 (IdP 액세스 토큰을 JWKS로 검증하는 리소스 서버 vs 자체 인가 서버). 지금 `oidc.rs`는 JWT 서명을 검증하지 않는다
 - [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema는 중첩까지, Protobuf는 루트만), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)
 

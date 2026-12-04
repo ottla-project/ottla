@@ -126,6 +126,7 @@ export function Settings() {
             <Show when={s().auth.tokens}><tr><th>API tokens</th><td class="mono">{s().auth.tokens!.join(', ') || '–'}</td></tr></Show>
             <tr><th>Stats sampling</th><td>{s().stats.intervalSecs ? `every ${s().stats.intervalSecs} s` : 'off'}</td></tr>
             <Show when={s().odd}>{(o) => <tr><th>OpenDataDiscovery</th><td><span class="mono">{o().url}</span> · topics <span class="mono">{o().topics}</span> · {o().intervalSecs ? `every ${o().intervalSecs} s` : 'off'}</td></tr>}</Show>
+            <tr><th>MCP</th><td>{s().mcpWrite ? 'read and write tools' : 'read-only tools'}</td></tr>
             <tr><th>Audit</th><td>{[s().audit.console && 'log', s().audit.topic && `topic ${s().audit.cluster}/${s().audit.topic}`].filter(Boolean).join(' · ') || 'off'}</td></tr>
           </tbody>
         </table>

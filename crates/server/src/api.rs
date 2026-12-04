@@ -24,7 +24,7 @@ mod connect;
 mod export;
 mod ksql;
 pub(crate) mod openapi;
-mod produce;
+pub(crate) mod produce;
 pub(crate) mod schemas;
 mod search;
 pub(crate) mod settings;

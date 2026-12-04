@@ -96,6 +96,8 @@ pub struct AppState {
     pub stats_interval: Duration,
     pub push: crate::push::PushConfig,
     pub odd: Option<crate::odd::OddConfig>,
+    /// Whether MCP offers the tools that change things.
+    pub mcp_write: bool,
     /// What the Settings page shows, minus the clusters.
     pub settings: crate::api::settings::Settings,
 }
@@ -117,7 +119,7 @@ impl AppState {
             history: History::default(),
             scraped: Mutex::default(),
         }).collect();
-        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, odd: cfg.odd, settings })
+        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, odd: cfg.odd, mcp_write: cfg.mcp.write, settings })
     }
 
     fn adopt(&self, old: &AppState) {

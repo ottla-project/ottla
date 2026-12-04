@@ -21,6 +21,8 @@ pub struct Config {
     #[serde(default)]
     pub metrics: crate::push::PushConfig,
     pub odd: Option<crate::odd::OddConfig>,
+    #[serde(default)]
+    pub mcp: McpConfig,
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,
@@ -129,6 +131,14 @@ impl Default for StatsConfig {
     fn default() -> Self {
         Self { interval_secs: 60 }
     }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct McpConfig {
+    /// Also offer the tools that change things: create a topic, produce, alter a topic's config,
+    /// reset a group's offsets. Each still needs the caller's role to allow it.
+    pub write: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]

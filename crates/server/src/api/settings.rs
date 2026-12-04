@@ -180,6 +180,8 @@ pub struct Settings {
     odd: Option<OddSettings>,
     metrics: PushSettings,
     audit: AuditSettings,
+    /// Whether MCP offers the tools that change things.
+    mcp_write: bool,
     /// The ones the caller may view the application config of.
     clusters: Vec<ClusterSettings>,
 }
@@ -224,6 +226,7 @@ pub fn global(cfg: &Config) -> Settings {
             remote_write: cfg.metrics.remote_write.as_ref().map(|e| e.url.clone()),
         },
         audit: AuditSettings { console: cfg.audit.console.unwrap_or(true), cluster: cfg.audit.cluster.clone(), topic: cfg.audit.topic.clone() },
+        mcp_write: cfg.mcp.write,
         clusters: vec![],
     }
 }
