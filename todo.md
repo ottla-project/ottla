@@ -35,7 +35,7 @@
 - [x] 없는 토픽·그룹·클러스터: 제목과 오류만 표시 (탭·동작 버튼·클러스터 메뉴·검색 숨김). 스키마·커넥터·브로커·트랜잭션 상세는 동작 버튼이 로딩 뒤에만 나오는지 미확인
 - [x] ACLs: authorizer 없는 브로커에서는 안내 문구만 (검색·Create ACL 숨김)
 - [x] 메시지 행 펼침의 키보드 접근: Tab으로 포커스, Enter·Space로 펼침 (로그 디렉터리 행도)
-- [ ] Consumer groups 목록: 검색·타입/상태 필터·페이징 (토픽 목록에는 있음)
+- [x] Consumer groups 목록: 검색·타입/상태 필터·페이징 (브라우저에서 처리, 조건은 URL에)
 - [ ] 메시지 도구줄: 컨트롤 11개가 3줄로 접힘, Columns 버튼 글자 세로 정렬 어긋남
 - [ ] 넘침: Settings의 Clusters 표(오른쪽 열 잘림), 브로커 설정 Value 열·`static broker` 배지 줄바꿈, Produce의 체크박스 라벨 줄바꿈
 - [ ] 설정 값 단위 힌트 (`86400000` → 1 d, 바이트, Long.MAX → 제한 없음), Create topic의 Retention 입력도

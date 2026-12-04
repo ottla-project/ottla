@@ -3,7 +3,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js'
 import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
+import { Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
 
 const STATE: Record<string, Status> = {
   Stable: 'success', Empty: 'neutral', Dead: 'neutral',
@@ -14,8 +14,27 @@ function State(props: { state: string | null }) {
   return <Mark status={STATE[props.state ?? ''] ?? 'neutral'}>{props.state ?? 'Unknown'}</Mark>;
 }
 
+const SIZE = 50;
+
 export function Groups() {
   const params = useParams();
+  const [sp, setSp] = useSearch();
+  const page = () => Number(sp().get('page') ?? 0);
+  const type = (g: Group) => g.groupType ?? 'unknown';
+  const state = (g: Group) => g.state ?? 'Unknown';
+  const values = (of: (g: Group) => string) => [...new Set(groups().map(of))].sort();
+  // The broker returns every group at once, so the filters and pages are cut here.
+  const shown = () => {
+    const words = (sp().get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    const pick = (key: string, of: (g: Group) => string) => (g: Group) => !sp().get(key) || of(g) === sp().get(key);
+    return groups().filter((g) => words.every((w) => g.id.toLowerCase().includes(w))).filter(pick('type', type)).filter(pick('state', state));
+  };
+  const select = (key: string, all: string, of: (g: Group) => string) => (
+    <select aria-label={all} value={sp().get(key) ?? ''} onChange={(e) => setSp({ [key]: e.currentTarget.value || undefined, page: undefined })}>
+      <option value="">{all}</option>
+      <For each={values(of)}>{(v) => <option value={v}>{v}</option>}</For>
+    </select>
+  );
   const groups = createMemo(() => get<Group[]>(`/clusters/${enc(params.c!)}/groups`));
   // Lag costs a request round per group, so it loads beside the list instead of holding it up.
   const lags = createMemo(() => get<Record<string, GroupLag>>(`/clusters/${enc(params.c!)}/group-lags`));
@@ -23,14 +42,20 @@ export function Groups() {
     <Page crumbs={params.c} title="Consumer groups">
       <Load>
         <Show when={groups().length} fallback={<Empty>No consumer groups. They appear when a client joins one.</Empty>}>
+          <div class="row">
+            <input type="search" placeholder="Search name" aria-label="Search name" style={{ width: '260px' }} value={sp().get('q') ?? ''} onInput={(e) => setSp({ q: e.currentTarget.value || undefined, page: undefined })} />
+            {select('type', 'All types', type)}
+            {select('state', 'All states', state)}
+          </div>
+          <Show when={shown().length} fallback={<Empty>No groups match.</Empty>}>
           <table>
             <thead><tr><th>Group</th><th>Type</th><th>State</th><th class="num">Lag</th><th class="num">Coordinator</th></tr></thead>
             <tbody>
-              <For each={groups()}>
+              <For each={shown().slice(page() * SIZE, (page() + 1) * SIZE)}>
                 {(g) => (
                   <tr>
                     <td><a href={`/c/${enc(params.c!)}/groups/${enc(g.id)}`}>{g.id}</a></td>
-                    <td><Mark>{g.groupType ?? 'unknown'}</Mark></td>
+                    <td><Mark>{type(g)}</Mark></td>
                     <td><State state={g.state} /></td>
                     <td class="num"><Errored fallback={() => '–'}><Loading fallback="…">{num(lags()[g.id]?.lag)}</Loading></Errored></td>
                     <td class="num">{g.coordinator}</td>
@@ -39,6 +64,10 @@ export function Groups() {
               </For>
             </tbody>
           </table>
+          <Show when={shown().length > SIZE}>
+            <Pager page={page()} size={SIZE} shown={Math.min(SIZE, shown().length - page() * SIZE)} total={shown().length} onPage={(p) => setSp({ page: p ? String(p) : undefined })} />
+          </Show>
+          </Show>
         </Show>
       </Load>
     </Page>

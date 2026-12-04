@@ -1,6 +1,6 @@
-import { useLinkState, useParams } from '@solidjs/router';
+import { useLinkState, useLocation, useNavigate, useParams } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import { createEffect, createSignal, Errored, For, Loading, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 
 /** Anchor with an `active` class; `end` limits it to the exact path. */
 export function Link(props: { href: string; end?: boolean; children: JSX.Element }) {
@@ -157,6 +157,30 @@ export function Confirm(props: { title: string; children?: JSX.Element; expect?:
           <button type="submit" class="danger" disabled={task.busy() || (!!props.expect && typed() !== props.expect)}>{props.action}</button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** List state kept in the URL, so a filtered view can be shared; `undefined` drops a parameter. */
+export function useSearch() {
+  const loc = useLocation();
+  const nav = useNavigate();
+  const sp = createMemo(() => new URLSearchParams(loc.search));
+  const set = (patch: Record<string, string | undefined>) => {
+    const next = new URLSearchParams(loc.search);
+    for (const [k, v] of Object.entries(patch)) v === undefined ? next.delete(k) : next.set(k, v);
+    nav(loc.pathname + (next.size ? '?' + next : ''), { replace: true, scroll: false });
+  };
+  return [sp, set] as const;
+}
+
+/** Position in a paged list, and the buttons that move it. */
+export function Pager(props: { page: number; size: number; shown: number; total: number; onPage: (page: number) => void }) {
+  return (
+    <div class="row end">
+      <span class="meta">{num(props.page * props.size + 1)}–{num(props.page * props.size + props.shown)} / {num(props.total)}</span>
+      <button disabled={props.page === 0} onClick={() => props.onPage(props.page - 1)}>Previous</button>
+      <button disabled={(props.page + 1) * props.size >= props.total} onClick={() => props.onPage(props.page + 1)}>Next</button>
     </div>
   );
 }

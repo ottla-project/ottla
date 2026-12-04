@@ -1,7 +1,7 @@
-import { useLocation, useNavigate, useParams } from '@solidjs/router';
+import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { enc, get, type Page as Paged, post, type TopicSummary } from '../api';
-import { Drawer, Empty, Field, Load, Mark, Notice, num, Page, useReload, useTask } from '../ui';
+import { Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, useReload, useSearch, useTask } from '../ui';
 
 function Create(props: { c: string; onClose: () => void; onDone: (name: string) => void }) {
   const [name, setName] = createSignal('');
@@ -53,17 +53,10 @@ const SIZE = 50;
 
 export function Topics() {
   const params = useParams();
-  const loc = useLocation();
   const nav = useNavigate();
-  // List state lives in the URL so a filtered view can be shared.
-  const sp = createMemo(() => new URLSearchParams(loc.search));
+  const [sp, setSp] = useSearch();
   const page = () => Number(sp().get('page') ?? 0);
   const internal = () => sp().get('internal') === '1';
-  const setSp = (patch: Record<string, string | undefined>) => {
-    const next = new URLSearchParams(loc.search);
-    for (const [k, v] of Object.entries(patch)) v === undefined ? next.delete(k) : next.set(k, v);
-    nav(loc.pathname + (next.size ? '?' + next : ''), { replace: true, scroll: false });
-  };
   const [version, reload] = useReload();
   const [creating, setCreating] = createSignal(false);
   const topics = createMemo(() =>
@@ -114,11 +107,7 @@ export function Topics() {
               </For>
             </tbody>
           </table>
-          <div class="row" style={{ 'justify-content': 'flex-end', 'margin-top': '8px' }}>
-            <span class="meta">{num(page() * SIZE + 1)}–{num(page() * SIZE + topics().items.length)} / {num(topics().total)}</span>
-            <button disabled={page() === 0} onClick={() => setSp({ page: page() > 1 ? String(page() - 1) : undefined })}>Previous</button>
-            <button disabled={(page() + 1) * SIZE >= topics().total} onClick={() => setSp({ page: String(page() + 1) })}>Next</button>
-          </div>
+          <Pager page={page()} size={SIZE} shown={topics().items.length} total={topics().total} onPage={(p) => setSp({ page: p ? String(p) : undefined })} />
         </Show>
       </Load>
     </Page>
