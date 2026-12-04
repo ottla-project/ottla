@@ -141,6 +141,7 @@
 
 ## 6. 연동
 - [x] Kafka Connect: 커넥터 목록·상세·생성·설정·일시정지/재개/정지/재시작·태스크 재시작·삭제, 플러그인, 비밀 값 마스킹 (cp-kafka-connect 7.9에서 확인)
+  - [x] Debezium: `ottla-connect`에 PostgreSQL 커넥터 2.7.4 설치, `ottla-pg`(Postgres 15, `wal_level=logical`, `ottla-redpanda`의 네트워크)의 `orders` 테이블을 `pg-orders` 커넥터로 수집. ottla로 생성 → 상태·태스크·Topics 탭(`dbz.public.orders`)·`database.password` 마스킹, 변경 이벤트(r·u·d·tombstone) 조회와 CEL 필터(`value.op == "u"`) 확인
 - [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
 - [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
 - [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율), PushGateway·remote write(`[metrics]`). 모의 exporter + 로컬 PushGateway·Prometheus로 확인. 실제 JMX exporter(jmx_prometheus_javaagent 1.0.1, Kafka 4.2.0, 규칙 `.*`)에서도 확인: 시리즈 1만여 개 재노출, 바이트 처리율이 exporter의 OneMinuteRate와 일치
