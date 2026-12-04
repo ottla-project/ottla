@@ -44,6 +44,17 @@
 - [ ] 좁은 화면: 반응형 없음 (390px에서 사이드바가 절반 차지). 데스크톱 전용이면 결정에 기록
 - [ ] 로그인 화면이 비밀번호 관리자 확장과 충돌하는지 실제 브라우저에서 확인 (자동화 도구에서만 막혔을 수 있음)
 
+### 구문 강조·편집 검증 (2026-12-04 결정, 미착수)
+- 하이라이터: `@pierre/highlights` 0.6.0 고정(베타), `/core` + JSON·TOML·Protobuf·SQL만 (약 50 kB gzip). WASM은 코드 화면을 처음 열 때 로드, 실패하면 색 없이 표시. CEL은 내장 렉서가 없어 강조 생략
+- 화면에 입히기: CSS Custom Highlight API. 편집기는 `<textarea>` → `contenteditable="plaintext-only"`
+- 검증은 서버의 실제 파서가 판정. 문법 오류는 제출 차단, 스키마 호환성 위반은 경고
+- [ ] 구문 색 토큰을 `DESIGN.md`에 추가 (문자열·숫자·키워드·주석·키·오류, 라이트·다크) — 색은 제안 후 확인
+- [ ] 읽기 전용 강조: 메시지 상세, 스키마 보기·diff, ksql 결과
+- [ ] 편집기 컴포넌트(붙여넣기·Tab·실행 취소·`required`) + 오류 범위 밑줄: 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장
+- [ ] JSON 편집: `JSON.parse` 실패 시 차단 (커넥터, 발행, Avro·JSON Schema 본문)
+- [ ] 서버 검증: 스키마 컴파일(`Parsed::new`) 엔드포인트, CEL 검사 엔드포인트, Connect `config/validate` 프록시
+- [ ] Settings: 현재 텍스트가 Check(파싱 + 클러스터 연결)를 통과해야 Save 가능, 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화
+
 ### 알려진 공백
 - [ ] SCRAM 비밀번호 SASLprep (지금은 ASCII만)
 - [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
