@@ -131,6 +131,7 @@ export function Settings() {
           </tbody>
         </table>
         <h2>Clusters</h2>
+        <div class="scroll">
         <table>
           <thead><tr><th>Name</th><th>Bootstrap</th><th>Security</th><th>Schema Registry</th><th>Kafka Connect</th><th>ksqlDB</th><th class="num">Masking rules</th></tr></thead>
           <tbody>
@@ -138,10 +139,10 @@ export function Settings() {
               {(c) => (
                 <tr>
                   <td><a href={`/c/${encodeURIComponent(c.name)}`}>{c.name}</a></td>
-                  <td class="mono">{c.bootstrap}</td>
+                  <td class="mono"><For each={c.bootstrap.split(',')}>{(b) => <div>{b.trim()}</div>}</For></td>
                   <td>{[c.sasl && `${c.sasl.mechanism}${c.sasl.username ? ' as ' + c.sasl.username : ''}`, c.tls && 'TLS'].filter(Boolean).join(' + ') || 'plaintext'}</td>
                   <td class="mono">{c.schemaRegistry?.url ?? '–'}</td>
-                  <td class="mono">{c.connect.map((k) => `${k.name} ${k.url}`).join(', ') || '–'}</td>
+                  <td class="mono"><For each={c.connect} fallback="–">{(k) => <div>{k.name} {k.url}</div>}</For></td>
                   <td class="mono">{c.ksql?.url ?? '–'}</td>
                   <td class="num">{c.maskingRules}</td>
                 </tr>
@@ -149,6 +150,7 @@ export function Settings() {
             </For>
           </tbody>
         </table>
+        </div>
         <h2>Roles</h2>
         <Show when={s().roles.length} fallback={<div class="meta">{s().auth.type === 'disabled' ? 'Authentication is off, so everyone can do everything.' : 'No roles: nobody can see anything.'}</div>}>
           <table>

@@ -1,7 +1,8 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { enc, get, type Page as Paged, post, type TopicSummary } from '../api';
-import { Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, useReload, useSearch, useTask } from '../ui';
+import { BY_OFFSET } from './topic';
+import { Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, unitHint, useReload, useSearch, useTask } from '../ui';
 
 function Create(props: { c: string; onClose: () => void; onDone: (name: string) => void }) {
   const [name, setName] = createSignal('');
@@ -40,7 +41,7 @@ function Create(props: { c: string; onClose: () => void; onDone: (name: string) 
             <option value="compact,delete">compact,delete</option>
           </select>
         </Field>
-        <Field label="Retention (ms)" hint="Empty for the broker default; -1 keeps records forever"><input type="number" min="-1" value={retention()} onInput={(e) => setRetention(e.currentTarget.value)} /></Field>
+        <Field label="Retention (ms)" hint={unitHint('retention.ms', retention()) ?? 'Empty for the broker default; -1 keeps records forever'}><input type="number" min="-1" value={retention()} onInput={(e) => setRetention(e.currentTarget.value)} /></Field>
         <Field label="Other configs" hint="One per line: name=value"><textarea rows="4" value={extra()} onInput={(e) => setExtra(e.currentTarget.value)} /></Field>
         <Notice error={task.error()} />
         <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Create</button></div>
@@ -87,7 +88,7 @@ export function Topics() {
         <Show when={topics().items.length} fallback={<Empty>No topics match.</Empty>}>
           <table>
             <thead>
-              <tr><th>Name</th><th class="num">Partitions</th><th class="num">Replication</th><th class="num">Out of sync</th><th class="num">Messages</th></tr>
+              <tr><th>Name</th><th class="num">Partitions</th><th class="num">Replication</th><th class="num">Out of sync</th><th class="num" title={BY_OFFSET}>Messages</th></tr>
             </thead>
             <tbody>
               <For each={topics().items}>

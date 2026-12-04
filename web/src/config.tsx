@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConfigEntry, get, patch } from './api';
-import { Empty, Load, Mark, Notice, useReload, useTask } from './ui';
+import { Empty, Load, Mark, Notice, unitHint, useReload, useTask } from './ui';
 
 function Row(props: { e: ConfigEntry; path: string; editable: boolean; onChange: () => void }) {
   const [draft, setDraft] = createSignal<string>();
@@ -13,9 +13,12 @@ function Row(props: { e: ConfigEntry; path: string; editable: boolean; onChange:
   };
   return (
     <tr>
-      <td class="mono" title={props.e.doc?.replace(/<[^>]+>/g, '') ?? ''}>{props.e.name}</td>
+      <td class="mono" title={props.e.doc?.replace(/<[^>]+>/g, '') ?? ''}>
+        {/* A long name wraps at its dots, leaving the value its room. */}
+        <For each={props.e.name.split('.')}>{(part, i) => <>{i() ? <>.<wbr /></> : ''}{part}</>}</For>
+      </td>
       <td class="mono" style={{ 'word-break': 'break-all' }}>
-        <Show when={draft() !== undefined} fallback={props.e.sensitive ? <span class="meta">hidden</span> : (props.e.value ?? <span class="meta">null</span>)}>
+        <Show when={draft() !== undefined} fallback={props.e.sensitive ? <span class="meta">hidden</span> : <>{props.e.value ?? <span class="meta">null</span>} <span class="meta">{unitHint(props.e.name, props.e.value)}</span></>}>
           <form class="row" style={{ margin: 0 }} onSubmit={(e) => (e.preventDefault(), save(draft()!))}>
             <input type="text" class="mono grow" aria-label={props.e.name} autofocus value={draft()} onInput={(e) => setDraft(e.currentTarget.value)} />
             <button type="submit" class="primary" disabled={task.busy()}>Save</button>
@@ -51,7 +54,7 @@ export function ConfigTable(props: { path: string; editable?: boolean }) {
       <Load>
         <Show when={shown().length} fallback={<Empty>No entries match.</Empty>}>
           <table>
-            <thead><tr><th style={{ width: '32%' }}>Name</th><th>Value</th><th>Source</th><th /></tr></thead>
+            <thead><tr><th style={{ width: '36%' }}>Name</th><th>Value</th><th style={{ width: '1%' }}>Source</th><th style={{ width: '1%' }} /></tr></thead>
             <tbody><For each={shown()}>{(e) => <Row e={e} path={props.path} editable={props.editable ?? true} onChange={reload} />}</For></tbody>
           </table>
         </Show>

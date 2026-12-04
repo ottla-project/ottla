@@ -55,9 +55,9 @@ export function Tabs(props: { base: string; items: [path: string, label: string]
   );
 }
 
-export function Stat(props: { label: string; value: JSX.Element }) {
+export function Stat(props: { label: string; title?: string; value: JSX.Element }) {
   return (
-    <div class="stat">
+    <div class="stat" title={props.title}>
       <div class="meta">{props.label}</div>
       <div class="v">{props.value}</div>
     </div>
@@ -198,6 +198,32 @@ export function bytes(n: number | null | undefined) {
   let v = n;
   while (v >= 1024 && i < units.length - 1) (v /= 1024), i++;
   return (i ? v.toFixed(1) : String(v)) + ' ' + units[i];
+}
+
+/** A span of milliseconds in its two largest units. */
+export function duration(ms: number) {
+  const parts: string[] = [];
+  for (const [size, unit] of [[86_400_000, 'd'], [3_600_000, 'h'], [60_000, 'min'], [1000, 's'], [1, 'ms']] as const) {
+    const n = Math.floor(ms / size);
+    if (n) parts.push(n + ' ' + unit);
+    ms %= size;
+  }
+  return (parts.length > 2 ? '≈ ' : '') + (parts.slice(0, 2).join(' ') || '0 ms');
+}
+
+/** Per unit a config name can end with: its length in ms, and the count from which a larger unit reads better. */
+const TIME: Record<string, [ms: number, from: number]> = { ms: [1, 1000], seconds: [1000, 60], minutes: [60_000, 60], hours: [3_600_000, 24] };
+
+/** What a Kafka config value means in readable units, going by the unit its name ends with. */
+export function unitHint(name: string, value: string | null | undefined) {
+  if (!value || !/^-?\d+$/.test(value)) return;
+  // Long.MAX_VALUE, and -1 on the retention limits, stand for "never".
+  if (value === '9223372036854775807' || (value === '-1' && name.includes('retention'))) return 'no limit';
+  const n = Number(value);
+  const unit = name.slice(name.lastIndexOf('.') + 1);
+  if (n < 0 || !Number.isSafeInteger(n)) return;
+  if (unit in TIME) return n >= TIME[unit][1] ? duration(n * TIME[unit][0]) : undefined;
+  if (unit === 'bytes' && n >= 1024) return bytes(n);
 }
 
 export function Notice(props: { error?: string }) {

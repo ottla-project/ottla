@@ -36,11 +36,11 @@
 - [x] ACLs: authorizer 없는 브로커에서는 안내 문구만 (검색·Create ACL 숨김)
 - [x] 메시지 행 펼침의 키보드 접근: Tab으로 포커스, Enter·Space로 펼침 (로그 디렉터리 행도)
 - [x] Consumer groups 목록: 검색·타입/상태 필터·페이징 (브라우저에서 처리, 조건은 URL에)
-- [ ] 메시지 도구줄: 컨트롤 11개가 3줄로 접힘, Columns 버튼 글자 세로 정렬 어긋남
-- [ ] 넘침: Settings의 Clusters 표(오른쪽 열 잘림), 브로커 설정 Value 열·`static broker` 배지 줄바꿈, Produce의 체크박스 라벨 줄바꿈
-- [ ] 설정 값 단위 힌트 (`86400000` → 1 d, 바이트, Long.MAX → 제한 없음), Create topic의 Retention 입력도
+- [x] 메시지 도구줄: 두 줄(읽는 위치·serde / 필터·페이지 크기·Run), serde 선택은 150px 고정, 아래 줄 버튼은 본문 글꼴
+- [x] 넘침: Settings의 Clusters 표는 가로 스크롤(부트스트랩은 호스트마다 한 줄), 설정 이름은 점에서 줄바꿈해 Value 열 확보, 배지·체크박스 라벨 줄바꿈 없음
+- [x] 설정 값 단위 힌트 (`86400000` → 1 d, 바이트, Long.MAX·retention -1 → no limit), Create topic의 Retention 입력도
 - [ ] 그래프: 시작 직후 첫 표본을 바로 떠서 "Collecting samples…" 시간 줄이기
-- [ ] 토픽 Overview의 Messages는 오프셋 차이(921)라 실제 건수(920)와 다름, 라벨·툴팁
+- [x] 토픽 Overview의 Messages: 라벨 "Messages (by offset)", 표 머리에도 툴팁
 - [ ] 좁은 화면: 반응형 없음 (390px에서 사이드바가 절반 차지). 데스크톱 전용이면 결정에 기록
 - [ ] 로그인 화면이 비밀번호 관리자 확장과 충돌하는지 실제 브라우저에서 확인 (자동화 도구에서만 막혔을 수 있음)
 

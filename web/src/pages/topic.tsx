@@ -14,6 +14,9 @@ function pretty(s: string | null) {
   }
 }
 
+/** Why a count from offsets can differ from the records a read returns. */
+export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
+
 function Partitions(props: { t: Data; path: string }) {
   const sum = (f: (x: Data['partitions'][number]) => number) => props.t.partitions.reduce((a, x) => a + f(x), 0);
   return (
@@ -22,12 +25,12 @@ function Partitions(props: { t: Data; path: string }) {
         <Stat label="Partitions" value={num(props.t.partitions.length)} />
         <Stat label="Replication" value={props.t.partitions[0]?.replicas.length ?? 0} />
         <Stat label="Out of sync" value={num(sum((x) => x.replicas.length - x.isr.length))} />
-        <Stat label="Messages" value={num(sum((x) => (x.endOffset ?? 0) - (x.startOffset ?? 0)))} />
+        <Stat label="Messages (by offset)" title={BY_OFFSET} value={num(sum((x) => (x.endOffset ?? 0) - (x.startOffset ?? 0)))} />
       </div>
       <SeriesChart path={props.path + '/history'} title="Messages in per second" unit="/s" rate />
       <table>
         <thead>
-          <tr><th class="num">Partition</th><th class="num">Leader</th><th>Replicas</th><th>ISR</th><th class="num">Start offset</th><th class="num">End offset</th><th class="num">Messages</th></tr>
+          <tr><th class="num">Partition</th><th class="num">Leader</th><th>Replicas</th><th>ISR</th><th class="num">Start offset</th><th class="num">End offset</th><th class="num" title={BY_OFFSET}>Messages</th></tr>
         </thead>
         <tbody>
           <For each={props.t.partitions}>
@@ -378,7 +381,9 @@ function Messages(props: { c: string; t: Data }) {
 
   return (
     <>
-      <form class="row" onSubmit={(e) => (e.preventDefault(), run())}>
+      {/* Two rows: where to read and how to decode, then what to keep and how much. */}
+      <form class="rows" onSubmit={(e) => (e.preventDefault(), run())}>
+        <div class="row">
         <select aria-label="Mode" value={mode()} onChange={(e) => change(() => setMode(e.currentTarget.value as Mode))}>
           <option value="backward">Newest first</option>
           <option value="forward">Oldest first</option>
@@ -411,16 +416,15 @@ function Messages(props: { c: string; t: Data }) {
           <Show when={untilBy() === 'timestamp'}>
             <input type="datetime-local" aria-label="Until time" step="1" value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
           </Show>
-          <select aria-label="Page size" value={String(limit())} onChange={(e) => change(() => setLimit(Number(e.currentTarget.value)))}>
-            <For each={[50, 100, 500, 1000]}>{(n) => <option value={String(n)}>{n} per page</option>}</For>
-          </select>
         </Show>
-        <select aria-label="Key serde" value={keySerde()} onChange={(e) => change(() => setKeySerde(e.currentTarget.value))}>
+        <select aria-label="Key serde" class="serde" value={keySerde()} onChange={(e) => change(() => setKeySerde(e.currentTarget.value))}>
           <For each={SERDES}>{([v, label]) => <option value={v}>Key: {label}</option>}</For>
         </select>
-        <select aria-label="Value serde" value={valueSerde()} onChange={(e) => change(() => setValueSerde(e.currentTarget.value))}>
+        <select aria-label="Value serde" class="serde" value={valueSerde()} onChange={(e) => change(() => setValueSerde(e.currentTarget.value))}>
           <For each={SERDES}>{([v, label]) => <option value={v}>Value: {label}</option>}</For>
         </select>
+        </div>
+        <div class="row">
         <input type="search" aria-label="Contains text" placeholder="Contains text" title="Looks in the key and the value" style={{ width: '160px' }} value={text()} onInput={(e) => setText(e.currentTarget.value)} />
         <input
           type="text"
@@ -428,7 +432,7 @@ function Messages(props: { c: string; t: Data }) {
           aria-label="Filter"
           placeholder={'CEL filter, e.g. value.amount > 1000 && keyText.startsWith("A-")'}
           title="Variables: key, value (parsed JSON or text), keyText, valueText, headers, partition, offset, timestamp"
-          style={{ 'min-width': '280px' }}
+          style={{ 'min-width': '200px' }}
           value={filter()}
           onInput={(e) => setFilter(e.currentTarget.value)}
         />
@@ -438,16 +442,24 @@ function Messages(props: { c: string; t: Data }) {
           <Show when={filter().trim()}><option value="+">Save current…</option></Show>
           <For each={saved()}>{(f) => <option value={'-' + f.name}>Delete {f.name}</option>}</For>
         </select>
+        <Show when={mode() !== 'tailing'}>
+        <select aria-label="Page size" value={String(limit())} onChange={(e) => change(() => setLimit(Number(e.currentTarget.value)))}>
+          <For each={[50, 100, 500, 1000]}>{(n) => <option value={String(n)}>{n} per page</option>}</For>
+        </select>
+        </Show>
         <Show when={streaming()} fallback={<button class="primary" type="submit">Run</button>}>
           <button type="button" onClick={stop}>Stop</button>
         </Show>
+        </div>
       </form>
-      <div class="row meta">
+      <div class="row">
+        <div class="row meta" style={{ margin: 0 }}>
         <Show when={streaming()}><Mark status="running">{mode() === 'tailing' ? 'Live' : 'Streaming'}</Mark></Show>
         <span>{num(rows().length)} messages · {num(bytes())} B</span>
         <Show when={(filter().trim() || text().trim()) && mode() !== 'tailing'}><span>· {num(scanned())} scanned</span></Show>
         <Show when={!streaming()}><span>· {(elapsed() / 1000).toFixed(2)} s</span></Show>
         <Show when={mode() === 'tailing' && rows().length >= LIVE_CAP}><span>showing newest {num(LIVE_CAP)}</span></Show>
+        </div>
         <span class="grow" />
         <Show when={mode() !== 'tailing'}>
           <a class="btn" href={`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages/export?${exportQs()}`} download title="Everything the query matches, not just the loaded page">Export CSV</a>
