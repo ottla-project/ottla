@@ -2,7 +2,7 @@ import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type BrokerMetrics, enc, get, type LogDir, type Overview, post, type Reassignment } from '../api';
 import { ConfigTable } from '../config';
-import { bytes, Drawer, Empty, Field, Load, Mark, Notice, num, onKey, Page, Tabs, useReload, useTask } from '../ui';
+import { bytes, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Tabs, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
   const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
@@ -171,12 +171,20 @@ export function Brokers() {
 export function Broker() {
   const params = useParams();
   const base = () => `/c/${enc(params.c!)}/brokers`;
+  const known = createMemo(() =>
+    get<Overview>('/clusters/' + enc(params.c!)).then((o) => {
+      if (!o.brokers.some((b) => String(b.id) === params.id)) throw new Error(`Broker ${params.id} is not in the cluster.`);
+      return true;
+    }),
+  );
   return (
+    <Found crumbs={<a href={base()}>Brokers</a>} title={'Broker ' + params.id} ready={known}>
     <Page crumbs={<a href={base()}>Brokers</a>} title={'Broker ' + params.id}>
       <Tabs base={base() + '/' + params.id} items={[['', 'Config'], ['logdirs', 'Log dirs']]} />
       <Show when={params.tab === 'logdirs'} fallback={<ConfigTable path={`/clusters/${enc(params.c!)}/brokers/${params.id}/config`} />}>
         <LogDirs c={params.c!} broker={Number(params.id)} />
       </Show>
     </Page>
+    </Found>
   );
 }

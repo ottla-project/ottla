@@ -2,7 +2,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
 import type { ConnectorPlugin } from '../api.gen';
-import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
+import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = { RUNNING: 'success', PAUSED: 'neutral', STOPPED: 'neutral', FAILED: 'danger', UNASSIGNED: 'warning', RESTARTING: 'running' };
 const State = (props: { state: string | null | undefined }) => <Mark status={STATE[props.state ?? ''] ?? 'neutral'}>{props.state ?? 'UNKNOWN'}</Mark>;
@@ -145,6 +145,7 @@ export function Connector() {
   // Connect applies these asynchronously; look again shortly after.
   const act = (suffix: string) => task.run(() => post(path() + suffix).then(() => setTimeout(reload, 1000)));
   return (
+    <Found crumbs={<a href={base()}>Kafka Connect</a>} title={params.name} ready={d}>
     <Page
       crumbs={<a href={base()}>Kafka Connect</a>}
       title={params.name}
@@ -208,5 +209,6 @@ export function Connector() {
         </Show>
       </Load>
     </Page>
+    </Found>
   );
 }

@@ -39,6 +39,11 @@ pub(crate) fn seg(s: &str) -> String {
     })
 }
 
+/// An error page, as a proxy or a service that is still starting sends; its markup says less than the status.
+fn is_html(body: &str) -> bool {
+    body.trim_start().starts_with('<')
+}
+
 impl Http {
     pub fn new(endpoint: &Endpoint) -> Self {
         let client = reqwest::Client::builder().timeout(Duration::from_secs(30)).build().unwrap_or_default();
@@ -62,7 +67,7 @@ impl Http {
         }
         // Registry, Connect and ksqlDB all put their reason under "message".
         let message = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| Some(v.get("message")?.as_str()?.to_string()));
-        Err(Error::Status { status: status.as_u16(), message: message.unwrap_or_else(|| if text.is_empty() { status.to_string() } else { text }) })
+        Err(Error::Status { status: status.as_u16(), message: message.unwrap_or_else(|| if text.is_empty() || is_html(&text) { status.to_string() } else { text }) })
     }
 
     pub async fn json<T: DeserializeOwned>(&self, method: Method, path: &str, body: Option<&serde_json::Value>, content_type: &str) -> Result<T> {
