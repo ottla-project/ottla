@@ -2,3 +2,6 @@ target/
 node_modules/
 web/dist/
 .DS_Store
+e2e/.tmp/
+test-results/
+playwright-report/

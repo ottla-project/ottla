@@ -1,0 +1,50 @@
+listen = "127.0.0.1:8089"
+dynamic_config = true
+
+[[clusters]]
+name = "local"
+bootstrap = "localhost:9092"
+
+[auth]
+type = "form"
+[[auth.users]]
+name = "admin"
+password_hash = '$argon2id$v=19$m=19456,t=2,p=1$GNiJ/dtbEPxjb5MfVmsruA$bhK+pOjRUhC5t/yfRU0HqNHYprMAzOU1zeGKaKrs2GE'
+
+[[roles]]
+name = "admin"
+subjects = ["user:admin"]
+clusters = ["*"]
+[[roles.permissions]]
+resource = "application_config"
+actions = ["*"]
+[[roles.permissions]]
+resource = "cluster_config"
+actions = ["*"]
+[[roles.permissions]]
+resource = "topic"
+actions = ["*"]
+[[roles.permissions]]
+resource = "consumer"
+actions = ["*"]
+[[roles.permissions]]
+resource = "schema"
+actions = ["*"]
+[[roles.permissions]]
+resource = "connect"
+actions = ["*"]
+[[roles.permissions]]
+resource = "connector"
+actions = ["*"]
+[[roles.permissions]]
+resource = "ksql"
+actions = ["*"]
+[[roles.permissions]]
+resource = "acl"
+actions = ["*"]
+[[roles.permissions]]
+resource = "audit"
+actions = ["*"]
+[[roles.permissions]]
+resource = "client_quota"
+actions = ["*"]

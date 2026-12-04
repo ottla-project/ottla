@@ -1,0 +1,60 @@
+import { expect, test } from '@playwright/test';
+import { CLUSTER } from './env.mjs';
+import { signIn } from './util';
+
+test('create a topic, produce to it, read the message back, delete the topic', async ({ page }) => {
+  const name = 'e2e-' + Date.now();
+  await signIn(page, `/c/${CLUSTER}/topics`);
+  await page.getByRole('button', { name: 'Create topic' }).click();
+  const create = page.getByRole('dialog', { name: 'Create topic' });
+  await create.getByLabel('Name', { exact: true }).fill(name);
+  await create.getByLabel('Partitions').fill('2');
+  await create.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Messages' }).click();
+  await expect(page.getByText('No messages.')).toBeVisible();
+  await page.getByRole('button', { name: 'Produce' }).click();
+  const produce = page.getByRole('dialog', { name: 'Produce message' });
+  await produce.getByLabel('No key').uncheck();
+  await produce.getByLabel('Key', { exact: true }).fill('k1');
+  await produce.getByLabel('Value', { exact: true }).fill('{"amount": 42}');
+  await produce.getByLabel('Headers').fill('source: e2e');
+  await produce.getByRole('button', { name: 'Produce' }).click();
+  await expect(produce).toBeHidden();
+
+  const row = page.getByRole('row', { name: /k1/ });
+  await expect(row).toContainText('{"amount": 42}');
+  await page.getByText('Columns').click();
+  await page.getByLabel('Headers').check();
+  await expect(row).toContainText('source=e2e');
+  await expect(page.getByText('1 messages')).toBeVisible();
+
+  // A filter that sees the parsed value.
+  await page.getByLabel('Filter', { exact: true }).fill('value.amount > 100');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await expect(page.getByText('No messages.')).toBeVisible();
+  await expect(page.getByText('1 scanned')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Delete topic' });
+  const del = confirm.getByRole('button', { name: 'Delete' });
+  await expect(del).toBeDisabled();
+  await confirm.getByRole('textbox').fill(name);
+  await del.click();
+  await expect(page).toHaveURL(new RegExp(`/c/${CLUSTER}/topics$`));
+  await page.getByLabel('Search name').fill(name);
+  await expect(page.getByText('No topics match.')).toBeVisible();
+});
+
+test('every sidebar page of a cluster loads without an error', async ({ page }) => {
+  await signIn(page, `/c/${CLUSTER}`);
+  const links = page.locator('nav.sidebar a');
+  await expect(links.first()).toBeVisible();
+  // The test broker has no authorizer, so the ACLs page rightly shows the broker's refusal.
+  for (const label of (await links.allTextContents()).filter((l) => l !== 'ACLs')) {
+    await links.getByText(label, { exact: true }).click();
+    await expect(page.locator('main .meta', { hasText: 'Loading…' })).toHaveCount(0);
+    await expect(page.locator('main .notice.danger'), label).toHaveCount(0);
+  }
+});

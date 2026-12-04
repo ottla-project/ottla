@@ -35,6 +35,7 @@
 - [x] 프론트 셸: 라우팅, 레이아웃, 목록/상세 공통 컴포넌트
 - [x] 폼, 드로어, 확인 대화상자 컴포넌트 (`Field`, `Drawer`, `Confirm`, `useTask`)
 - [x] 프론트를 바이너리에 내장 (`rust-embed`)
+- [x] 브라우저 테스트: Playwright(`web/e2e`, `pnpm e2e`)가 빌드된 바이너리를 임시 설정(로그인·`dynamic_config`)으로 띄워 로그인·테마·설정 편집·토픽 생성→발행→조회→삭제·사이드바 전 화면을 확인. 브로커는 `$E2E_BOOTSTRAP`(기본 localhost:9092), CI는 Kafka 4.1 서비스 컨테이너. CI 실행은 미확인
 - [x] 세션 저장소 영속화 (`auth.session_file`, 토큰 해시만 저장, 0600), API 토큰 (`ottla new-token`, `[[auth.tokens]]`)
 
 ## 2. 코어 조회
@@ -110,7 +111,7 @@
 - [x] 역할 추출기: 일반 OIDC 그룹 클레임 → `group:<name>` 주체
 - [x] 역할 추출기: `[auth.oidc] provider` = cognito(`cognito:groups`)·google(`hd` 도메인)·github(조직·`조직/팀`, OAuth + API), LDAP·AD는 `[auth.ldap]`. GitHub는 모의 API 테스트, 세 공급자 모두 실제 서비스로는 미검증
 - [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
-- [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API로 확인, 화면은 타입 검사까지만. 인증(`[auth]`)이 꺼져 있으면 편집 거부
+- [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API와 브라우저 테스트(`web/e2e/settings.spec.ts`)로 확인. 인증(`[auth]`)이 꺼져 있으면 편집 거부
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종 (OAuth·쓰기 도구는 미구현)
 - [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema는 중첩까지, Protobuf는 루트만), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)

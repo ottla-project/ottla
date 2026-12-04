@@ -11,6 +11,11 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      # For the browser tests; the image's default configuration advertises localhost:9092.
+      kafka:
+        image: apache/kafka:4.1.0
+        ports: ['9092:9092']
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -33,6 +38,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Browser tests drive the built binary against the Kafka service.
+      - run: cargo build -p ottla-server
+      - run: pnpm exec playwright install --with-deps chromium && pnpm e2e
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: web/test-results
 
   image:
     needs: check
