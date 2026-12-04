@@ -68,6 +68,8 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/schemas/{subject}/check", post(schemas::check))
         .route("/clusters/{c}/schemas/{subject}/compatibility", put(schemas::set_compatibility))
         .route("/clusters/{c}/schemas/{subject}/versions/{version}", axum::routing::delete(schemas::delete_version))
+        .route("/clusters/{c}/schema-parse", post(schemas::parse))
+        .route("/filter/check", post(check_filter))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
         .route("/settings", get(settings::get))
         .route("/settings/config", get(settings::config).put(settings::apply))
@@ -81,6 +83,7 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/connect", get(connect::list))
         .route("/clusters/{c}/connect-clusters", get(connect::clusters))
         .route("/clusters/{c}/connect/{connect}/plugins", get(connect::plugins))
+        .route("/clusters/{c}/connect/{connect}/validate", post(connect::validate))
         .route("/clusters/{c}/connect/{connect}/connectors", post(connect::create))
         .route("/clusters/{c}/connect/{connect}/connectors/{name}", get(connect::detail).delete(connect::delete))
         .route("/clusters/{c}/connect/{connect}/connectors/{name}/config", put(connect::set_config))
@@ -91,6 +94,23 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/transactions", get(admin::transactions))
         .route("/clusters/{c}/transactions/{id}", get(admin::transaction))
         .fallback(|| async { ApiError::not_found("endpoint") })
+}
+
+/// The answer to a check.
+#[derive(Serialize, schemars::JsonSchema)]
+pub(crate) struct Verdict {
+    /// Why the input was refused; null when it is fine.
+    error: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct FilterText {
+    filter: String,
+}
+
+/// Compiles a message filter without reading anything.
+async fn check_filter(_: Access, Json(b): Json<FilterText>) -> Json<Verdict> {
+    Json(Verdict { error: Filter::compile(&b.filter, Masks::default()).err() })
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

@@ -49,6 +49,11 @@ impl Connect {
         self.get("/connector-plugins").await
     }
 
+    /// The worker's verdict on a config: `{error_count, configs: [{value: {name, errors}}]}`.
+    pub async fn validate(&self, class: &str, config: &Value) -> Result<Value> {
+        self.0.json(Method::PUT, &format!("/connector-plugins/{}/config/validate", seg(class)), Some(config), JSON).await
+    }
+
     pub async fn create(&self, name: &str, config: &Value) -> Result<()> {
         self.call(Method::POST, "/connectors", Some(&json!({ "name": name, "config": config }))).await
     }

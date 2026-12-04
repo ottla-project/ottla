@@ -1,10 +1,10 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
-import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
 import { CodeInput, Json, jsonProblem } from '../code';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -246,6 +246,10 @@ function Messages(props: { c: string; t: Data }) {
   const shows = (c: Column) => columns().includes(c);
   const [valueSerde, setValueSerde] = createSignal(init.get('valueSerde') ?? '');
   const [filter, setFilter] = createSignal(init.get('filter') ?? '');
+  // A filter the server cannot compile holds Run back, with the compiler's message.
+  let filterInput!: HTMLInputElement;
+  const badFilter = useVerdict(() => filter().trim() || undefined, () => post('/filter/check', { filter: filter() }));
+  createEffect(badFilter, (m) => void filterInput?.setCustomValidity(m ?? ''));
 
   const [rows, setRows] = createSignal<Message[]>([]);
   const [streaming, setStreaming] = createSignal(false);
@@ -426,6 +430,7 @@ function Messages(props: { c: string; t: Data }) {
           type="text"
           class="mono grow"
           aria-label="Filter"
+          ref={(e) => (filterInput = e)}
           placeholder={'CEL filter, e.g. value.amount > 1000 && keyText.startsWith("A-")'}
           title="Variables: key, value (parsed JSON or text), keyText, valueText, headers, partition, offset, timestamp"
           style={{ 'min-width': '200px' }}

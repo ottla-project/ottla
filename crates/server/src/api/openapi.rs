@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{admin, analysis, connect, ksql, produce, schemas, search, settings};
-use super::{ClusterRef, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply};
+use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -94,6 +94,7 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/topics/{name}/messages", "Messages", "Records as server-sent events: message, progress, done, error").query(inline::<MessagesQuery>).ok(of::<Message>).media("text/event-stream"),
     op("post", "/clusters/{c}/topics/{name}/messages", "Messages", "Produce one record").body(of::<produce::Body>).ok(of::<Produced>),
     op("delete", "/clusters/{c}/topics/{name}/messages", "Messages", "Delete records up to an offset, or all of them").body(of::<admin::Purge>),
+    op("post", "/filter/check", "Messages", "Whether a message filter compiles").body(of::<FilterText>).ok(of::<Verdict>),
     op("get", "/clusters/{c}/topics/{name}/messages/export", "Messages", "The same read as CSV, untruncated").query(inline::<MessagesQuery>).ok(of::<String>).media("text/csv"),
     op("get", "/clusters/{c}/topics/{name}/messages/{partition}/{offset}", "Messages", "One record, whole").query(inline::<SerdeQuery>).ok(of::<Message>),
     op("get", "/clusters/{c}/groups", "Groups", "Consumer, share and streams groups").ok(of::<Vec<Group>>),
@@ -129,10 +130,12 @@ const OPS: &[Op] = &[
     op("put", "/clusters/{c}/schemas/{subject}/compatibility", "Schemas", "Set a subject's compatibility level").body(of::<schemas::Level>),
     op("delete", "/clusters/{c}/schemas/{subject}/versions/{version}", "Schemas", "Delete one version"),
     op("get", "/clusters/{c}/schema-compatibility", "Schemas", "The registry's default compatibility level").ok(of::<String>),
+    op("post", "/clusters/{c}/schema-parse", "Schemas", "Whether the server's parser takes a schema").body(of::<NewSchema>).ok(of::<Verdict>),
     op("put", "/clusters/{c}/schema-compatibility", "Schemas", "Set the registry's default compatibility level").body(of::<schemas::Level>),
     op("get", "/clusters/{c}/connect", "Connect", "Connectors of every Connect cluster").ok(of::<connect::Listing>),
     op("get", "/clusters/{c}/connect-clusters", "Connect", "Names of the configured Connect clusters").ok(of::<Vec<String>>),
     op("get", "/clusters/{c}/connect/{connect}/plugins", "Connect", "Installed connector plugins").ok(of::<Vec<connect::doc::Plugin>>),
+    op("post", "/clusters/{c}/connect/{connect}/validate", "Connect", "The settings of a connector config the worker objects to").body(of::<BTreeMap<String, String>>).ok(of::<Vec<connect::Problem>>),
     op("post", "/clusters/{c}/connect/{connect}/connectors", "Connect", "Create a connector").body(of::<connect::Create>),
     op("get", "/clusters/{c}/connect/{connect}/connectors/{name}", "Connect", "A connector's config, status and tasks").ok(of::<connect::doc::Detail>),
     op("delete", "/clusters/{c}/connect/{connect}/connectors/{name}", "Connect", "Delete a connector"),

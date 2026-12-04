@@ -2,11 +2,17 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
 import { CodeInput, jsonProblem } from '../code';
-import type { ConnectorPlugin } from '../api.gen';
+import type { ConfigProblem, ConnectorPlugin } from '../api.gen';
 import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = { RUNNING: 'success', PAUSED: 'neutral', STOPPED: 'neutral', FAILED: 'danger', UNASSIGNED: 'warning', RESTARTING: 'running' };
 const State = (props: { state: string | null | undefined }) => <Mark status={STATE[props.state ?? ''] ?? 'neutral'}>{props.state ?? 'UNKNOWN'}</Mark>;
+
+/** Has the worker validate a config, and fails with what it objects to. */
+async function validate(base: string, name: string, config: object) {
+  const found = await post<ConfigProblem[]>(base + '/validate', { ...config, name });
+  if (found.length) throw new Error(found.map((p) => p.name + ': ' + p.errors.join('; ')).join(' · '));
+}
 
 function Create(props: { c: string; onClose: () => void; onDone: (connect: string, name: string) => void }) {
   const clusters = createMemo(() => get<string[]>(`/clusters/${enc(props.c)}/connect-clusters`));
@@ -17,7 +23,13 @@ function Create(props: { c: string; onClose: () => void; onDone: (connect: strin
   const submit = async (e: Event) => {
     e.preventDefault();
     const target = connect() ?? clusters()[0];
-    if (await task.run(() => post(`/clusters/${enc(props.c)}/connect/${enc(target)}/connectors`, { name: name().trim(), config: JSON.parse(config()) }))) props.onDone(target, name().trim());
+    const base = `/clusters/${enc(props.c)}/connect/${enc(target)}`;
+    const run = async () => {
+      const parsed = JSON.parse(config());
+      await validate(base, name().trim(), parsed);
+      await post(base + '/connectors', { name: name().trim(), config: parsed });
+    };
+    if (await task.run(run)) props.onDone(target, name().trim());
   };
   return (
     <Drawer title="Create connector" onClose={props.onClose}>
@@ -121,7 +133,12 @@ function Config(props: { path: string; d: ConnectorDetail; onDone: () => void })
   const task = useTask();
   const save = async (e: Event) => {
     e.preventDefault();
-    if (await task.run(() => put(props.path + '/config', JSON.parse(text())))) props.onDone();
+    const run = async () => {
+      const parsed = JSON.parse(text());
+      await validate(props.path.replace(/\/connectors\/[^/]+$/, ''), props.d.info.name, parsed);
+      await put(props.path + '/config', parsed);
+    };
+    if (await task.run(run)) props.onDone();
   };
   return (
     <form onSubmit={save}>

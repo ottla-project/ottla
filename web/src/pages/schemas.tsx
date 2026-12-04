@@ -2,7 +2,8 @@ import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { del, enc, get, type Page as Paged, post, put, type SchemaDetail, type SchemaVersion } from '../api';
 import { Code, CodeInput, jsonProblem } from '../code';
-import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, useReload, useTask } from '../ui';
+import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, useReload, useTask, useVerdict } from '../ui';
+import type { Verdict } from '../api.gen';
 
 const LEVELS = ['BACKWARD', 'BACKWARD_TRANSITIVE', 'FORWARD', 'FORWARD_TRANSITIVE', 'FULL', 'FULL_TRANSITIVE', 'NONE'];
 const TYPES = ['AVRO', 'JSON', 'PROTOBUF'];
@@ -42,6 +43,10 @@ function Register(props: { c: string; from?: SchemaVersion; onClose: () => void;
   const path = () => `/clusters/${enc(props.c)}/schemas/${enc(subject().trim())}`;
   const body = () => ({ schemaType: type(), schema: schema(), references: props.from?.references ?? [] });
   const check = () => task.run(async () => setVerdict(await post(path() + '/check', body())));
+  const syntax = () => (type() === 'PROTOBUF' ? undefined : jsonProblem(schema()));
+  // Text that is well-formed goes to the server's parser, which knows what a schema is.
+  const refused = useVerdict(() => (schema().trim() && !syntax() ? type() + schema() : undefined), () => post<Verdict>(`/clusters/${enc(props.c)}/schema-parse`, body()));
+  const problem = () => syntax() ?? (refused() ? { message: refused()! } : undefined);
   const submit = async (e: Event) => {
     e.preventDefault();
     if (await task.run(() => post(path(), body()))) props.onDone(subject().trim());
@@ -57,7 +62,7 @@ function Register(props: { c: string; from?: SchemaVersion; onClose: () => void;
             <For each={TYPES}>{(t) => <option value={t}>{t}</option>}</For>
           </select>
         </Field>
-        <Field label="Schema"><CodeInput label="Schema" lang={type() === 'PROTOBUF' ? 'proto' : 'json'} rows={22} required problem={type() === 'PROTOBUF' ? undefined : jsonProblem(schema())} value={schema()} onInput={(v) => (setVerdict(undefined), setSchema(v))} /></Field>
+        <Field label="Schema"><CodeInput label="Schema" lang={type() === 'PROTOBUF' ? 'proto' : 'json'} rows={22} required problem={problem()} value={schema()} onInput={(v) => (setVerdict(undefined), setSchema(v))} /></Field>
         <Notice error={task.error()} />
         <Show when={verdict()}>
           {(v) => (

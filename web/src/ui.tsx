@@ -226,6 +226,22 @@ export function unitHint(name: string, value: string | null | undefined) {
   if (unit === 'bytes' && n >= 1024) return bytes(n);
 }
 
+/** What the server finds wrong with an input, asked once `key()` has stood still for a moment; nothing is asked while it is undefined. */
+export function useVerdict(key: () => string | undefined, check: () => Promise<{ error?: string | null }>) {
+  const [error, setError] = createSignal<string>();
+  createEffect(key, (k) => {
+    setError(undefined);
+    if (k === undefined) return;
+    let live = true;
+    const timer = setTimeout(() => check().then((v) => live && setError(v.error ?? undefined), () => {}), 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  });
+  return error;
+}
+
 export function Notice(props: { error?: string }) {
   return <Show when={props.error}><div class="notice danger" role="alert">{props.error}</div></Show>;
 }

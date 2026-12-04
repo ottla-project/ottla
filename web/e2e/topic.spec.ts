@@ -49,6 +49,10 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(page.locator('tr.detail')).toHaveCount(0);
   expect(await colored()).toBe(0);
 
+  // A filter that does not compile holds Run back.
+  await page.getByLabel('Filter', { exact: true }).fill('value.amount >');
+  await expect.poll(() => page.getByLabel('Filter', { exact: true }).evaluate((e: HTMLInputElement) => e.validationMessage)).toContain('filter');
+
   // A filter that sees the parsed value.
   await page.getByLabel('Filter', { exact: true }).fill('value.amount > 100');
   await page.getByRole('button', { name: 'Run' }).click();

@@ -4,7 +4,7 @@ use futures_util::future::try_join_all;
 use ottla_integr::schema_registry::{Compatibility, NewSchema, SchemaVersion};
 use serde::{Deserialize, Serialize};
 
-use super::{ListQuery, Page, R, S};
+use super::{ListQuery, Page, R, S, Verdict};
 use crate::auth::Access;
 use crate::error::ApiError;
 use crate::rbac::{Action, Resource};
@@ -61,6 +61,12 @@ pub async fn register(State(s): S, a: Access, Path((c, subject)): Path<(String, 
 pub async fn check(State(s): S, a: Access, Path((c, subject)): Path<(String, String)>, Json(schema): Json<NewSchema>) -> R<Compatibility> {
     a.check(&c, Resource::Schema, Action::View, &subject)?;
     Ok(Json(s.registry(&c)?.client.check(&subject, &schema).await?))
+}
+
+/// Whether the server's own parser takes the schema, which is what reading with it needs.
+pub async fn parse(State(s): S, a: Access, Path(c): Path<String>, Json(schema): Json<NewSchema>) -> R<Verdict> {
+    a.cluster(&c)?;
+    Ok(Json(Verdict { error: s.registry(&c)?.parse(&schema).await.err() }))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

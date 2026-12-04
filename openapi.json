@@ -1696,6 +1696,55 @@
         }
       }
     },
+    "/filter/check": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Whether a message filter compiles",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verdict"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilterText"
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/topics/{name}/messages/export": {
       "get": {
         "tags": [
@@ -4183,6 +4232,64 @@
         }
       }
     },
+    "/clusters/{c}/schema-parse": {
+      "post": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Whether the server's parser takes a schema",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verdict"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSchema"
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/connect": {
       "get": {
         "tags": [
@@ -4334,6 +4441,78 @@
                   "items": {
                     "$ref": "#/components/schemas/ConnectorPlugin"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/validate": {
+      "post": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "The settings of a connector config the worker objects to",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConfigProblem"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
                 }
               }
             }
@@ -5305,6 +5484,24 @@
         ],
         "description": "The configuration file as text, for the editor."
       },
+      "ConfigProblem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "errors"
+        ]
+      },
       "ConfigText": {
         "type": "object",
         "properties": {
@@ -5576,6 +5773,17 @@
         "required": [
           "url",
           "username"
+        ]
+      },
+      "FilterText": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "filter"
         ]
       },
       "Group": {
@@ -7816,6 +8024,22 @@
           "topic",
           "partition"
         ]
+      },
+      "Verdict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the input was refused; null when it is fine."
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "description": "The answer to a check."
       }
     },
     "securitySchemes": {

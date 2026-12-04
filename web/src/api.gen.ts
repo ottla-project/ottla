@@ -33,6 +33,8 @@ export type ConfigEntry = { name: string; value: string | null; source: string; 
 /** The configuration file as text, for the editor. */
 export type ConfigFile = { path: string; text: string };
 
+export type ConfigProblem = { name: string; errors: string[] };
+
 export type ConfigText = { text: string };
 
 export type ConnectSettings = { name: string; url: string };
@@ -54,6 +56,8 @@ export type ConnectorTask = { id: number; state: string; worker_id: string; trac
 export type ConnectorWorker = { state: string; worker_id: string; trace?: string | null };
 
 export type EndpointSettings = { url: string; username: string | null };
+
+export type FilterText = { filter: string };
 
 export type Group = { id: string; groupType: string | null; state: string | null; coordinator: number };
 
@@ -196,3 +200,6 @@ export type Transaction = { id: string; producerId: number; state: string; coord
 export type TransactionDetail = { id: string; state: string; producerId: number; producerEpoch: number; timeoutMs: number; started: number | null; partitions: TransactionPartition[] };
 
 export type TransactionPartition = { topic: string; partition: number };
+
+/** The answer to a check. */
+export type Verdict = { error: string | null };

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use ottla_integr::schema_registry::{Reference, SchemaRegistry};
+use ottla_integr::schema_registry::{NewSchema, Reference, SchemaRegistry};
 use ottla_kafka::model::Decoder;
 use ottla_serde::registry::{self, Parsed};
 
@@ -25,25 +25,27 @@ impl Registry {
         self.parsed.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned()
     }
 
-    async fn load(&self, id: u32) -> Option<Arc<Parsed>> {
-        let fetch = async {
-            let schema = self.client.by_id(id).await.map_err(|e| e.to_string())?;
-            // Dependencies first, each once.
-            let mut resolved: Vec<registry::Reference> = vec![];
-            let mut pending: Vec<Reference> = schema.references.clone();
-            while let Some(r) = pending.pop() {
-                if resolved.iter().any(|x| x.name == r.name) {
-                    continue;
-                }
-                if resolved.len() >= MAX_REFERENCES {
-                    return Err("too many schema references".to_string());
-                }
-                let v = self.client.version(&r.subject, &r.version.to_string()).await.map_err(|e| e.to_string())?;
-                pending.extend(v.references);
-                resolved.insert(0, registry::Reference { name: r.name, schema: v.schema });
+    /// Compiles a schema the way a read would, its references fetched from the registry.
+    pub async fn parse(&self, schema: &NewSchema) -> Result<Parsed, String> {
+        // Dependencies first, each once.
+        let mut resolved: Vec<registry::Reference> = vec![];
+        let mut pending: Vec<Reference> = schema.references.clone();
+        while let Some(r) = pending.pop() {
+            if resolved.iter().any(|x| x.name == r.name) {
+                continue;
             }
-            Parsed::new(&schema.schema_type, &schema.schema, resolved)
-        };
+            if resolved.len() >= MAX_REFERENCES {
+                return Err("too many schema references".to_string());
+            }
+            let v = self.client.version(&r.subject, &r.version.to_string()).await.map_err(|e| e.to_string())?;
+            pending.extend(v.references);
+            resolved.insert(0, registry::Reference { name: r.name, schema: v.schema });
+        }
+        Parsed::new(&schema.schema_type, &schema.schema, resolved)
+    }
+
+    async fn load(&self, id: u32) -> Option<Arc<Parsed>> {
+        let fetch = async { self.parse(&self.client.by_id(id).await.map_err(|e| e.to_string())?).await };
         let parsed = match fetch.await {
             Ok(p) => Some(Arc::new(p)),
             Err(e) => {

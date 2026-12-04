@@ -172,6 +172,28 @@ pub async fn create(State(s): S, a: Access, Path((c, connect)): Path<(String, St
     Ok(s.connect(&c, &connect)?.create(&b.name, &b.config).await?)
 }
 
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "ConfigProblem")]
+pub struct Problem {
+    name: String,
+    errors: Vec<String>,
+}
+
+/// The worker's own validation of a config (with its `name`); only the settings it objects to.
+pub async fn validate(State(s): S, a: Access, Path((c, connect)): Path<(String, String)>, Json(config): Json<Value>) -> R<Vec<Problem>> {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
+    let Some(class) = config.get("connector.class").and_then(Value::as_str).filter(|c| !c.is_empty()) else {
+        return Ok(Json(vec![Problem { name: "connector.class".into(), errors: vec!["required".into()] }]));
+    };
+    let verdict = s.connect(&c, &connect)?.validate(class, &config).await?;
+    let problem = |v: &Value| {
+        let errors: Vec<String> = serde_json::from_value(v.pointer("/value/errors")?.clone()).ok()?;
+        let name = v.pointer("/value/name")?.as_str()?.to_string();
+        (!errors.is_empty()).then_some(Problem { name, errors })
+    };
+    Ok(Json(verdict.get("configs").and_then(Value::as_array).into_iter().flatten().filter_map(problem).collect()))
+}
+
 /// `{info, status, topics}`, secrets masked.
 pub async fn detail(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> R<Value> {
     a.check(&c, Resource::Connector, Action::View, &name)?;
