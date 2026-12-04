@@ -69,6 +69,13 @@ export function Mark(props: { status?: Status; children: JSX.Element }) {
   return <span class={['mark', props.status]}>{props.children}</span>;
 }
 
+/** Key handler for a row that opens on click: Enter and Space do the same, from the row itself only. */
+export const onKey = (toggle: () => void) => (e: KeyboardEvent) => {
+  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  toggle();
+};
+
 export function Empty(props: { children: JSX.Element }) {
   return <div class="empty">{props.children}</div>;
 }

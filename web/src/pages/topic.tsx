@@ -3,7 +3,7 @@ import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js'
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function pretty(s: string | null) {
   if (s == null) return 'null';
@@ -359,6 +359,7 @@ function Messages(props: { c: string; t: Data }) {
   });
 
   const id = (m: Message) => m.partition + ':' + m.offset;
+  const toggle = (m: Message) => setOpen(open() === id(m) ? undefined : id(m));
   const view = useWindow(() => rows().length, () => (open() ? rows().findIndex((m) => id(m) === open()) : -1));
   const gap = (px: number) => (
     <Show when={px > 0}>
@@ -479,7 +480,7 @@ function Messages(props: { c: string; t: Data }) {
             <For each={rows().slice(view.win().start, view.win().end)}>
               {(m) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(m) }]} onClick={() => setOpen(open() === id(m) ? undefined : id(m))}>
+                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" aria-expanded={open() === id(m) ? 'true' : 'false'} onClick={() => toggle(m)} onKeyDown={onKey(() => toggle(m))}>
                     <Show when={shows('Partition')}><td class="num">{m.partition}</td></Show>
                     <Show when={shows('Offset')}><td class="num">{num(m.offset)}</td></Show>
                     <Show when={shows('Timestamp')}><td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td></Show>

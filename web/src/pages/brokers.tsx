@@ -2,7 +2,7 @@ import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type BrokerMetrics, enc, get, type LogDir, type Overview, post, type Reassignment } from '../api';
 import { ConfigTable } from '../config';
-import { bytes, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Tabs, useReload, useTask } from '../ui';
+import { bytes, Drawer, Empty, Field, Load, Mark, Notice, num, onKey, Page, Tabs, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
   const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
@@ -41,6 +41,7 @@ function LogDirs(props: { c: string; broker?: number }) {
   const dirs = () => all().filter((d) => props.broker === undefined || d.broker === props.broker);
   const [open, setOpen] = createSignal<string>();
   const id = (d: LogDir) => d.broker + ':' + d.path;
+  const toggle = (d: LogDir) => setOpen(open() === id(d) ? undefined : id(d));
   return (
     <Load>
       <Show when={dirs().length} fallback={<Empty>No log directories reported.</Empty>}>
@@ -50,7 +51,7 @@ function LogDirs(props: { c: string; broker?: number }) {
             <For each={dirs()}>
               {(d) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(d) }]} onClick={() => setOpen(open() === id(d) ? undefined : id(d))}>
+                  <tr class={['clickable', { open: open() === id(d) }]} tabindex="0" aria-expanded={open() === id(d) ? 'true' : 'false'} onClick={() => toggle(d)} onKeyDown={onKey(() => toggle(d))}>
                     <td class="num">{d.broker}</td>
                     <td class="mono">{d.path || '–'} <Show when={d.error}><Mark status="danger">{d.error}</Mark></Show></td>
                     <td class="num">{num(d.replicas.length)}</td>
