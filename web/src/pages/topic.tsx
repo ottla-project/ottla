@@ -3,7 +3,7 @@ import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js'
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function pretty(s: string | null) {
   if (s == null) return 'null';
@@ -641,6 +641,7 @@ export function Topic() {
   const [dialog, setDialog] = createSignal<'partitions' | 'purge' | 'delete'>();
   const close = () => setDialog(undefined);
   return (
+    <Found crumbs={<a href={base()}>Topics</a>} title={params.name} ready={topic}>
     <Page
       crumbs={<a href={base()}>Topics</a>}
       title={params.name}
@@ -674,5 +675,6 @@ export function Topic() {
         <Show when={params.tab === 'messages'}><Messages c={params.c!} t={topic()} /></Show>
       </Load>
     </Page>
+    </Found>
   );
 }

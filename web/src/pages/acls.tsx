@@ -1,5 +1,5 @@
 import { useParams } from '@solidjs/router';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type Acl, del, enc, get, post, put, type ScramUser } from '../api';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, Page, Tabs, useReload, useTask } from '../ui';
 
@@ -49,8 +49,13 @@ function Acls(props: { c: string }) {
   const [creating, setCreating] = createSignal(false);
   const [removing, setRemoving] = createSignal<Acl>();
   const shown = () => acls().filter((a) => (a.principal + ' ' + a.resourceName).toLowerCase().includes(q().toLowerCase()));
+  // Without an authorizer the broker refuses every ACL request, so the list and its actions give way to the reason.
+  const failed = (err: unknown) => {
+    const m = String((err as Error)?.message ?? err);
+    return m.includes('SecurityDisabled') ? <Empty>This cluster has no authorizer, so it keeps no ACLs. Set authorizer.class.name on the brokers to use them.</Empty> : <div class="notice danger" role="alert">{m}</div>;
+  };
   return (
-    <>
+    <Errored fallback={(err) => failed(err())}>
       <div class="row">
         <input type="search" placeholder="Search principal or resource" aria-label="Search" style={{ width: '260px' }} value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
         <span class="grow" />
@@ -64,7 +69,7 @@ function Acls(props: { c: string }) {
           </Confirm>
         )}
       </Show>
-      <Load>
+      <Loading fallback={<div class="meta">Loading…</div>}>
         <Show when={shown().length} fallback={<Empty>No ACLs match.</Empty>}>
           <table>
             <thead><tr><th>Principal</th><th>Resource</th><th>Pattern</th><th>Operation</th><th>Permission</th><th>Host</th><th /></tr></thead>
@@ -85,8 +90,8 @@ function Acls(props: { c: string }) {
             </tbody>
           </table>
         </Show>
-      </Load>
-    </>
+      </Loading>
+    </Errored>
   );
 }
 

@@ -3,7 +3,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js'
 import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { Confirm, Empty, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
+import { Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = {
   Stable: 'success', Empty: 'neutral', Dead: 'neutral',
@@ -200,6 +200,7 @@ export function GroupPage() {
   const group = createMemo(() => (version(), get<GroupDetail>(path())));
   const lag = () => group().offsets.reduce((a, o) => a + (o.lag ?? 0), 0);
   return (
+    <Found crumbs={<a href={base()}>Consumer groups</a>} title={params.id} ready={group}>
     <Page crumbs={<a href={base()}>Consumer groups</a>} title={params.id} actions={<button onClick={() => setDeleting(true)}>Delete</button>}>
       <Show when={deleting()}>
         <Confirm title="Delete consumer group" expect={params.id!} action="Delete" onClose={() => setDeleting(false)} onConfirm={() => del(path()).then(() => nav(base()))}>
@@ -222,5 +223,6 @@ export function GroupPage() {
         <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
       </Load>
     </Page>
+    </Found>
   );
 }

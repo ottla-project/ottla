@@ -27,6 +27,7 @@ export function Shell(props: { children?: JSX.Element }) {
     return m ? decodeURIComponent(m[1]) : undefined;
   });
   const clusters = createMemo(() => get<ClusterRef[]>('/clusters'));
+  const known = () => clusters().some((x) => x.name === cluster());
   const me = createMemo(() => get<Me>('/auth/me'));
   const signOut = async () => {
     await post('/auth/logout');
@@ -41,14 +42,16 @@ export function Shell(props: { children?: JSX.Element }) {
         <Show when={cluster()}>
           <Errored fallback={() => <span class="mono">{cluster()}</span>}>
             <Loading>
-              <select aria-label="Cluster" value={cluster()} onChange={(e) => nav('/c/' + enc(e.currentTarget.value))}>
-                <For each={clusters()}>{(c) => <option value={c.name}>{c.name}</option>}</For>
-              </select>
+              <Show when={known()} fallback={<span class="mono">{cluster()}</span>}>
+                <select aria-label="Cluster" value={cluster()} onChange={(e) => nav('/c/' + enc(e.currentTarget.value))}>
+                  <For each={clusters()}>{(c) => <option value={c.name}>{c.name}</option>}</For>
+                </select>
+                <form role="search" onSubmit={(e) => (e.preventDefault(), nav(`/c/${enc(cluster()!)}/search?q=` + encodeURIComponent(new FormData(e.currentTarget).get('q') as string)))}>
+                  <input type="search" name="q" aria-label="Search this cluster" placeholder="Search topics, groups, schemas, connectors" style={{ width: '320px' }} />
+                </form>
+              </Show>
             </Loading>
           </Errored>
-          <form role="search" onSubmit={(e) => (e.preventDefault(), nav(`/c/${enc(cluster()!)}/search?q=` + encodeURIComponent(new FormData(e.currentTarget).get('q') as string)))}>
-            <input type="search" name="q" aria-label="Search this cluster" placeholder="Search topics, groups, schemas, connectors" style={{ width: '320px' }} />
-          </form>
         </Show>
         <span class="grow" />
         <button class="icon" onClick={nextTheme} aria-label={'Theme: ' + theme()} title={`Theme: ${theme()} (click to switch)`}>
@@ -71,7 +74,8 @@ export function Shell(props: { children?: JSX.Element }) {
             <>
               <Errored fallback={() => null}>
                 <Loading>
-                  <For each={NAV.filter(([, , needs]) => !needs || clusters().find((x) => x.name === c())?.[needs])}>
+                  <Show when={!known()}><Link href="/" end>All clusters</Link></Show>
+                  <For each={known() ? NAV.filter(([, , needs]) => !needs || clusters().find((x) => x.name === c())?.[needs]) : []}>
                     {([path, label]) => <Link href={'/c/' + enc(c()) + (path && '/' + path)} end={!path}>{label}</Link>}
                   </For>
                 </Loading>

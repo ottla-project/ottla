@@ -1,6 +1,6 @@
-import { useLinkState } from '@solidjs/router';
+import { useLinkState, useParams } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import { createSignal, Errored, For, Loading, Show } from 'solid-js';
+import { createEffect, createSignal, Errored, For, Loading, Show } from 'solid-js';
 
 /** Anchor with an `active` class; `end` limits it to the exact path. */
 export function Link(props: { href: string; end?: boolean; children: JSX.Element }) {
@@ -8,7 +8,10 @@ export function Link(props: { href: string; end?: boolean; children: JSX.Element
   return <a href={props.href} class={{ active: link.active() }}>{props.children}</a>;
 }
 
-export function Page(props: { crumbs?: JSX.Element; title: JSX.Element; actions?: JSX.Element; children: JSX.Element }) {
+export function Page(props: { crumbs?: JSX.Element; title: string | undefined; actions?: JSX.Element; children: JSX.Element }) {
+  const params = useParams();
+  // The tab and history entry read "<page> · <cluster> | ottla".
+  createEffect(() => [props.title, params.c].filter(Boolean).join(' · '), (t) => void (document.title = t ? t + ' | ottla' : 'ottla'));
   return (
     <>
       <div class="head">
@@ -26,8 +29,20 @@ export function Page(props: { crumbs?: JSX.Element; title: JSX.Element; actions?
 /** Boundary for async reads below it: loading line first, error notice on failure. */
 export function Load(props: { children: JSX.Element }) {
   return (
-    <Errored fallback={(err) => <div class="notice danger">{String((err() as Error)?.message ?? err())}</div>}>
+    <Errored fallback={(err) => <div class="notice danger" role="alert">{String((err() as Error)?.message ?? err())}</div>}>
       <Loading fallback={<div class="meta">Loading…</div>}>{props.children}</Loading>
+    </Errored>
+  );
+}
+
+/** A detail page for something that may not exist: until `ready` resolves, and when it fails, only the title and the message show. */
+export function Found(props: { crumbs: JSX.Element; title: string | undefined; ready: () => unknown; children: JSX.Element }) {
+  const bare = (body: JSX.Element) => <Page crumbs={props.crumbs} title={props.title}>{body}</Page>;
+  return (
+    <Errored fallback={(err) => bare(<div class="notice danger" role="alert">{String((err() as Error)?.message ?? err())}</div>)}>
+      <Loading fallback={bare(<div class="meta">Loading…</div>)}>
+        <Show when={props.ready()}>{props.children}</Show>
+      </Loading>
     </Errored>
   );
 }

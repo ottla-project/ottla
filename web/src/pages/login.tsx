@@ -4,6 +4,7 @@ import { get, type Me, post } from '../api';
 
 export function Login() {
   const loc = useLocation();
+  document.title = 'Sign in | ottla';
   const query = new URLSearchParams(loc.search);
   const [error, setError] = createSignal<string | undefined>(query.get('error') === 'sso' ? 'Single sign-on failed.' : undefined);
   const me = createMemo(() => get<Me>('/auth/me'));

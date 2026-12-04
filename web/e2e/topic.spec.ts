@@ -54,6 +54,16 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(page.getByText('No topics match.')).toBeVisible();
 });
 
+test('a topic that does not exist shows the error without its tabs or actions', async ({ page }) => {
+  await signIn(page, `/c/${CLUSTER}/topics/no-such-topic`);
+  await expect(page.getByRole('alert')).toContainText('not found');
+  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Messages' })).toHaveCount(0);
+  await expect(page).toHaveTitle(`no-such-topic · ${CLUSTER} | ottla`);
+  await page.getByRole('link', { name: 'Topics' }).first().click();
+  await expect(page).toHaveTitle(`Topics · ${CLUSTER} | ottla`);
+});
+
 test('every sidebar page of a cluster loads without an error', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}`);
   const links = page.locator('nav.sidebar a');
