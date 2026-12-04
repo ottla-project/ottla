@@ -36,6 +36,13 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(page.getByText('No messages.')).toBeVisible();
   await expect(page.getByText('1 scanned')).toBeVisible();
 
+  // The stats scheduler samples every second here; the page reads the history once, on load.
+  await page.getByRole('main').getByRole('link', { name: 'Overview' }).click();
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('img', { name: 'Messages in per second' })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+
   await page.getByRole('button', { name: 'Delete' }).click();
   const confirm = page.getByRole('alertdialog', { name: 'Delete topic' });
   const del = confirm.getByRole('button', { name: 'Delete' });

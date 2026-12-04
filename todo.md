@@ -102,7 +102,7 @@
 - [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
 - [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율), PushGateway·remote write(`[metrics]`). 모의 exporter + 로컬 PushGateway·Prometheus로 확인. 실제 JMX exporter(jmx_prometheus_javaagent 1.0.1, Kafka 4.2.0, 규칙 `.*`)에서도 확인: 시리즈 1만여 개 재노출, 바이트 처리율이 exporter의 OneMinuteRate와 일치
 - [x] Metrics 화면: 클러스터 지표 추이 6종
-- [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag (토픽·그룹별 그래프는 미구현)
+- [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag, 토픽 상세의 초당 유입 메시지·그룹 상세의 lag (`.../topics/{name}/history`, `.../groups/{id}/history`). 토픽·그룹별 시리즈는 값이 그대로인 구간의 양 끝만 저장. 로컬 4.1에서 확인 (그룹 lag은 권한 밖 토픽 몫도 합산)
 - [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). 메시지 본문 색인은 없음
 
 ## 7. 부가

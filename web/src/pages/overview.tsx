@@ -1,7 +1,7 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, For, Show } from 'solid-js';
 import { enc, get, type Overview as Data } from '../api';
-import { LineChart, type Point } from '../chart';
+import { LineChart, rate } from '../chart';
 import { Load, Mark, num, Page, Stat } from '../ui';
 
 type Sample = { ts: number; endOffsets: number; lag: number };
@@ -9,12 +9,11 @@ type Sample = { ts: number; endOffsets: number; lag: number };
 /** Sampled by the server; the produce rate is the growth of the end offsets between samples. */
 function Graphs(props: { c: string }) {
   const h = createMemo(() => get<{ intervalSecs: number; samples: Sample[] }>(`/clusters/${enc(props.c)}/history`));
-  const rate = (): Point[] => h().samples.slice(1).map((s, i) => ({ ts: s.ts, v: Math.max(0, s.endOffsets - h().samples[i].endOffsets) / Math.max(1, (s.ts - h().samples[i].ts) / 1000) }));
   return (
     <Load>
       <Show when={h().intervalSecs}>
         <div class="charts">
-          <LineChart title="Messages in per second" unit="/s" points={rate()} />
+          <LineChart title="Messages in per second" unit="/s" points={rate(h().samples.map((s) => ({ ts: s.ts, v: s.endOffsets })))} />
           <LineChart title="Total consumer lag" points={h().samples.map((s) => ({ ts: s.ts, v: s.lag }))} />
         </div>
       </Show>

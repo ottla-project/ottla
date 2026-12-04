@@ -1,7 +1,33 @@
-import { createSignal, For, Show } from 'solid-js';
-import { num, time } from './ui';
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { get } from './api';
+import type { Series } from './api.gen';
+import { Load, num, time } from './ui';
 
 export type Point = { ts: number; v: number };
+
+/**
+ * Growth per second of a counter, as steps: each stretch between two samples holds its average rate,
+ * so two samples already draw a line. A drop (a deleted partition, a missed read) counts as none.
+ */
+export const rate = (points: Point[]): Point[] =>
+  points.slice(1).flatMap((p, i) => {
+    const v = Math.max(0, p.v - points[i].v) / Math.max(1, (p.ts - points[i].ts) / 1000);
+    return [{ ts: points[i].ts, v }, { ts: p.ts, v }];
+  });
+
+/** One topic's or group's sampled series; nothing when sampling is off. */
+export function SeriesChart(props: { path: string; title: string; unit?: string; rate?: boolean }) {
+  const s = createMemo(() => get<Series>(props.path));
+  return (
+    <Load>
+      <Show when={s().intervalSecs}>
+        <div class="charts" style={{ 'max-width': '640px' }}>
+          <LineChart title={props.title} unit={props.unit} points={props.rate ? rate(s().points) : s().points} />
+        </div>
+      </Show>
+    </Load>
+  );
+}
 
 const W = 560, H = 150, L = 8, R = 8, T = 16, B = 20;
 

@@ -2,6 +2,7 @@ import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
 import { ConfigTable } from '../config';
+import { SeriesChart } from '../chart';
 import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function pretty(s: string | null) {
@@ -13,7 +14,7 @@ function pretty(s: string | null) {
   }
 }
 
-function Partitions(props: { t: Data }) {
+function Partitions(props: { t: Data; path: string }) {
   const sum = (f: (x: Data['partitions'][number]) => number) => props.t.partitions.reduce((a, x) => a + f(x), 0);
   return (
     <>
@@ -23,6 +24,7 @@ function Partitions(props: { t: Data }) {
         <Stat label="Out of sync" value={num(sum((x) => x.replicas.length - x.isr.length))} />
         <Stat label="Messages" value={num(sum((x) => (x.endOffset ?? 0) - (x.startOffset ?? 0)))} />
       </div>
+      <SeriesChart path={props.path + '/history'} title="Messages in per second" unit="/s" rate />
       <table>
         <thead>
           <tr><th class="num">Partition</th><th class="num">Leader</th><th>Replicas</th><th>ISR</th><th class="num">Start offset</th><th class="num">End offset</th><th class="num">Messages</th></tr>
@@ -668,7 +670,7 @@ export function Topic() {
         <Show when={dialog() === 'partitions'}>
           <AddPartitions path={path()} current={topic().partitions.length} onClose={close} onDone={() => (close(), reload())} />
         </Show>
-        <Show when={!params.tab}><Partitions t={topic()} /></Show>
+        <Show when={!params.tab}><Partitions t={topic()} path={path()} /></Show>
         <Show when={params.tab === 'messages'}><Messages c={params.c!} t={topic()} /></Show>
       </Load>
     </Page>

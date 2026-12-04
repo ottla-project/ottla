@@ -83,6 +83,8 @@ export type PartitionCount = { total: number };
 
 export type PartitionStats = { messages: number; bytes: number; minOffset: number; maxOffset: number };
 
+export type Point = { ts: number; v: number };
+
 export type ProduceBody = { partition?: number | null; key?: string | null; value?: string | null; headers?: HeaderInput[]; timestamp?: number | null; keySerde?: Serde; valueSerde?: Serde };
 
 export type Produced = { partition: number; offset: number; timestamp: number };
@@ -117,6 +119,8 @@ export type ScramUser = { name: string; credentials: ScramCredential[] };
 export type SearchHits = { topics: string[]; groups: string[]; schemas: string[]; connectors: ([string, string])[] };
 
 export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | "mm2-checkpoint" | "mm2-offset-sync" | "string" | "int32" | "consumer-offsets" | "transaction-state" | "share-group-state" | "avro-embedded" | "msgpack" | "protobuf-raw" | "mm2-heartbeat" | "schema-registry" | "protobuf-file" | "wasm";
+
+export type Series = { intervalSecs: number; points: Point[] };
 
 export type Sizes = { min: number; max: number; sum: number };
 

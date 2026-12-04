@@ -124,7 +124,7 @@ impl AppState {
         self.auth.adopt(&old.auth);
         for c in &self.clusters {
             if let Ok(before) = old.entry(&c.config.name) {
-                before.history.samples().into_iter().for_each(|s| c.history.push(s));
+                c.history.adopt(&before.history);
             }
         }
     }

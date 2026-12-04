@@ -19,6 +19,9 @@ dynamic_config = true
 name = "${CLUSTER}"
 bootstrap = "${process.env.E2E_BOOTSTRAP ?? 'localhost:9092'}"
 
+[stats]
+interval_secs = 1
+
 [auth]
 type = "form"
 [[auth.users]]

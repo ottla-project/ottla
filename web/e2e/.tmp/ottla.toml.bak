@@ -5,11 +5,14 @@ dynamic_config = true
 name = "local"
 bootstrap = "localhost:9092"
 
+[stats]
+interval_secs = 1
+
 [auth]
 type = "form"
 [[auth.users]]
 name = "admin"
-password_hash = '$argon2id$v=19$m=19456,t=2,p=1$GNiJ/dtbEPxjb5MfVmsruA$bhK+pOjRUhC5t/yfRU0HqNHYprMAzOU1zeGKaKrs2GE'
+password_hash = '$argon2id$v=19$m=19456,t=2,p=1$Ze1hIi/tK0uDiLoG2N7yWw$tDc9gJjqv3dI99//bKMOQFkeV4HS1zq9e1/e3w/oNxk'
 
 [[roles]]
 name = "admin"

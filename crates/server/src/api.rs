@@ -74,6 +74,8 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/settings/config/check", post(settings::check))
         .route("/openapi.json", get(openapi::get))
         .route("/clusters/{c}/history", get(history))
+        .route("/clusters/{c}/topics/{name}/history", get(topic_history))
+        .route("/clusters/{c}/groups/{id}/history", get(group_history))
         .route("/clusters/{c}/broker-metrics", get(broker_metrics))
         .route("/clusters/{c}/search", get(search::run))
         .route("/clusters/{c}/connect", get(connect::list))
@@ -137,6 +139,27 @@ struct HistoryReply {
 async fn history(State(s): S, a: Access, Path(c): Path<String>) -> R<HistoryReply> {
     a.cluster(&c)?;
     Ok(Json(HistoryReply { interval_secs: s.stats_interval.as_secs(), samples: s.history(&c)?.samples() }))
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(rename = "Series")]
+struct SeriesReply {
+    interval_secs: u64,
+    /// A run of an unchanged value is given as its first and last sample only.
+    points: Vec<crate::stats::Point>,
+}
+
+/// The sum of the topic's end offsets over time; its growth is the produce rate.
+async fn topic_history(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) -> R<SeriesReply> {
+    a.check(&c, Resource::Topic, Action::View, &name)?;
+    Ok(Json(SeriesReply { interval_secs: s.stats_interval.as_secs(), points: s.history(&c)?.topics.points(&name) }))
+}
+
+/// The group's lag over time, over all of its topics.
+async fn group_history(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<SeriesReply> {
+    a.check(&c, Resource::Consumer, Action::View, &id)?;
+    Ok(Json(SeriesReply { interval_secs: s.stats_interval.as_secs(), points: s.history(&c)?.groups.points(&id) }))
 }
 
 /// What each broker's metrics endpoint answered last; empty when the cluster is not scraped.

@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{admin, analysis, connect, ksql, produce, schemas, search, settings};
-use super::{ClusterRef, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery};
+use super::{ClusterRef, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -97,6 +97,8 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/topics/{name}/messages/export", "Messages", "The same read as CSV, untruncated").query(inline::<MessagesQuery>).ok(of::<String>).media("text/csv"),
     op("get", "/clusters/{c}/topics/{name}/messages/{partition}/{offset}", "Messages", "One record, whole").query(inline::<SerdeQuery>).ok(of::<Message>),
     op("get", "/clusters/{c}/groups", "Groups", "Consumer, share and streams groups").ok(of::<Vec<Group>>),
+    op("get", "/clusters/{c}/topics/{name}/history", "Topics", "The topic's summed end offsets over time, from the stats scheduler").ok(of::<SeriesReply>),
+    op("get", "/clusters/{c}/groups/{id}/history", "Groups", "The group's lag over time, from the stats scheduler").ok(of::<SeriesReply>),
     op("get", "/clusters/{c}/group-lags", "Groups", "Lag per group and topic").ok(of::<HashMap<String, GroupLag>>),
     op("get", "/clusters/{c}/groups/{id}", "Groups", "Members, offsets and lag").ok(of::<GroupDetail>),
     op("delete", "/clusters/{c}/groups/{id}", "Groups", "Delete a group"),

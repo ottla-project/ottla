@@ -2325,6 +2325,118 @@
         }
       }
     },
+    "/clusters/{c}/topics/{name}/history": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "The topic's summed end offsets over time, from the stats scheduler",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/groups/{id}/history": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "summary": "The group's lag over time, from the stats scheduler",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Series"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/group-lags": {
       "get": {
         "tags": [
@@ -5924,6 +6036,25 @@
           "maxOffset"
         ]
       },
+      "Point": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Epoch milliseconds."
+          },
+          "v": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "ts",
+          "v"
+        ]
+      },
       "ProduceBody": {
         "type": "object",
         "properties": {
@@ -6486,6 +6617,27 @@
             "const": "wasm",
             "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
           }
+        ]
+      },
+      "Series": {
+        "type": "object",
+        "properties": {
+          "intervalSecs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "description": "A run of an unchanged value is given as its first and last sample only."
+          }
+        },
+        "required": [
+          "intervalSecs",
+          "points"
         ]
       },
       "Sizes": {

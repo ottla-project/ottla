@@ -2,6 +2,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
 import { ConfigTable } from '../config';
+import { SeriesChart } from '../chart';
 import { Confirm, Empty, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = {
@@ -214,7 +215,7 @@ export function GroupPage() {
           <Stat label="Coordinator" value={group().coordinator} />
         </div>
         <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ...(group().topology ? [['topology', 'Topology'] as [string, string]] : []), ['reset', 'Reset offsets'], ['config', 'Config']]} />
-        <Show when={!params.tab}><Offsets c={params.c!} g={group()} /></Show>
+        <Show when={!params.tab}><SeriesChart path={path() + '/history'} title="Lag" /><Offsets c={params.c!} g={group()} /></Show>
         <Show when={params.tab === 'members'}><Members g={group()} /></Show>
         <Show when={params.tab === 'topology' && group().topology}>{(t) => <TopologyView c={params.c!} t={t()} />}</Show>
         <Show when={params.tab === 'reset'}><Reset path={path()} g={group()} onDone={reload} /></Show>
