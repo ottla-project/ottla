@@ -1,4 +1,4 @@
-import { createEffect, createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 
 export type Lang = 'json' | 'toml' | 'proto' | 'sql';
 const KINDS = ['string', 'number', 'keyword', 'comment'] as const;
@@ -120,13 +120,69 @@ function read(el: HTMLElement) {
   return { text, caret: caret ?? text.length };
 }
 
+const STRING = /"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
+const ATOM = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+
+/** Where `s` stops being JSON: engines word the error differently and V8 often leaves the position out. */
+function jsonErrorAt(s: string) {
+  let i = 0;
+  const space = () => {
+    while (i < s.length && ' \t\n\r'.includes(s[i])) i++;
+  };
+  const take = (re: RegExp) => {
+    re.lastIndex = i;
+    if (!re.test(s)) throw i;
+    i = re.lastIndex;
+  };
+  const expect = (c: string) => {
+    if (s[i++] !== c) throw i - 1;
+  };
+  const value = () => {
+    space();
+    if (s[i] !== '{' && s[i] !== '[') return take(s[i] === '"' ? STRING : ATOM);
+    const close = s[i++] === '{' ? '}' : ']';
+    space();
+    if (s[i] === close) return void i++;
+    for (;;) {
+      if (close === '}') space(), take(STRING), space(), expect(':');
+      value();
+      space();
+      if (s[i] === close) return void i++;
+      expect(',');
+    }
+  };
+  try {
+    value();
+    space();
+    return i;
+  } catch (e) {
+    if (typeof e !== 'number') throw e;
+    return e;
+  }
+}
+
+/** Why `text` is not JSON, and the character at fault. Blank text is left to `required`. */
+export function jsonProblem(text: string): Problem | undefined {
+  if (!text.trim()) return;
+  try {
+    JSON.parse(text);
+  } catch (e) {
+    // An error at the end of the input has no character of its own.
+    const start = Math.max(0, Math.min(jsonErrorAt(text), text.length - 1));
+    return { message: (e as Error).message, at: [start, start + 1] };
+  }
+}
+
 /**
  * A multi-line code field: the browser's plain-text editing (paste, undo) with colors painted over it.
- * A hidden textarea carries the value into form validation, so `required` and `problem` block a submit the usual way.
+ * A hidden textarea carries the value into form validation, so `required` and `problem` hold a submit back;
+ * the reason shows under the field from the first refused submit on. The underline is there while typing.
  */
 export function CodeInput(props: { label: string; value: string; onInput: (value: string) => void; lang?: Lang; rows?: number; required?: boolean; problem?: Problem; onKeyDown?: (e: KeyboardEvent) => void }) {
   let el!: HTMLDivElement;
   let mirror!: HTMLTextAreaElement;
+  const [refused, setRefused] = createSignal(false);
+  const reason = () => (refused() ? props.problem?.message ?? (props.required && !props.value ? 'Required.' : undefined) : undefined);
   createEffect(
     () => [props.value, props.lang, props.problem] as const,
     ([value, lang, problem]) => {
@@ -174,10 +230,11 @@ export function CodeInput(props: { label: string; value: string; onInput: (value
         style={{ height: `calc(${props.rows ?? 4} * 1.45em + 14px)` }}
         onInput={onInput}
         onKeyDown={onKeyDown}
-        // Inside a <label> a click would otherwise hand the focus to the hidden textarea.
+        // Inside a <label> a click would otherwise go to the label's first control.
         onClick={(e) => e.preventDefault()}
       />
-      <textarea ref={(e) => (mirror = e)} tabindex="-1" aria-hidden="true" required={props.required} value={props.value} onFocus={() => el.focus()} />
+      <textarea ref={(e) => (mirror = e)} hidden required={props.required} value={props.value} onInvalid={(e) => (e.preventDefault(), setRefused(true), el.focus())} />
+      <Show when={reason()}>{(r) => <div class="meta" role="alert">{r()}</div>}</Show>
     </div>
   );
 }

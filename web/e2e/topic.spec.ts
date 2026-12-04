@@ -16,6 +16,14 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(page.getByText('No messages.')).toBeVisible();
   await page.getByRole('button', { name: 'Produce' }).click();
   const produce = page.getByRole('dialog', { name: 'Produce message' });
+  // A payload that has to be JSON is held back until it parses.
+  await produce.getByLabel('Value serde').selectOption('protobuf-file');
+  await produce.getByLabel('Value', { exact: true }).fill('{"amount": }');
+  await produce.getByRole('button', { name: 'Produce' }).click();
+  await expect(produce.getByRole('alert')).toContainText('JSON');
+  expect(await page.evaluate(() => CSS.highlights.get('syn-error')?.size)).toBe(1);
+  await produce.getByLabel('Value serde').selectOption('');
+  await expect(produce.getByRole('alert')).toHaveCount(0);
   await produce.getByLabel('No key').uncheck();
   await produce.getByLabel('Key', { exact: true }).fill('k1');
   await produce.getByLabel('Value', { exact: true }).fill('{"amount": 42}');

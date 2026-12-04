@@ -117,10 +117,8 @@ pre { margin: 0 0 8px; padding: 8px; background: var(--block); font: 12px/1.45 v
 ::highlight(syn-keyword) { color: var(--syn-keyword); }
 ::highlight(syn-comment) { color: var(--syn-comment); }
 ::highlight(syn-error) { text-decoration: underline wavy var(--danger); }
-.code-input { position: relative; }
-.code-input > div { padding: 6px; border: 1px solid var(--line-strong); background: var(--canvas); font: 12px/1.45 var(--mono); min-height: 40px; overflow: auto; resize: vertical; white-space: pre-wrap; word-break: break-all; }
-/* Only there for form validation: its message appears under the editor. */
-.code-input > textarea { position: absolute; left: 0; bottom: 0; width: 100%; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; resize: none; }
+.code-input > [contenteditable] { padding: 6px; border: 1px solid var(--line-strong); background: var(--canvas); font: 12px/1.45 var(--mono); min-height: 40px; overflow: auto; resize: vertical; white-space: pre-wrap; word-break: break-all; }
+.code-input > [role="alert"] { color: var(--danger); }
 pre .add { background: var(--success-subtle); color: var(--success); }
 pre .del { background: var(--danger-subtle); color: var(--danger); }
 

@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
-import { CodeInput, Json } from '../code';
+import { CodeInput, Json, jsonProblem } from '../code';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
 import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
@@ -66,8 +66,9 @@ function Detail(props: { c: string; topic: string; m: Message; keySerde: string;
   );
 }
 
-/** A payload is colored as JSON once it starts like an object or an array. */
-const jsonish = (s: string) => (/^\s*[{[]/.test(s) ? 'json' as const : undefined);
+/** A payload for a serde that encodes from JSON has to parse; any other is colored as JSON once it starts like an object or an array. */
+const payload = (serde: string, text: string) =>
+  serde === 'schema-registry' || serde === 'protobuf-file' ? { lang: 'json' as const, problem: jsonProblem(text) } : { lang: /^\s*[{[]/.test(text) ? ('json' as const) : undefined };
 
 type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
@@ -130,7 +131,7 @@ function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () =>
             </select>
             <label class="check"><input type="checkbox" checked={noKey()} onChange={(e) => setNoKey(e.currentTarget.checked)} />No key</label>
           </div>
-          <Show when={!noKey()}><CodeInput label="Key" lang={jsonish(key())} rows={2} value={key()} onInput={setKey} /></Show>
+          <Show when={!noKey()}><CodeInput label="Key" {...payload(keySerde(), key())} rows={2} value={key()} onInput={setKey} /></Show>
         </Field>
         <Field label="Value">
           <div class="row" style={{ margin: 0 }}>
@@ -139,7 +140,7 @@ function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () =>
             </select>
             <label class="check"><input type="checkbox" checked={tombstone()} onChange={(e) => setTombstone(e.currentTarget.checked)} />Tombstone (null)</label>
           </div>
-          <Show when={!tombstone()}><CodeInput label="Value" lang={jsonish(value())} rows={10} value={value()} onInput={setValue} /></Show>
+          <Show when={!tombstone()}><CodeInput label="Value" {...payload(valueSerde(), value())} rows={10} value={value()} onInput={setValue} /></Show>
         </Field>
         <Field label="Headers" hint="One per line: name: value">
           <textarea rows="3" value={headers()} onInput={(e) => setHeaders(e.currentTarget.value)} />
