@@ -19,7 +19,7 @@
 
 ### 로컬에서 가능한 검증
 - [x] Helm 차트 클러스터 설치 (kind): 파드 Ready(`/healthz`), 서비스 응답, `existingSecret`의 값으로 `${NAME}` 치환, 설정 변경 시 재배포(checksum). Ingress는 템플릿만 확인
-- [ ] 파티션 재할당의 실제 이동 (브로커 3대)
+- [x] 파티션 재할당의 실제 이동 (Kafka 4.1 브로커 3대, 200 MB 파티션): 스로틀 건 상태에서 진행 목록(adding·removing)과 취소, 스로틀 없이 `[2]` → `[1,3]` 이동 완료(로그 디렉터리에 반영), 순서 변경 뒤 선호 리더 선출
 - [ ] 실제 MCP 클라이언트로 OAuth 전체 흐름 (동적 클라이언트 등록 포함)
 - [x] MM2 serde를 실제 MM2 토픽으로 (cp-kafka-connect 7.9의 MirrorHeartbeat·Source·Checkpoint 커넥터가 쓴 `heartbeats`·`mm2-offset-syncs.*.internal`·`*.checkpoints.internal`의 키·값 해석 확인; heartbeat 커넥터는 ByteArrayConverter여야 원래 형식으로 기록됨)
 - [x] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로 (Redpanda 26.3 SR): Protobuf import 참조·메시지 인덱스 `[1]`·중첩 `[1,0]`, JSON Schema `$ref` 참조, Avro 이름 참조 모두 조회·발행 확인
@@ -135,7 +135,7 @@
 - [x] 브로커 설정, 로그 디렉터리
 - [x] ACL, SCRAM(ASCII 비밀번호만, SASLprep 없음)
 - [x] 쿼터
-- [x] 파티션 재할당(목록·시작·취소, 선호 리더 선출 API; 단일 브로커라 실제 이동은 미검증)
+- [x] 파티션 재할당(목록·시작·취소, 선호 리더 선출 API; 브로커 3대에서 실제 이동 확인)
 - [x] 오프셋 리셋(earliest·latest·offset·timestamp·shift), 그룹 삭제
 - [x] 토픽 분석: 최신 N건 표본의 크기·null·고유 키·파티션별·시간대별 통계
 
