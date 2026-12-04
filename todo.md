@@ -18,7 +18,7 @@
 - [ ] rustfmt: `rustfmt.toml`을 맞추거나 일괄 포맷 후 CI 검사 켜기
 
 ### 로컬에서 가능한 검증
-- [ ] Helm 차트 클러스터 설치 (kind·k3d)
+- [x] Helm 차트 클러스터 설치 (kind): 파드 Ready(`/healthz`), 서비스 응답, `existingSecret`의 값으로 `${NAME}` 치환, 설정 변경 시 재배포(checksum). Ingress는 템플릿만 확인
 - [ ] 파티션 재할당의 실제 이동 (브로커 3대)
 - [ ] 실제 MCP 클라이언트로 OAuth 전체 흐름 (동적 클라이언트 등록 포함)
 - [x] MM2 serde를 실제 MM2 토픽으로 (cp-kafka-connect 7.9의 MirrorHeartbeat·Source·Checkpoint 커넥터가 쓴 `heartbeats`·`mm2-offset-syncs.*.internal`·`*.checkpoints.internal`의 키·값 해석 확인; heartbeat 커넥터는 ByteArrayConverter여야 원래 형식으로 기록됨)
@@ -158,7 +158,7 @@
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종. 쓰기 도구 4종(`create_topic`·`produce_message`·`alter_topic_config`·`reset_consumer_group_offsets`, 삭제류 없음)은 `[mcp] write = true`일 때만; 로컬 4.1에서 호출·권한 거부·끄기 확인
 - [x] MCP OAuth: 리소스 서버 방식(`[mcp.oauth] resource`·`audiences`). `/mcp`에서 `[auth.oidc]` 발급자의 JWT 액세스 토큰을 JWKS 서명·iss·aud·exp로 검증(비대칭 알고리즘만, 키 회전 시 재조회), 401에 `WWW-Authenticate: Bearer resource_metadata=…`, `/.well-known/oauth-protected-resource[/mcp]`. 토큰은 `/mcp`에서만 통하고 `/api`에는 안 통한다. Dex 2.41(RS256, password grant)로 확인: 수락·위조 거부·aud 불일치 거부. 불투명 토큰(introspection)·GitHub는 미지원, 실제 MCP 클라이언트의 전체 흐름(동적 클라이언트 등록 포함)은 미검증
 - [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema는 중첩까지, Protobuf는 루트만), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
-- [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template 확인, 클러스터 설치는 미검증)
+- [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template, kind 설치 확인)
 
 ## 후순위
 - [x] `ottla` CLI: `login`·`context`(토큰은 0600 파일), `clusters`·`topics`·`topic`·`groups`·`group`·`consume`(`--follow`, `--filter`)·`produce`·`api`(임의 경로). 서버와 같은 바이너리, 인자 없으면 서버 실행
