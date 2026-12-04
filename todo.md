@@ -22,7 +22,7 @@
 - [ ] 파티션 재할당의 실제 이동 (브로커 3대)
 - [ ] 실제 MCP 클라이언트로 OAuth 전체 흐름 (동적 클라이언트 등록 포함)
 - [ ] MM2 serde를 실제 MM2 토픽으로
-- [ ] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로
+- [x] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로 (Redpanda 26.3 SR): Protobuf import 참조·메시지 인덱스 `[1]`·중첩 `[1,0]`, JSON Schema `$ref` 참조, Avro 이름 참조 모두 조회·발행 확인
 
 ### 외부 계정이 필요한 검증
 - [ ] 실제 MSK 브로커의 IAM 수락·정책
@@ -49,6 +49,7 @@
 - [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
 - [ ] ODD 내보내기의 Protobuf 중첩 필드 (지금은 루트만)
 - [ ] 메시지 본문 색인 검색
+- [ ] SR serde의 JSON Schema 발행은 스키마 검증 없이 프레임만 붙임 (`required` 누락도 통과)
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -125,7 +126,7 @@
 
 ## 4. 스키마
 - [x] Schema Registry CRUD, 호환성 (`ottla-integr`, `schema_registry = { url }`; Redpanda SR에서 확인; 버전 diff)
-- [x] SR serde: Avro, Protobuf, JSON Schema, 참조 해석 (`schema-registry` serde, 읽기 전용; Avro만 실제 SR로 확인, Protobuf·참조는 단위 테스트)
+- [x] SR serde: Avro, Protobuf, JSON Schema, 참조 해석 (`schema-registry` serde; Avro·Protobuf·JSON Schema와 참조를 실제 SR로 확인)
 - [x] SR serde로 발행: `<topic>-key|value` 최신 스키마로 JSON 인코딩 (Avro·JSON·Protobuf 첫 메시지; Redpanda에서 Avro 확인)
 - [x] WASM serde 플러그인: `[[clusters.wasm]]` topics/file, `wasm` serde(읽기 전용). `wasmi`로 실행 — import 없음, 레코드마다 새 인스턴스, 연료·메모리 한도. ABI는 `memory`·`alloc`·`decode`; 예제 `examples/wasm-serde`(Rust). 4.4에서 확인
 
