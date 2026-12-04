@@ -21,7 +21,7 @@
 - [ ] Helm 차트 클러스터 설치 (kind·k3d)
 - [ ] 파티션 재할당의 실제 이동 (브로커 3대)
 - [ ] 실제 MCP 클라이언트로 OAuth 전체 흐름 (동적 클라이언트 등록 포함)
-- [ ] MM2 serde를 실제 MM2 토픽으로
+- [x] MM2 serde를 실제 MM2 토픽으로 (cp-kafka-connect 7.9의 MirrorHeartbeat·Source·Checkpoint 커넥터가 쓴 `heartbeats`·`mm2-offset-syncs.*.internal`·`*.checkpoints.internal`의 키·값 해석 확인; heartbeat 커넥터는 ByteArrayConverter여야 원래 형식으로 기록됨)
 - [x] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로 (Redpanda 26.3 SR): Protobuf import 참조·메시지 인덱스 `[1]`·중첩 `[1,0]`, JSON Schema `$ref` 참조, Avro 이름 참조 모두 조회·발행 확인
 
 ### 외부 계정이 필요한 검증
@@ -115,7 +115,7 @@
 - [x] CEL 필터 (`filter` 파라미터, `cel` 0.16; 변수 key·value·keyText·valueText·headers·partition·offset·timestamp; 스캔 수 표시)
 - [x] 텍스트 포함 검색 단축 입력(`q`), 저장된 필터 (브라우저 localStorage)
 - [x] 내장 serde 1차: String, Base64, Hex, Int/UInt 32·64, UUID (`ottla-serde`, `keySerde`/`valueSerde`, 안 맞으면 텍스트로 대체하고 `fallback` 표시)
-- [x] 내장 serde 2차: Avro embedded, MessagePack, Protobuf raw, MM2 3종(실제 MM2 토픽으로는 미검증). 디코더는 전체 바이트를 받고 결과 텍스트를 자른다
+- [x] 내장 serde 2차: Avro embedded, MessagePack, Protobuf raw, MM2 3종(실제 MM2 토픽으로 확인). 디코더는 전체 바이트를 받고 결과 텍스트를 자른다
 - [x] `__consumer_offsets` serde: Kafka 4.1 메시지 정의(`consumer_offsets.json`)로 해석, 값 디코더는 키도 받는다. 로컬 4.1에서 확인
 - [x] Protobuf file serde: `[[clusters.protobuf]]`의 `.proto` 파일·메시지 타입으로 조회·발행 (로컬에서 확인)
 - [x] CEL 필터가 선택한 serde로 디코딩된 값을 본다 (Avro·Protobuf 필드로 필터 가능)
