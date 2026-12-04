@@ -49,10 +49,10 @@
 - 화면에 입히기: CSS Custom Highlight API. 편집기는 `<textarea>` → `contenteditable="plaintext-only"`
 - 검증은 서버의 실제 파서가 판정. 문법 오류는 제출 차단, 스키마 호환성 위반은 경고
 - [x] 구문 색 토큰: `DESIGN.md`의 "Syntax", `app.css`의 `--syn-*` (문자열·숫자·키워드·주석; 키는 `ink`, 오류는 `danger` 물결 밑줄)
-- [x] 읽기 전용 강조 (`web/src/code.tsx`의 `Code`·`Json`): 메시지 상세(JSON으로 읽힐 때만), 스키마 보기·diff(바뀐 줄은 diff 색 유지), ksql 문장 결과. 렉서는 처음 쓸 때 로드(gzip 37 kB), 20만 자 초과는 생략. 메시지 상세는 브라우저 테스트, 스키마는 Redpanda SR로 확인, ksql 결과는 화면 미확인
-- [x] 편집기 컴포넌트 `CodeInput`(`contenteditable="plaintext-only"`, Tab은 공백 2칸, `required`·오류 메시지는 숨은 textarea의 폼 검증으로, 오류 범위는 `syn-error` 밑줄): 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장. Chromium에서 입력·Enter·Tab·붙여넣기·실행 취소 확인, `required`와 Firefox·Safari는 미확인
+- [x] 읽기 전용 강조 (`web/src/code.tsx`의 `Code`·`Json`): 메시지 상세(JSON으로 읽힐 때만), 스키마 보기·diff(바뀐 줄은 diff 색 유지), ksql 문장 결과. 렉서는 처음 쓸 때 로드(gzip 37 kB), 20만 자 초과는 생략. 메시지 상세는 브라우저 테스트, 스키마는 Redpanda SR로 확인, ksql 결과의 `<pre>` 분기만 화면 미확인
+- [x] 편집기 컴포넌트 `CodeInput`(`contenteditable="plaintext-only"`, Tab은 공백 2칸, `required`·오류 메시지는 숨은 textarea의 폼 검증으로, 오류 범위는 `syn-error` 밑줄): 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장. Chromium에서 입력·Enter·Tab·붙여넣기·실행 취소·`required` 확인, Firefox·Safari는 미확인
 - [x] JSON 편집: `JSON.parse` 실패 시 제출 차단, 사유는 필드 아래에, 오류 문자에 밑줄(위치는 `jsonErrorAt`이 직접 찾음 — V8은 위치를 자주 생략). 커넥터 설정, 스키마 등록(Avro·JSON Schema), 발행(Schema Registry·Protobuf files serde일 때). 발행 화면만 브라우저 테스트
-- [x] 서버 검증: `POST /clusters/{c}/schema-parse`(참조까지 받아 `Parsed::new`), `POST /filter/check`(CEL 컴파일), `POST /clusters/{c}/connect/{connect}/validate`(워커의 `config/validate`, 오류 있는 항목만). 화면: 스키마 등록은 입력이 멈추면 검사해 제출 차단, 필터는 Run 차단, 커넥터는 생성·저장 전에 검증. Redpanda SR·cp-kafka-connect 7.9로 API 확인, 필터만 브라우저 테스트. 호환성 위반 경고는 기존 Check compatibility 버튼 그대로
+- [x] 서버 검증: `POST /clusters/{c}/schema-parse`(참조까지 받아 `Parsed::new`), `POST /filter/check`(CEL 컴파일), `POST /clusters/{c}/connect/{connect}/validate`(워커의 `config/validate`, 오류 있는 항목만). 화면: 스키마 등록은 입력이 멈추면 검사해 제출 차단, 필터는 Run 차단, 커넥터는 생성·저장 전에 검증. Redpanda SR·cp-kafka-connect 7.9로 API와 화면(스키마 등록 거절·등록, 커넥터 생성·설정 저장 거절·저장) 확인, 필터는 브라우저 테스트. 호환성 위반 경고는 기존 Check compatibility 버튼 그대로
 - [x] Settings: 수정하면 "Save and apply…"가 켜지고, 누르면 Check(파싱 + 클러스터 연결)를 먼저 돌려 통과할 때만 확인 창으로 넘어감(실패는 Check 결과와 같은 자리에 표시, Check 버튼은 미리 보기용으로 유지). 서버의 `PUT /settings/config`도 응답 없는 클러스터가 있으면 400이라 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화. 브라우저 테스트로 확인
 
 ### 알려진 공백
@@ -178,5 +178,5 @@
 
 ## 결정
 - 구버전 Kafka(3.9 미만) 미지원
-- 시각은 UTC로 통일 (2026-12-04): 표시는 ISO 8601 `…Z`, 시간 입력(메시지 seek·Until, 오프셋 리셋)도 UTC로 해석하고 옆에 `UTC` 표기. 시간대 전환은 후순위
+- 시각은 UTC로 통일 (2026-12-04): 표시는 ISO 8601 `…Z`, 시간 입력(메시지 seek·Until, 오프셋 리셋)도 UTC로 해석하고 옆에 `UTC` 표기. 메시지 seek는 화면에서 확인, 오프셋 리셋은 미확인. 시간대 전환은 후순위
 - UI 문구 영어, 라이트·다크 테마 (`DESIGN.md`, 시스템 설정 + 상단 바 전환)
