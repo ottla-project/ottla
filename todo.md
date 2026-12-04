@@ -48,7 +48,7 @@
 - 하이라이터: `@pierre/highlights` 0.6.0 고정(베타), `/core` + JSON·TOML·Protobuf·SQL만 (약 50 kB gzip). WASM은 코드 화면을 처음 열 때 로드, 실패하면 색 없이 표시. CEL은 내장 렉서가 없어 강조 생략
 - 화면에 입히기: CSS Custom Highlight API. 편집기는 `<textarea>` → `contenteditable="plaintext-only"`
 - 검증은 서버의 실제 파서가 판정. 문법 오류는 제출 차단, 스키마 호환성 위반은 경고
-- [ ] 구문 색 토큰을 `DESIGN.md`에 추가 (문자열·숫자·키워드·주석·키·오류, 라이트·다크) — 색은 제안 후 확인
+- [x] 구문 색 토큰: `DESIGN.md`의 "Syntax", `app.css`의 `--syn-*` (문자열·숫자·키워드·주석; 키는 `ink`, 오류는 `danger` 물결 밑줄)
 - [ ] 읽기 전용 강조: 메시지 상세, 스키마 보기·diff, ksql 결과
 - [ ] 편집기 컴포넌트(붙여넣기·Tab·실행 취소·`required`) + 오류 범위 밑줄: 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장
 - [ ] JSON 편집: `JSON.parse` 실패 시 차단 (커넥터, 발행, Avro·JSON Schema 본문)

@@ -5,6 +5,7 @@
   --ink: #18181b; --ink-hover: #3f3f46; --ink-2: #52525b; --ink-3: #71717a;
   --success: #15803d; --success-subtle: #f0fdf4; --warning: #b45309; --warning-subtle: #fffbeb;
   --danger: #b91c1c; --danger-subtle: #fef2f2;
+  --syn-string: #0f766e; --syn-number: #a21caf; --syn-keyword: #6d28d9; --syn-comment: #52525b;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -15,6 +16,7 @@
   --ink: #fafafa; --ink-hover: #d4d4d8; --ink-2: #d4d4d8; --ink-3: #a1a1aa;
   --success: #4ade80; --success-subtle: #052e16; --warning: #fbbf24; --warning-subtle: #422006;
   --danger: #f87171; --danger-subtle: #450a0a;
+  --syn-string: #5eead4; --syn-number: #f0abfc; --syn-keyword: #c4b5fd; --syn-comment: #a1a1aa;
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; }

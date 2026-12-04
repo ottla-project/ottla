@@ -29,6 +29,11 @@ colors:
   warning-subtle: "#FFFBEB"
   danger: "#B91C1C"
   danger-subtle: "#FEF2F2"
+  # Syntax (code text only; dark values are in "Colors")
+  syn-string: "#0F766E"
+  syn-number: "#A21CAF"
+  syn-keyword: "#6D28D9"
+  syn-comment: "#52525B"
 typography:
   display-lg:
     fontFamily: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif
@@ -337,6 +342,19 @@ Status colors are text colors with a matching tint for the background. They pass
 | `ink-2` on `block` (neutral) | Idle or out of scope | Paused, Not started, Skipped, Removed |
 
 Domain verdicts (the category an item was classified into) are not health states. Keep them as neutral `mark`s unless a screen exists to triage them.
+
+### Syntax
+
+Code (JSON, TOML, Protobuf, SQL) is the one place with hues outside the accent and status colors. They are text colors only, pass AA on `canvas` and `block`, and avoid green, red, amber and blue so they never read as a status or the accent.
+
+| Token | Marks | Light | Dark |
+|---|---|---|---|
+| `syn-string` | Strings | `#0F766E` | `#5EEAD4` |
+| `syn-number` | Numbers, `true`, `false`, `null` | `#A21CAF` | `#F0ABFC` |
+| `syn-keyword` | SQL and Protobuf keywords | `#6D28D9` | `#C4B5FD` |
+| `syn-comment` | Comments | `#52525B` | `#A1A1AA` |
+
+Keys and punctuation stay `ink`. An error range keeps its text color and gets a wavy `danger` underline. No bold or italic: the CSS Custom Highlight API paints color and underline only.
 
 ## Typography
 
