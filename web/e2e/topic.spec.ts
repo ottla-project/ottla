@@ -30,6 +30,13 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(row).toContainText('source=e2e');
   await expect(page.getByText('1 messages')).toBeVisible();
 
+  // The row opens from the keyboard too.
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('tr.detail')).toContainText('source: e2e');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('tr.detail')).toHaveCount(0);
+
   // A filter that sees the parsed value.
   await page.getByLabel('Filter', { exact: true }).fill('value.amount > 100');
   await page.getByRole('button', { name: 'Run' }).click();

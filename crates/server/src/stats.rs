@@ -11,6 +11,9 @@ use crate::state::AppState;
 /// How often a switched-off scheduler looks whether it was switched on.
 pub const IDLE: Duration = Duration::from_secs(30);
 
+/// How soon the second round follows the first: a chart needs two samples to draw anything.
+const WARMUP: Duration = Duration::from_secs(5);
+
 /// A day at the default interval.
 const KEEP: usize = 1440;
 
@@ -142,6 +145,7 @@ async fn sample(state: &AppState, cluster: &str) -> Option<()> {
 /// A cluster that does not answer leaves a gap, not a zero.
 pub fn spawn(shared: crate::state::Shared) {
     tokio::spawn(async move {
+        let mut first = true;
         loop {
             // Read each round: the configuration can change under us.
             let state = shared.get();
@@ -154,7 +158,8 @@ pub fn spawn(shared: crate::state::Shared) {
             let names: Vec<String> = state.configs().map(|c| c.name.clone()).collect();
             futures_util::future::join_all(names.iter().map(|c| tokio::time::timeout(every.max(Duration::from_secs(10)), sample(&state, c)))).await;
             drop(state);
-            tokio::time::sleep_until(started + every).await;
+            tokio::time::sleep_until(started + if first { every.min(WARMUP) } else { every }).await;
+            first = false;
         }
     });
 }
