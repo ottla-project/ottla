@@ -1,0 +1,129 @@
+# ottla
+
+A web UI for Apache Kafka in a single binary: no JVM, about 10 MB of memory when idle. The same binary
+is also a command-line client and a remote MCP server.
+
+Supports Kafka 3.9 and later, including share groups, streams groups and the KIP-848 consumer protocol.
+
+## Features
+
+- **Topics**: list, create, delete, configure, add partitions, purge records, reassign partitions, sample statistics
+- **Messages**: read forward, backward or live over SSE; seek by offset or time; CEL filters; produce; CSV export
+- **Serdes**: string, base64, hex, integers, UUID, Avro, Protobuf (raw, `.proto` files, registry), JSON Schema,
+  MessagePack, Kafka's internal topics, and your own as WebAssembly plugins
+- **Consumer groups**: classic, consumer, share and streams; members, offsets, lag; reset and delete
+- **Cluster**: brokers, configs, log directories, ACLs, SCRAM users, quotas, transactions
+- **Integrations**: Schema Registry, Kafka Connect, ksqlDB, OpenDataDiscovery
+- **Metrics**: `/metrics` for Prometheus, broker JMX exporter scraping, PushGateway, remote write, graphs in the UI
+- **Access**: password, LDAP/AD or OIDC sign-in (Cognito, Google, GitHub); roles; API tokens; audit log; data masking
+- **Connections**: PLAINTEXT, TLS, mTLS, SASL PLAIN, SCRAM, OAUTHBEARER, AWS MSK IAM
+
+## Quick start
+
+Needs Rust (stable), Node 22 and pnpm. The server embeds the frontend, so build that first.
+
+```sh
+(cd web && pnpm install && pnpm build)
+cargo build --release -p ottla-server
+./target/release/ottla          # reads ./ottla.toml, serves http://127.0.0.1:8080
+```
+
+The `ottla.toml` in this repository points at a broker on `localhost:9092`.
+
+### Docker
+
+```sh
+docker build -t ottla .
+docker run -p 8080:8080 -v ./ottla.toml:/etc/ottla/ottla.toml ottla
+```
+
+Set `listen = "0.0.0.0:8080"` in the mounted file.
+
+### Kubernetes
+
+```sh
+helm install ottla deploy/helm/ottla --set image.repository=<your image>
+```
+
+The configuration goes in the `config` value; see [values.yaml](deploy/helm/ottla/values.yaml).
+
+## Configuration
+
+One TOML file: `$OTTLA_CONFIG`, or `ottla.toml` in the working directory. `${NAME}` is replaced with that
+environment variable, so secrets can stay out of the file. [ottla.toml](ottla.toml) documents every setting.
+
+```toml
+listen = "0.0.0.0:8080"
+
+[[clusters]]
+name = "prod"
+bootstrap = "kafka-1:9093,kafka-2:9093"
+schema_registry = { url = "http://schema-registry:8081" }
+
+[clusters.sasl]
+mechanism = "scram-sha-512"
+username = "ottla"
+password = "${KAFKA_PASSWORD}"
+
+[clusters.tls]          # present = TLS with the system roots
+
+[auth]
+type = "form"
+[[auth.users]]
+name = "admin"
+password_hash = "$argon2id$..."   # echo 'secret' | ottla hash-password
+
+[[roles]]
+name = "admin"
+subjects = ["user:admin"]         # or group:<name> from OIDC or LDAP
+clusters = ["*"]
+[[roles.permissions]]
+resource = "topic"
+actions = ["*"]
+```
+
+Without `[auth]` everyone has full access. With it, a user sees only what a role grants.
+
+## Command line
+
+```sh
+ottla new-token                               # on the server: a token and its hash for [[auth.tokens]]
+ottla login https://ottla.example.com --token <token> --cluster prod
+ottla topics -q orders
+ottla consume orders -n 50 --filter 'value.amount > 100'
+ottla consume orders --follow
+echo '{"id":1}' | ottla produce orders -k 1
+ottla api GET /clusters/prod/acls
+```
+
+`ottla --help` lists the rest.
+
+## API and MCP
+
+- REST under `/api`; the OpenAPI document is at `/api/openapi.json` and in [openapi.json](openapi.json).
+- MCP at `POST /mcp` (Streamable HTTP), with an API token or an OAuth access token from the OIDC issuer.
+  Tools run under the caller's roles and are read-only unless `[mcp] write = true`.
+
+## Development
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cd web
+pnpm dev          # frontend with hot reload
+pnpm gen:api      # regenerate src/api.gen.ts after changing the API
+pnpm e2e          # browser tests; needs a broker at $E2E_BOOTSTRAP (default localhost:9092)
+```
+
+| Path | |
+|---|---|
+| `crates/kafka` | Kafka access behind the `KafkaBackend` trait ([krafka](https://github.com/hupe1980/krafka)) |
+| `crates/serde` | Serdes and the WebAssembly plugin host |
+| `crates/integr` | Schema Registry, Kafka Connect and ksqlDB clients |
+| `crates/server` | HTTP API, auth, MCP, CLI; the `ottla` binary |
+| `web` | SolidJS frontend |
+| `deploy/helm` | Helm chart |
+
+## License
+
+Apache-2.0

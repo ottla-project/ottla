@@ -5,8 +5,37 @@
 ## 작업 규칙
 - 단위 작업마다 커밋하면서 진행한다 (빌드·테스트 통과 상태로).
 
-## 다음 세션에서 이어서
-- 남은 것: 실제 MCP 클라이언트로 OAuth 전체 흐름 확인, 외부 계정이 필요한 검증(실제 MSK·AD·IdP 서명 토큰·Cognito/Google/GitHub), Helm 차트의 클러스터 설치, CI에서의 브라우저 테스트 실행 확인
+## 남은 것
+
+계획한 기능은 모두 구현됨. 아래는 검증·공개 준비·알려진 공백.
+
+### 공개 준비
+- [x] README
+- [ ] LICENSE 파일 (Cargo.toml은 Apache-2.0, 파일 없음)
+- [ ] 원격 저장소 연결, CI 첫 실행 (브라우저 테스트 포함, 한 번도 돈 적 없음)
+- [ ] 릴리스 워크플로: 태그 → 바이너리·이미지 게시, CHANGELOG
+- [ ] Helm 차트 게시: 이 레포에서 관리, GHCR에 OCI로 올리는 안 (미확정)
+- [ ] rustfmt: `rustfmt.toml`을 맞추거나 일괄 포맷 후 CI 검사 켜기
+- [ ] `web/e2e/.tmp/`가 무시 목록에 있는데 커밋돼 있음, 추적 해제
+
+### 로컬에서 가능한 검증
+- [ ] Helm 차트 클러스터 설치 (kind·k3d)
+- [ ] 파티션 재할당의 실제 이동 (브로커 3대)
+- [ ] 실제 MCP 클라이언트로 OAuth 전체 흐름 (동적 클라이언트 등록 포함)
+- [ ] MM2 serde를 실제 MM2 토픽으로
+- [ ] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로
+
+### 외부 계정이 필요한 검증
+- [ ] 실제 MSK 브로커의 IAM 수락·정책
+- [ ] 실제 AD
+- [ ] 실제 IdP가 서명한 OAUTHBEARER 토큰
+- [ ] Cognito·Google·GitHub 로그인
+
+### 알려진 공백
+- [ ] SCRAM 비밀번호 SASLprep (지금은 ASCII만)
+- [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
+- [ ] ODD 내보내기의 Protobuf 중첩 필드 (지금은 루트만)
+- [ ] 메시지 본문 색인 검색
 
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
@@ -122,4 +151,4 @@
 
 ## 결정
 - 구버전 Kafka(3.9 미만) 미지원
-- UI 문구 영어, 라이트 테마만 (`DESIGN.md`)
+- UI 문구 영어, 라이트·다크 테마 (`DESIGN.md`, 시스템 설정 + 상단 바 전환)
