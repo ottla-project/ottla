@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use super::{R, S};
 use crate::auth::Access;
@@ -24,14 +24,50 @@ fn is_query(ksql: &str) -> bool {
     head.starts_with("SELECT") || head.starts_with("PRINT")
 }
 
-/// `{query: {columns, rows, cut}}` for SELECT and PRINT, `{statements: [...]}` (ksqlDB's own reply) for the rest.
-pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Body>) -> R<Value> {
+#[derive(Serialize, Default, schemars::JsonSchema)]
+#[schemars(rename = "KsqlResult")]
+pub struct Reply {
+    /// For SELECT and PRINT.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    query: Option<ottla_integr::ksql::Rows>,
+    /// For the rest: ksqlDB's own reply, one object per statement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    statements: Option<Vec<Map<String, Value>>>,
+}
+
+/// ksqlDB's `/info`, passed through; this only describes it.
+#[derive(schemars::JsonSchema)]
+#[schemars(rename = "KsqlInfo")]
+#[allow(dead_code)]
+pub struct Info {
+    #[serde(rename = "KsqlServerInfo")]
+    server: ServerInfo,
+}
+
+#[derive(schemars::JsonSchema)]
+#[schemars(rename = "KsqlServerInfo")]
+#[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
+struct ServerInfo {
+    version: String,
+    kafka_cluster_id: String,
+    ksql_service_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server_status: Option<String>,
+}
+
+pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Body>) -> R<Reply> {
     a.check(&c, Resource::Ksql, Action::Execute, "")?;
     let client = s.ksql(&c)?;
     Ok(Json(if is_query(&b.ksql) {
-        json!({ "query": client.query(&b.ksql, MAX_ROWS, DEADLINE).await? })
+        Reply { query: Some(client.query(&b.ksql, MAX_ROWS, DEADLINE).await?), ..Default::default() }
     } else {
-        json!({ "statements": client.statement(&b.ksql).await? })
+        let statements = match client.statement(&b.ksql).await? {
+            Value::Array(l) => l.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect(),
+            Value::Object(m) => vec![m],
+            _ => vec![],
+        };
+        Reply { statements: Some(statements), ..Default::default() }
     }))
 }
 

@@ -233,7 +233,9 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": true
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
               }
             }
           }
@@ -4327,7 +4329,12 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": true
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectorPlugin"
+                  }
+                }
               }
             }
           }
@@ -4448,7 +4455,9 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": true
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorDetail"
+                }
               }
             }
           }
@@ -4515,7 +4524,7 @@
         "tags": [
           "Connect"
         ],
-        "summary": "Replace a connector's config",
+        "summary": "Replace a connector's config; a masked value keeps what is stored",
         "parameters": [
           {
             "name": "c",
@@ -4569,7 +4578,12 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": true
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
@@ -4744,7 +4758,9 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": true
+                "schema": {
+                  "$ref": "#/components/schemas/KsqlInfo"
+                }
               }
             }
           }
@@ -4788,7 +4804,9 @@
             "description": "OK",
             "content": {
               "application/json": {
-                "schema": true
+                "schema": {
+                  "$ref": "#/components/schemas/KsqlResult"
+                }
               }
             }
           }
@@ -4874,6 +4892,109 @@
           "topic",
           "partitions"
         ]
+      },
+      "AuditSettings": {
+        "type": "object",
+        "properties": {
+          "console": {
+            "type": "boolean"
+          },
+          "cluster": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "console",
+          "cluster",
+          "topic"
+        ]
+      },
+      "AuthSettings": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "disabled or form"
+          },
+          "users": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "tokens": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "sessionTtlHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0
+          },
+          "secureCookie": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "sessionFile": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oidc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OidcSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ldap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdapSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "users",
+          "tokens",
+          "sessionTtlHours",
+          "secureCookie",
+          "sessionFile",
+          "oidc",
+          "ldap"
+        ],
+        "description": "Everything but `type` is null when sign-in is off."
       },
       "Broker": {
         "type": "object",
@@ -4989,6 +5110,88 @@
           "schemaRegistry",
           "connect",
           "ksql"
+        ]
+      },
+      "ClusterSettings": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "bootstrap": {
+            "type": "string"
+          },
+          "sasl": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaslSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tls": {
+            "type": "boolean"
+          },
+          "messageBytesPerSec": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "maskingRules": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "schemaRegistry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndpointSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connect": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectSettings"
+            }
+          },
+          "ksql": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EndpointSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScrapeSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "bootstrap",
+          "sasl",
+          "tls",
+          "messageBytesPerSec",
+          "maskingRules",
+          "schemaRegistry",
+          "connect",
+          "ksql",
+          "metrics"
         ]
       },
       "Compatibility": {
@@ -5113,6 +5316,69 @@
           "text"
         ]
       },
+      "ConnectSettings": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ]
+      },
+      "ConnectorDetail": {
+        "type": "object",
+        "properties": {
+          "info": {
+            "$ref": "#/components/schemas/ConnectorInfo"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectorStatus"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The topics the connector has used; empty from workers too old to tell."
+          }
+        },
+        "required": [
+          "info",
+          "status",
+          "topics"
+        ]
+      },
+      "ConnectorInfo": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Secret-looking values are masked."
+          }
+        },
+        "required": [
+          "name",
+          "config"
+        ]
+      },
       "ConnectorListing": {
         "type": "object",
         "properties": {
@@ -5143,6 +5409,28 @@
         "required": [
           "connectors",
           "errors"
+        ]
+      },
+      "ConnectorPlugin": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "source or sink; also converter, transformation and so on from newer workers"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "class",
+          "type"
         ]
       },
       "ConnectorRow": {
@@ -5199,6 +5487,95 @@
           "tasks",
           "failedTasks",
           "topics"
+        ]
+      },
+      "ConnectorStatus": {
+        "type": "object",
+        "properties": {
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorWorker"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorTask"
+            }
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connector",
+          "tasks"
+        ]
+      },
+      "ConnectorTask": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string"
+          },
+          "worker_id": {
+            "type": "string"
+          },
+          "trace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "worker_id"
+        ]
+      },
+      "ConnectorWorker": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "worker_id": {
+            "type": "string"
+          },
+          "trace": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "worker_id"
+        ]
+      },
+      "EndpointSettings": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "username"
         ]
       },
       "Group": {
@@ -5477,6 +5854,131 @@
         },
         "required": [
           "ksql"
+        ]
+      },
+      "KsqlInfo": {
+        "type": "object",
+        "properties": {
+          "KsqlServerInfo": {
+            "$ref": "#/components/schemas/KsqlServerInfo"
+          }
+        },
+        "required": [
+          "KsqlServerInfo"
+        ],
+        "description": "ksqlDB's `/info`, passed through; this only describes it."
+      },
+      "KsqlResult": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KsqlRows"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For SELECT and PRINT."
+          },
+          "statements": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "For the rest: ksqlDB's own reply, one object per statement."
+          }
+        }
+      },
+      "KsqlRows": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": true
+            }
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "The read stopped at the row limit or the deadline; a push query always does."
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "cut"
+        ],
+        "description": "What a query produced before its limit, its deadline or its end."
+      },
+      "KsqlServerInfo": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "kafkaClusterId": {
+            "type": "string"
+          },
+          "ksqlServiceId": {
+            "type": "string"
+          },
+          "serverStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "kafkaClusterId",
+          "ksqlServiceId"
+        ]
+      },
+      "LdapSettings": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "bindDn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activeDirectory": {
+            "type": "boolean"
+          },
+          "userBase": {
+            "type": "string"
+          },
+          "groupBase": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "bindDn",
+          "activeDirectory",
+          "userBase",
+          "groupBase"
         ]
       },
       "LogDir": {
@@ -5769,6 +6271,27 @@
           "replicationFactor"
         ]
       },
+      "OddSettings": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "string"
+          },
+          "intervalSecs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "url",
+          "topics",
+          "intervalSecs"
+        ]
+      },
       "OffsetReset": {
         "type": "object",
         "properties": {
@@ -5866,6 +6389,40 @@
             ],
             "description": "Relative to the committed offset; partitions without one are left alone."
           }
+        ]
+      },
+      "OidcSettings": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usernameClaim": {
+            "type": "string"
+          },
+          "groupsClaim": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuer",
+          "clientId",
+          "provider",
+          "scopes",
+          "usernameClaim",
+          "groupsClaim"
         ]
       },
       "Overview": {
@@ -6036,6 +6593,28 @@
           "maxOffset"
         ]
       },
+      "PermissionSettings": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pattern": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource",
+          "actions",
+          "pattern"
+        ]
+      },
       "Point": {
         "type": "object",
         "properties": {
@@ -6142,6 +6721,46 @@
             "description": "Partition to the first offset kept; every partition, emptied, when absent."
           }
         }
+      },
+      "PushSettings": {
+        "type": "object",
+        "properties": {
+          "pushgateway": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PushgatewaySettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remoteWrite": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "pushgateway",
+          "remoteWrite"
+        ]
+      },
+      "PushgatewaySettings": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "job": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "job"
+        ]
       },
       "Quota": {
         "type": "object",
@@ -6299,6 +6918,38 @@
           "id"
         ]
       },
+      "RoleSettings": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionSettings"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "subjects",
+          "clusters",
+          "permissions"
+        ]
+      },
       "Sample": {
         "type": "object",
         "properties": {
@@ -6374,6 +7025,32 @@
           "endOffsets",
           "groups",
           "lag"
+        ]
+      },
+      "SaslSettings": {
+        "type": "object",
+        "properties": {
+          "mechanism": {
+            "type": "string",
+            "description": "plain, scram-sha-256, scram-sha-512, oauthbearer or aws-msk-iam"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mechanism",
+          "username",
+          "region"
         ]
       },
       "SchemaDetail": {
@@ -6494,6 +7171,35 @@
         "required": [
           "name",
           "credentials"
+        ]
+      },
+      "ScrapeSettings": {
+        "type": "object",
+        "properties": {
+          "port": {
+            "type": "integer",
+            "format": "uint16",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "path": {
+            "type": "string"
+          },
+          "tls": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "port",
+          "path",
+          "tls",
+          "username"
         ]
       },
       "SearchHits": {
@@ -6640,6 +7346,63 @@
           "points"
         ]
       },
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "listen": {
+            "type": "string"
+          },
+          "dynamicConfig": {
+            "type": "boolean"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/AuthSettings"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleSettings"
+            }
+          },
+          "stats": {
+            "$ref": "#/components/schemas/StatsSettings"
+          },
+          "odd": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OddSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/PushSettings"
+          },
+          "audit": {
+            "$ref": "#/components/schemas/AuditSettings"
+          },
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterSettings"
+            },
+            "description": "The ones the caller may view the application config of."
+          }
+        },
+        "required": [
+          "listen",
+          "dynamicConfig",
+          "auth",
+          "roles",
+          "stats",
+          "odd",
+          "metrics",
+          "audit",
+          "clusters"
+        ]
+      },
       "Sizes": {
         "type": "object",
         "properties": {
@@ -6663,6 +7426,19 @@
           "min",
           "max",
           "sum"
+        ]
+      },
+      "StatsSettings": {
+        "type": "object",
+        "properties": {
+          "intervalSecs": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "intervalSecs"
         ]
       },
       "Subtopology": {

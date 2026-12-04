@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
+import type { ConnectorPlugin } from '../api.gen';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = { RUNNING: 'success', PAUSED: 'neutral', STOPPED: 'neutral', FAILED: 'danger', UNASSIGNED: 'warning', RESTARTING: 'running' };
@@ -81,12 +82,11 @@ function Connectors(props: { c: string }) {
   );
 }
 
-type Plugin = { class: string; type: string; version?: string };
 
 function Plugins(props: { c: string }) {
   const clusters = createMemo(() => get<string[]>(`/clusters/${enc(props.c)}/connect-clusters`));
   const [connect, setConnect] = createSignal<string>();
-  const plugins = createMemo(() => get<Plugin[]>(`/clusters/${enc(props.c)}/connect/${enc(connect() ?? clusters()[0])}/plugins`));
+  const plugins = createMemo(() => get<ConnectorPlugin[]>(`/clusters/${enc(props.c)}/connect/${enc(connect() ?? clusters()[0])}/plugins`));
   return (
     <Load>
       <div class="row">

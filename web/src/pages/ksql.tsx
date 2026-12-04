@@ -1,9 +1,9 @@
 import { useParams } from '@solidjs/router';
 import { createSignal, For, Show } from 'solid-js';
 import { enc, post } from '../api';
+import type { KsqlResult as Result } from '../api.gen';
 import { Empty, Mark, Notice, num, Page, useTask } from '../ui';
 
-type Result = { query?: { columns: string[]; rows: unknown[][]; cut: boolean }; statements?: Record<string, unknown>[] };
 
 const cell = (v: unknown) => (v == null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 

@@ -6,7 +6,6 @@ use axum::Json;
 use axum::extract::State;
 use ottla_kafka::{KafkaBackend, KrafkaBackend};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
 use super::{R, S};
 use crate::auth::Access;
@@ -15,62 +14,227 @@ use crate::error::ApiError;
 use crate::rbac::{Action, Resource};
 use crate::state::{AppState, Shared};
 
-fn endpoint(e: &ottla_integr::Endpoint) -> Value {
-    json!({ "url": e.url, "username": e.username })
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct EndpointSettings {
+    url: String,
+    username: Option<String>,
 }
 
-pub fn cluster(c: &ClusterConfig) -> Value {
+fn endpoint(e: &ottla_integr::Endpoint) -> EndpointSettings {
+    EndpointSettings { url: e.url.clone(), username: e.username.clone() }
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct SaslSettings {
+    /// plain, scram-sha-256, scram-sha-512, oauthbearer or aws-msk-iam
+    mechanism: String,
+    username: Option<String>,
+    region: Option<String>,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct ConnectSettings {
+    name: String,
+    url: String,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct ScrapeSettings {
+    port: u16,
+    path: String,
+    tls: bool,
+    username: Option<String>,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterSettings {
+    name: String,
+    bootstrap: String,
+    sasl: Option<SaslSettings>,
+    tls: bool,
+    message_bytes_per_sec: u64,
+    masking_rules: usize,
+    schema_registry: Option<EndpointSettings>,
+    connect: Vec<ConnectSettings>,
+    ksql: Option<EndpointSettings>,
+    metrics: Option<ScrapeSettings>,
+}
+
+pub fn cluster(c: &ClusterConfig) -> ClusterSettings {
     use ottla_kafka::security::Sasl;
-    let sasl = c.security.sasl.as_ref().map(|s| match s {
-        Sasl::Plain { username, .. } => json!({ "mechanism": "plain", "username": username }),
-        Sasl::ScramSha256 { username, .. } => json!({ "mechanism": "scram-sha-256", "username": username }),
-        Sasl::ScramSha512 { username, .. } => json!({ "mechanism": "scram-sha-512", "username": username }),
-        Sasl::Oauthbearer { .. } => json!({ "mechanism": "oauthbearer" }),
-        Sasl::AwsMskIam { region, .. } => json!({ "mechanism": "aws-msk-iam", "region": region }),
-    });
-    json!({
-        "name": c.name, "bootstrap": c.bootstrap, "sasl": sasl, "tls": c.security.tls.is_some(),
-        "messageBytesPerSec": c.message_bytes_per_sec, "maskingRules": c.masking.len(),
-        "schemaRegistry": c.schema_registry.as_ref().map(endpoint),
-        "connect": c.connect.iter().map(|k| json!({ "name": k.name, "url": k.endpoint.url })).collect::<Vec<_>>(),
-        "ksql": c.ksql.as_ref().map(endpoint),
-        "metrics": c.metrics.as_ref().map(|m| json!({ "port": m.port, "path": m.path, "tls": m.tls, "username": m.username })),
-    })
+    let sasl = |mechanism: &str, username: Option<&String>, region: Option<String>| SaslSettings { mechanism: mechanism.into(), username: username.cloned(), region };
+    ClusterSettings {
+        name: c.name.clone(),
+        bootstrap: c.bootstrap.clone(),
+        sasl: c.security.sasl.as_ref().map(|s| match s {
+            Sasl::Plain { username, .. } => sasl("plain", Some(username), None),
+            Sasl::ScramSha256 { username, .. } => sasl("scram-sha-256", Some(username), None),
+            Sasl::ScramSha512 { username, .. } => sasl("scram-sha-512", Some(username), None),
+            Sasl::Oauthbearer { .. } => sasl("oauthbearer", None, None),
+            Sasl::AwsMskIam { region, .. } => sasl("aws-msk-iam", None, Some(region.clone())),
+        }),
+        tls: c.security.tls.is_some(),
+        message_bytes_per_sec: c.message_bytes_per_sec,
+        masking_rules: c.masking.len(),
+        schema_registry: c.schema_registry.as_ref().map(endpoint),
+        connect: c.connect.iter().map(|k| ConnectSettings { name: k.name.clone(), url: k.endpoint.url.clone() }).collect(),
+        ksql: c.ksql.as_ref().map(endpoint),
+        metrics: c.metrics.as_ref().map(|m| ScrapeSettings { port: m.port, path: m.path.clone(), tls: m.tls, username: m.username.clone() }),
+    }
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OidcSettings {
+    issuer: String,
+    client_id: String,
+    provider: String,
+    scopes: Vec<String>,
+    username_claim: String,
+    groups_claim: String,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LdapSettings {
+    url: String,
+    bind_dn: Option<String>,
+    active_directory: bool,
+    user_base: String,
+    group_base: Option<String>,
+}
+
+/// Everything but `type` is null when sign-in is off.
+#[derive(Serialize, Clone, Default, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthSettings {
+    /// disabled or form
+    r#type: String,
+    users: Option<Vec<String>>,
+    tokens: Option<Vec<String>>,
+    session_ttl_hours: Option<u64>,
+    secure_cookie: Option<bool>,
+    session_file: Option<String>,
+    oidc: Option<OidcSettings>,
+    ldap: Option<LdapSettings>,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct PermissionSettings {
+    resource: String,
+    actions: Vec<String>,
+    pattern: String,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct RoleSettings {
+    name: String,
+    subjects: Vec<String>,
+    clusters: Vec<String>,
+    permissions: Vec<PermissionSettings>,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsSettings {
+    interval_secs: u64,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OddSettings {
+    url: String,
+    topics: String,
+    interval_secs: u64,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct PushgatewaySettings {
+    url: String,
+    job: String,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PushSettings {
+    pushgateway: Option<PushgatewaySettings>,
+    remote_write: Option<String>,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+pub struct AuditSettings {
+    console: bool,
+    cluster: Option<String>,
+    topic: Option<String>,
+}
+
+#[derive(Serialize, Clone, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    listen: String,
+    dynamic_config: bool,
+    auth: AuthSettings,
+    roles: Vec<RoleSettings>,
+    stats: StatsSettings,
+    odd: Option<OddSettings>,
+    metrics: PushSettings,
+    audit: AuditSettings,
+    /// The ones the caller may view the application config of.
+    clusters: Vec<ClusterSettings>,
 }
 
 /// Everything but the clusters, which are filtered per caller.
-pub fn global(cfg: &Config) -> Value {
+pub fn global(cfg: &Config) -> Settings {
     let auth = match &cfg.auth {
-        AuthConfig::Disabled => json!({ "type": "disabled" }),
-        AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => json!({
-            "ldap": ldap.as_ref().map(|l| json!({ "url": l.url, "bindDn": l.bind_dn, "activeDirectory": l.active_directory, "userBase": l.user_base, "groupBase": l.group_base })),
-            "oidc": oidc.as_ref().map(|o| json!({ "issuer": o.issuer, "clientId": o.client_id, "provider": format!("{:?}", o.provider).to_lowercase(), "scopes": o.scopes(), "usernameClaim": o.username_claim(), "groupsClaim": o.groups_claim() })),
-            "type": "form", "users": users.iter().map(|u| &u.name).collect::<Vec<_>>(), "tokens": tokens.iter().map(|t| &t.name).collect::<Vec<_>>(),
-            "sessionTtlHours": session_ttl_hours, "secureCookie": secure_cookie, "sessionFile": session_file,
-        }),
+        AuthConfig::Disabled => AuthSettings { r#type: "disabled".into(), ..Default::default() },
+        AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => AuthSettings {
+            r#type: "form".into(),
+            users: Some(users.iter().map(|u| u.name.clone()).collect()),
+            tokens: Some(tokens.iter().map(|t| t.name.clone()).collect()),
+            session_ttl_hours: Some(*session_ttl_hours),
+            secure_cookie: Some(*secure_cookie),
+            session_file: session_file.clone(),
+            oidc: oidc.as_ref().map(|o| OidcSettings {
+                issuer: o.issuer.clone(),
+                client_id: o.client_id.clone(),
+                provider: format!("{:?}", o.provider).to_lowercase(),
+                scopes: o.scopes(),
+                username_claim: o.username_claim().into(),
+                groups_claim: o.groups_claim().into(),
+            }),
+            ldap: ldap.as_ref().map(|l| LdapSettings { url: l.url.clone(), bind_dn: l.bind_dn.clone(), active_directory: l.active_directory, user_base: l.user_base.clone(), group_base: l.group_base.clone() }),
+        },
     };
-    let roles: Vec<Value> = cfg.roles.iter().map(|r| json!({
-        "name": r.name, "subjects": r.subjects, "clusters": r.clusters,
-        "permissions": r.permissions.iter().map(|p| json!({ "resource": format!("{:?}", p.resource), "actions": p.actions, "pattern": p.pattern })).collect::<Vec<_>>(),
-    })).collect();
-    json!({
-        "listen": cfg.listen, "dynamicConfig": cfg.dynamic_config, "auth": auth, "roles": roles,
-        "stats": { "intervalSecs": cfg.stats.interval_secs },
-        "odd": cfg.odd.as_ref().map(|o| json!({ "url": o.url, "topics": o.topics, "intervalSecs": o.interval_secs })),
-        "metrics": { "pushgateway": cfg.metrics.pushgateway.as_ref().map(|p| json!({ "url": p.endpoint.url, "job": p.job })), "remoteWrite": cfg.metrics.remote_write.as_ref().map(|e| &e.url) },
-        "audit": { "console": cfg.audit.console.unwrap_or(true), "cluster": cfg.audit.cluster, "topic": cfg.audit.topic },
-    })
+    let roles = cfg.roles.iter().map(|r| RoleSettings {
+        name: r.name.clone(),
+        subjects: r.subjects.clone(),
+        clusters: r.clusters.clone(),
+        permissions: r.permissions.iter().map(|p| PermissionSettings { resource: format!("{:?}", p.resource), actions: p.actions.clone(), pattern: p.pattern.clone() }).collect(),
+    });
+    Settings {
+        listen: cfg.listen.clone(),
+        dynamic_config: cfg.dynamic_config,
+        auth,
+        roles: roles.collect(),
+        stats: StatsSettings { interval_secs: cfg.stats.interval_secs },
+        odd: cfg.odd.as_ref().map(|o| OddSettings { url: o.url.clone(), topics: o.topics.clone(), interval_secs: o.interval_secs }),
+        metrics: PushSettings {
+            pushgateway: cfg.metrics.pushgateway.as_ref().map(|p| PushgatewaySettings { url: p.endpoint.url.clone(), job: p.job.clone() }),
+            remote_write: cfg.metrics.remote_write.as_ref().map(|e| e.url.clone()),
+        },
+        audit: AuditSettings { console: cfg.audit.console.unwrap_or(true), cluster: cfg.audit.cluster.clone(), topic: cfg.audit.topic.clone() },
+        clusters: vec![],
+    }
 }
 
 /// For callers who may view the application config of at least one cluster; they see those clusters.
-pub async fn get(State(s): S, a: Access) -> R<Value> {
-    let clusters: Vec<Value> = s.configs().filter(|c| a.sees_cluster(&c.name) && a.allowed(&c.name, Resource::ApplicationConfig, Action::View, "")).map(cluster).collect();
+pub async fn get(State(s): S, a: Access) -> R<Settings> {
+    let clusters: Vec<ClusterSettings> = s.configs().filter(|c| a.sees_cluster(&c.name) && a.allowed(&c.name, Resource::ApplicationConfig, Action::View, "")).map(cluster).collect();
     if clusters.is_empty() {
         return Err(ApiError::forbidden());
     }
-    let mut out = s.settings.clone();
-    out["clusters"] = clusters.into();
-    Ok(Json(out))
+    Ok(Json(Settings { clusters, ..s.settings.clone() }))
 }
 
 /// The configuration file as text, for the editor.

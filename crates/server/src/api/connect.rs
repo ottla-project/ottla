@@ -92,6 +92,69 @@ pub async fn clusters(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<St
     Ok(Json(s.connects(&c)?.iter().map(|(n, _)| n.clone()).filter(|n| a.allowed(&c, Resource::Connect, Action::View, n)).collect()))
 }
 
+/// What Kafka Connect answers and this server passes through; these only describe it.
+#[allow(dead_code)]
+pub mod doc {
+    use std::collections::BTreeMap;
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorPlugin")]
+    pub struct Plugin {
+        class: String,
+        /// source or sink; also converter, transformation and so on from newer workers
+        r#type: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorInfo")]
+    pub struct Info {
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        r#type: Option<String>,
+        /// Secret-looking values are masked.
+        config: BTreeMap<String, String>,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorWorker")]
+    pub struct Worker {
+        state: String,
+        worker_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        trace: Option<String>,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorTask")]
+    pub struct Task {
+        id: i32,
+        state: String,
+        worker_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        trace: Option<String>,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorStatus")]
+    pub struct Status {
+        connector: Worker,
+        tasks: Vec<Task>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        r#type: Option<String>,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorDetail")]
+    pub struct Detail {
+        info: Info,
+        status: Status,
+        /// The topics the connector has used; empty from workers too old to tell.
+        topics: Vec<String>,
+    }
+}
+
 pub async fn plugins(State(s): S, a: Access, Path((c, connect)): Path<(String, String)>) -> R<Value> {
     a.check(&c, Resource::Connect, Action::View, &connect)?;
     Ok(Json(s.connect(&c, &connect)?.plugins().await?))

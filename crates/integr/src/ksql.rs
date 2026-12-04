@@ -17,10 +17,11 @@ pub struct Ksql {
 }
 
 /// What a query produced before its limit, its deadline or its end.
-#[derive(Debug, serde::Serialize)]
+#[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KsqlRows")]
 pub struct Rows {
     pub columns: Vec<String>,
-    pub rows: Vec<Value>,
+    pub rows: Vec<Vec<Value>>,
     /// The read stopped at the row limit or the deadline; a push query always does.
     pub cut: bool,
 }
@@ -92,10 +93,10 @@ fn parse_line(line: &[u8], out: &mut Rows) -> Result<()> {
         out.columns = schema.split('`').skip(1).step_by(2).map(str::to_string).collect();
     } else if let Some(names) = v.get("columnNames").and_then(Value::as_array) {
         out.columns = names.iter().filter_map(|n| n.as_str().map(str::to_string)).collect();
-    } else if let Some(cols) = v.pointer("/row/columns") {
+    } else if let Some(cols) = v.pointer("/row/columns").and_then(Value::as_array) {
         out.rows.push(cols.clone());
-    } else if v.is_array() {
-        out.rows.push(v);
+    } else if let Value::Array(row) = v {
+        out.rows.push(row);
     } else if let Some(msg) = v.get("errorMessage").and_then(|e| e.get("message").or(Some(e))).and_then(Value::as_str) {
         return Err(Error::Status { status: 400, message: msg.to_string() });
     }
@@ -116,7 +117,7 @@ mod tests {
         assert_eq!((out.columns.clone(), out.rows.len()), (vec!["ID".to_string()], 1));
         parse_line(br#"{"queryId":"q","columnNames":["K","V"],"columnTypes":["STRING","STRING"]}"#, &mut out).unwrap();
         parse_line(br#"["a","b"]"#, &mut out).unwrap();
-        assert_eq!((out.columns.clone(), out.rows.len(), &out.rows[1]), (vec!["K".to_string(), "V".to_string()], 2, &json!(["a", "b"])));
+        assert_eq!((out.columns.clone(), out.rows.len(), &out.rows[1]), (vec!["K".to_string(), "V".to_string()], 2, &vec![json!("a"), json!("b")]));
         assert!(parse_line(br#"{"errorMessage":{"message":"boom"}}"#, &mut out).is_err());
     }
 }

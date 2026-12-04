@@ -7,6 +7,11 @@ export type Applied = { restartNeeded: boolean };
 
 export type Assignment = { topic: string; partitions: number[] };
 
+export type AuditSettings = { console: boolean; cluster: string | null; topic: string | null };
+
+/** Everything but `type` is null when sign-in is off. */
+export type AuthSettings = { type: string; users: string[] | null; tokens: string[] | null; sessionTtlHours: number | null; secureCookie: boolean | null; sessionFile: string | null; oidc: OidcSettings | null; ldap: LdapSettings | null };
+
 export type Broker = { id: number; host: string; port: number; rack: string | null };
 
 export type BrokerSummary = { broker: number; error: string | null; series: number; bytesInPerSec: number | null; bytesOutPerSec: number | null };
@@ -14,6 +19,8 @@ export type BrokerSummary = { broker: number; error: string | null; series: numb
 export type ClusterCheck = { name: string; error: string | null };
 
 export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean };
+
+export type ClusterSettings = { name: string; bootstrap: string; sasl: SaslSettings | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: EndpointSettings | null; connect: ConnectSettings[]; ksql: EndpointSettings | null; metrics: ScrapeSettings | null };
 
 export type Compatibility = { is_compatible: boolean; messages: string[] };
 
@@ -28,9 +35,25 @@ export type ConfigFile = { path: string; text: string };
 
 export type ConfigText = { text: string };
 
+export type ConnectSettings = { name: string; url: string };
+
+export type ConnectorDetail = { info: ConnectorInfo; status: ConnectorStatus; topics: string[] };
+
+export type ConnectorInfo = { name: string; type?: string | null; config: Record<string, string> };
+
 export type ConnectorListing = { connectors: ConnectorRow[]; errors: ([string, string])[] };
 
+export type ConnectorPlugin = { class: string; type: string; version?: string | null };
+
 export type ConnectorRow = { connect: string; name: string; kind: string | null; class: string | null; state: string | null; tasks: number; failedTasks: number; topics: string | null };
+
+export type ConnectorStatus = { connector: ConnectorWorker; tasks: ConnectorTask[]; type?: string | null };
+
+export type ConnectorTask = { id: number; state: string; worker_id: string; trace?: string | null };
+
+export type ConnectorWorker = { state: string; worker_id: string; trace?: string | null };
+
+export type EndpointSettings = { url: string; username: string | null };
 
 export type Group = { id: string; groupType: string | null; state: string | null; coordinator: number };
 
@@ -49,6 +72,18 @@ export type HeaderInput = { key: string; value?: string | null };
 export type History = { intervalSecs: number; samples: Sample[] };
 
 export type KsqlBody = { ksql: string };
+
+/** ksqlDB's `/info`, passed through; this only describes it. */
+export type KsqlInfo = { KsqlServerInfo: KsqlServerInfo };
+
+export type KsqlResult = { query?: KsqlRows | null; statements?: (Record<string, unknown>)[] | null };
+
+/** What a query produced before its limit, its deadline or its end. */
+export type KsqlRows = { columns: string[]; rows: unknown[][]; cut: boolean };
+
+export type KsqlServerInfo = { version: string; kafkaClusterId: string; ksqlServiceId: string; serverStatus?: string | null };
+
+export type LdapSettings = { url: string; bindDn: string | null; activeDirectory: boolean; userBase: string; groupBase: string | null };
 
 export type LogDir = { broker: number; path: string; error: string | null; totalBytes: number | null; usableBytes: number | null; size: number; replicas: LogDirReplica[] };
 
@@ -69,7 +104,11 @@ export type NewSchema = { schemaType?: string; schema: string; references?: Refe
 
 export type NewTopic = { name: string; partitions: number; replicationFactor: number; configs?: Record<string, string> };
 
+export type OddSettings = { url: string; topics: string; intervalSecs: number };
+
 export type OffsetReset = { to: "earliest" } | { to: "latest" } | { to: "offset"; value: number } | { to: "timestamp"; value: number } | { to: "shift"; value: number };
+
+export type OidcSettings = { issuer: string; clientId: string; provider: string; scopes: string[]; usernameClaim: string; groupsClaim: string };
 
 export type Overview = { clusterId: string; controllerId: number; brokers: Broker[]; topics: number; groups: number };
 
@@ -83,6 +122,8 @@ export type PartitionCount = { total: number };
 
 export type PartitionStats = { messages: number; bytes: number; minOffset: number; maxOffset: number };
 
+export type PermissionSettings = { resource: string; actions: string[]; pattern: string };
+
 export type Point = { ts: number; v: number };
 
 export type ProduceBody = { partition?: number | null; key?: string | null; value?: string | null; headers?: HeaderInput[]; timestamp?: number | null; keySerde?: Serde; valueSerde?: Serde };
@@ -90,6 +131,10 @@ export type ProduceBody = { partition?: number | null; key?: string | null; valu
 export type Produced = { partition: number; offset: number; timestamp: number };
 
 export type Purge = { before?: Record<string, unknown> | null };
+
+export type PushSettings = { pushgateway: PushgatewaySettings | null; remoteWrite: string | null };
+
+export type PushgatewaySettings = { url: string; job: string };
 
 /** Entity keys are `user`, `client-id`, `ip`; a null name is that type's default entity. */
 export type Quota = { entity: Record<string, string | null>; values: Record<string, number> };
@@ -104,7 +149,11 @@ export type Reference = { name: string; subject: string; version: number };
 
 export type Registered = { id: number };
 
+export type RoleSettings = { name: string; subjects: string[]; clusters: string[]; permissions: PermissionSettings[] };
+
 export type Sample = { ts: number; brokers: number; topics: number; partitions: number; outOfSyncReplicas: number; offlinePartitions: number; endOffsets: number; groups: number; lag: number; bytesInPerSec?: number | null; bytesOutPerSec?: number | null };
+
+export type SaslSettings = { mechanism: string; username: string | null; region: string | null };
 
 export type SchemaDetail = { subject: string; compatibility: string; versions: SchemaVersion[] };
 
@@ -116,13 +165,19 @@ export type ScramUpsert = { mechanism: string; password: string; iterations?: nu
 
 export type ScramUser = { name: string; credentials: ScramCredential[] };
 
+export type ScrapeSettings = { port: number; path: string; tls: boolean; username: string | null };
+
 export type SearchHits = { topics: string[]; groups: string[]; schemas: string[]; connectors: ([string, string])[] };
 
 export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | "mm2-checkpoint" | "mm2-offset-sync" | "string" | "int32" | "consumer-offsets" | "transaction-state" | "share-group-state" | "avro-embedded" | "msgpack" | "protobuf-raw" | "mm2-heartbeat" | "schema-registry" | "protobuf-file" | "wasm";
 
 export type Series = { intervalSecs: number; points: Point[] };
 
+export type Settings = { listen: string; dynamicConfig: boolean; auth: AuthSettings; roles: RoleSettings[]; stats: StatsSettings; odd: OddSettings | null; metrics: PushSettings; audit: AuditSettings; clusters: ClusterSettings[] };
+
 export type Sizes = { min: number; max: number; sum: number };
+
+export type StatsSettings = { intervalSecs: number };
 
 export type Subtopology = { id: string; sourceTopics: string[]; repartitionSourceTopics: string[]; repartitionSinkTopics: string[]; changelogTopics: string[] };
 

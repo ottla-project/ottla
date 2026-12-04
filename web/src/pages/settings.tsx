@@ -1,19 +1,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { get, post, put } from '../api';
-import type { Applied, ConfigCheck, ConfigFile } from '../api.gen';
+import type { Applied, ConfigCheck, ConfigFile, Settings as Data } from '../api.gen';
 import { Confirm, Drawer, Field, Load, Mark, Notice, Page, useReload, useTask } from '../ui';
-
-type Endpoint = { url: string; username: string | null };
-type Data = {
-  listen: string;
-  dynamicConfig: boolean;
-  auth: { type: string; users?: string[]; tokens?: string[]; sessionTtlHours?: number; secureCookie?: boolean; sessionFile?: string | null };
-  stats: { intervalSecs: number };
-  odd: { url: string; topics: string; intervalSecs: number } | null;
-  audit: { console: boolean; cluster: string | null; topic: string | null };
-  roles: { name: string; subjects: string[]; clusters: string[]; permissions: { resource: string; actions: string[]; pattern: string }[] }[];
-  clusters: { name: string; bootstrap: string; sasl: { mechanism: string; username?: string; region?: string } | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: Endpoint | null; connect: { name: string; url: string }[]; ksql: Endpoint | null }[];
-};
 
 /** A TOML basic string. */
 const str = (v: string) => JSON.stringify(v);

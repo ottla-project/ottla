@@ -1,17 +1,10 @@
 // Wire types come from the server's OpenAPI document; regenerate with `pnpm gen:api`.
 export type {
-  Acl, Broker, ClusterRef, ConfigEntry, ConnectorRow, Group, GroupDetail, GroupLag, GroupMember, GroupOffset, LogDir, Me, MemberTasks, Message,
+  Acl, Broker, ClusterRef, ConfigEntry, ConnectorDetail, ConnectorRow, ConnectorTask, Group, GroupDetail, GroupLag, GroupMember, GroupOffset, LogDir, Me, MemberTasks, Message,
   Overview, Partition, Quota, Reassignment, SchemaDetail, SchemaVersion, ScramUser, Subtopology, Topic, TopicGroup, TopicSummary, Topology,
 } from './api.gen';
 export type { BrokerSummary as BrokerMetrics } from './api.gen';
 
-// Passed through from Kafka Connect, so the server has no schema for them.
-export type ConnectorTask = { id: number; state: string; worker_id: string; trace?: string };
-export type ConnectorDetail = {
-  info: { name: string; type?: string; config: Record<string, string> };
-  status: { connector: { state: string; worker_id: string; trace?: string }; tasks: ConnectorTask[]; type?: string };
-  topics: string[];
-};
 /** The `done` event of a message stream. */
 export type MessagesDone = { cursor: Record<string, number>; more: boolean; partial: boolean; scanned: number };
 export type Page<T> = { total: number; items: T[] };

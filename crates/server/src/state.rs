@@ -97,7 +97,7 @@ pub struct AppState {
     pub push: crate::push::PushConfig,
     pub odd: Option<crate::odd::OddConfig>,
     /// What the Settings page shows, minus the clusters.
-    pub settings: serde_json::Value,
+    pub settings: crate::api::settings::Settings,
 }
 
 impl AppState {
