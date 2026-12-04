@@ -3,9 +3,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js'
 import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
-import { instant, zone } from '../zone';
-
+import { instant, Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
 const STATE: Record<string, Status> = {
   Stable: 'success', Empty: 'neutral', Dead: 'neutral',
   PreparingRebalance: 'running', CompletingRebalance: 'running', Assigning: 'running', Reconciling: 'running',
@@ -201,7 +199,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
         </select>
       </Field>
       <Show when={needsValue()}>
-        <Field label={to() === 'timestamp' ? `Time (${zone()})` : to() === 'shift' ? 'Records (negative rewinds)' : 'Offset'}>
+        <Field label={to() === 'timestamp' ? 'Time (UTC)' : to() === 'shift' ? 'Records (negative rewinds)' : 'Offset'}>
           <Show when={to() === 'timestamp'} fallback={<input type="number" required value={value()} onInput={(e) => setValue(e.currentTarget.value)} />}>
             <input type="datetime-local" step="1" required value={value()} onInput={(e) => setValue(e.currentTarget.value)} />
           </Show>

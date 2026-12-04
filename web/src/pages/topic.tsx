@@ -1,11 +1,9 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
-import { CodeInput, Json, jsonProblem } from '../code';
-import { instant, otherTime, zone } from '../zone';
-import { ConfigTable } from '../config';
+import { CodeInput, Json, jsonProblem } from '../code';import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -403,8 +401,8 @@ function Messages(props: { c: string; t: Data }) {
           <input type="number" aria-label="Offset" min="0" placeholder="Offset" style={{ width: '120px' }} value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
         </Show>
         <Show when={seekBy() === 'timestamp'}>
-          <input type="datetime-local" aria-label="Time" step="1" title={zone()} value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
-          <span class="meta">{zone()}</span>
+          <input type="datetime-local" aria-label="Time" step="1" title="UTC" value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
+          <span class="meta">UTC</span>
         </Show>
         <Show when={mode() !== 'tailing'}>
           <select aria-label="Until" value={untilBy()} onChange={(e) => change(() => (setUntil(''), setUntilBy(e.currentTarget.value as SeekBy)))}>
@@ -416,8 +414,8 @@ function Messages(props: { c: string; t: Data }) {
             <input type="number" aria-label="Until offset" min="0" placeholder="Offset" style={{ width: '120px' }} value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
           </Show>
           <Show when={untilBy() === 'timestamp'}>
-            <input type="datetime-local" aria-label="Until time" step="1" title={zone()} value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
-            <span class="meta">{zone()}</span>
+            <input type="datetime-local" aria-label="Until time" step="1" title="UTC" value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
+            <span class="meta">UTC</span>
           </Show>
         </Show>
         <select aria-label="Key serde" class="serde" value={keySerde()} onChange={(e) => change(() => setKeySerde(e.currentTarget.value))}>
@@ -499,7 +497,7 @@ function Messages(props: { c: string; t: Data }) {
                   <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" aria-expanded={open() === id(m) ? 'true' : 'false'} onClick={() => toggle(m)} onKeyDown={onKey(() => toggle(m))}>
                     <Show when={shows('Partition')}><td class="num">{m.partition}</td></Show>
                     <Show when={shows('Offset')}><td class="num">{num(m.offset)}</td></Show>
-                    <Show when={shows('Timestamp')}><td class="mono" style={{ 'white-space': 'nowrap' }} title={otherTime(m.timestamp)}>{time(m.timestamp)}</td></Show>
+                    <Show when={shows('Timestamp')}><td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td></Show>
                     <Show when={shows('Key')}><td class="mono clip">{m.key ?? <span class="meta">null</span>}</td></Show>
                     <Show when={shows('Value')}><td class="mono clip">{m.value ?? <span class="meta">null</span>}</td></Show>
                     <Show when={shows('Headers')}><td class="mono clip">{m.headers.map((h) => h.key + '=' + (h.value ?? 'null')).join(', ')}</td></Show>
