@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@pierre/highlights':
+        specifier: 0.6.0
+        version: 0.6.0
       '@solidjs/router':
         specifier: ^2.0.1
         version: 2.0.1(@solidjs/web@2.0.4(solid-js@2.0.4))(solid-js@2.0.4)
@@ -68,6 +71,9 @@ packages:
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
+
+  '@pierre/highlights@0.6.0':
+    resolution: {integrity: sha512-5RhenEkZxlcsw2hrDaYlGyT6ERfQgHSvZxRg/ByZ11SVkoWuAwDMozL7HxUfUnOVyShD5WKMxqiakg8S/8Fi7A==}
 
   '@playwright/test@1.65.2':
     resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
@@ -645,6 +651,8 @@ snapshots:
     optional: true
 
   '@oxc-project/types@0.160.0': {}
+
+  '@pierre/highlights@0.6.0': {}
 
   '@playwright/test@1.65.2':
     dependencies:

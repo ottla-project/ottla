@@ -34,8 +34,12 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await row.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('tr.detail')).toContainText('source: e2e');
+  // The JSON value is colored once the lexers load, and the ranges go away with the row.
+  const colored = () => page.evaluate(() => CSS.highlights.get('syn-number')?.size);
+  await expect.poll(colored).toBe(1);
   await page.keyboard.press('Enter');
   await expect(page.locator('tr.detail')).toHaveCount(0);
+  expect(await colored()).toBe(0);
 
   // A filter that sees the parsed value.
   await page.getByLabel('Filter', { exact: true }).fill('value.amount > 100');

@@ -10,6 +10,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@pierre/highlights": "0.6.0",
     "@solidjs/router": "^2.0.1",
     "@solidjs/web": "^2.0.4",
     "solid-js": "^2.0.4"

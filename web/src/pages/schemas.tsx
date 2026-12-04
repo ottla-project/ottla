@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { del, enc, get, type Page as Paged, post, put, type SchemaDetail, type SchemaVersion } from '../api';
+import { Code } from '../code';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, useReload, useTask } from '../ui';
 
 const LEVELS = ['BACKWARD', 'BACKWARD_TRANSITIVE', 'FORWARD', 'FORWARD_TRANSITIVE', 'FULL', 'FULL_TRANSITIVE', 'NONE'];
@@ -197,9 +198,7 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
       <Show when={current().references.length}>
         <div class="meta">References: {current().references.map((r) => `${r.name} → ${r.subject} v${r.version}`).join(', ')}</div>
       </Show>
-      <Show when={lines()} fallback={<pre>{pretty(current())}</pre>}>
-        <pre><For each={lines()}>{([op, line]) => <div class={{ add: op === '+', del: op === '-' }}>{op} {line}</div>}</For></pre>
-      </Show>
+      <Code text={pretty(current())} ops={lines()} lang={current().schemaType === 'PROTOBUF' ? 'proto' : 'json'} />
     </>
   );
 }

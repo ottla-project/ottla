@@ -1,18 +1,10 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
+import { Json } from '../code';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
 import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask } from '../ui';
-
-function pretty(s: string | null) {
-  if (s == null) return 'null';
-  try {
-    return JSON.stringify(JSON.parse(s), null, 2);
-  } catch {
-    return s;
-  }
-}
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -63,9 +55,9 @@ function Detail(props: { c: string; topic: string; m: Message; keySerde: string;
     <>
       <Show when={full().fallback}><div class="meta">Key or value does not fit the selected serde; shown as text.</div></Show>
       <div class="meta">Value · {num(full().valueSize)} B</div>
-      <pre>{pretty(full().value)}</pre>
+      <Json text={full().value} />
       <div class="meta">Key · {num(full().keySize)} B</div>
-      <pre>{pretty(full().key)}</pre>
+      <Json text={full().key} />
       <Show when={full().headers.length}>
         <div class="meta">Headers · {full().headers.length}</div>
         <pre>{full().headers.map((h) => h.key + ': ' + (h.value ?? 'null')).join('\n')}</pre>

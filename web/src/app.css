@@ -112,6 +112,10 @@ pre { margin: 0 0 8px; padding: 8px; background: var(--block); font: 12px/1.45 v
 .field input, .field select, .field textarea { width: 100%; }
 .field .check input { width: auto; }
 .form { max-width: 640px; }
+::highlight(syn-string) { color: var(--syn-string); }
+::highlight(syn-number) { color: var(--syn-number); }
+::highlight(syn-keyword) { color: var(--syn-keyword); }
+::highlight(syn-comment) { color: var(--syn-comment); }
 pre .add { background: var(--success-subtle); color: var(--success); }
 pre .del { background: var(--danger-subtle); color: var(--danger); }
 

@@ -1,6 +1,7 @@
 import { useParams } from '@solidjs/router';
 import { createSignal, For, Show } from 'solid-js';
 import { enc, post } from '../api';
+import { Code } from '../code';
 import type { KsqlResult as Result } from '../api.gen';
 import { Empty, Mark, Notice, num, Page, useTask } from '../ui';
 
@@ -14,7 +15,7 @@ function Statement(props: { s: Record<string, unknown> }) {
   return (
     <>
       <div class="meta">{String(props.s.statementText ?? '')}</div>
-      <Show when={list()} fallback={<pre>{JSON.stringify(props.s.commandStatus ?? props.s, null, 2)}</pre>}>
+      <Show when={list()} fallback={<Code text={JSON.stringify(props.s.commandStatus ?? props.s, null, 2)} lang="json" />}>
         <table>
           <thead><tr><For each={keys()}>{(k) => <th>{k}</th>}</For></tr></thead>
           <tbody><For each={list()}>{(r) => <tr><For each={keys()}>{(k) => <td class="mono">{cell(r[k])}</td>}</For></tr>}</For></tbody>
