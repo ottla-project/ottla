@@ -41,27 +41,25 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   const block = '[[clusters]]\nname = "spare"\nbootstrap = "127.0.0.1:1"\n[clusters.sasl]\nmechanism = "scram-sha-512"\nusername = "ottla"\npassword = "${KAFKA_PASSWORD}"\n';
   await expect.poll(text).toBe(original.replace(/\n*$/, '\n\n') + block);
 
-  // Only text that passed the check can be saved. The environment variable is not set, so this one does not parse.
-  await expect(save).toBeDisabled();
-  await page.getByRole('button', { name: 'Check' }).click();
+  // Saving checks first. The environment variable is not set, so this text does not parse and nothing is asked.
+  const confirm = page.getByRole('alertdialog', { name: 'Save and apply' });
+  await save.click();
   await expect(page.getByRole('alert')).toContainText('KAFKA_PASSWORD');
-  await expect(save).toBeDisabled();
+  await expect(confirm).toHaveCount(0);
 
   // It parses now, but the new cluster does not answer; the server holds the same bar for a direct request.
   const spare = (bootstrap: string) => original.replace(/\n*$/, '\n\n') + `[[clusters]]\nname = "spare"\nbootstrap = "${bootstrap}"\n`;
   await editor.fill(spare('127.0.0.1:1'));
-  await page.getByRole('button', { name: 'Check' }).click();
+  await save.click();
   await expect(page.getByText('The configuration parses.')).toContainText(CLUSTER + ' reachable');
-  await expect(save).toBeDisabled();
+  await expect(save).toBeEnabled();
+  await expect(confirm).toHaveCount(0);
   expect((await page.request.put('/api/settings/config', { data: { text: spare('127.0.0.1:1') } })).status()).toBe(400);
   expect(readFileSync(CONFIG, 'utf8')).toBe(original);
 
   const next = spare(process.env.E2E_BOOTSTRAP ?? 'localhost:9092');
   await editor.fill(next);
-  await page.getByRole('button', { name: 'Check' }).click();
-  await expect(page.getByText('The configuration parses.')).toContainText('spare reachable');
   await save.click();
-  const confirm = page.getByRole('alertdialog', { name: 'Save and apply' });
   await confirm.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByText('Applied.')).toBeVisible();
   const row = page.getByRole('row', { name: /spare/ });
@@ -77,8 +75,6 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   await page.goto('/settings');
   await expect.poll(text).toBe(next);
   await editor.fill(original);
-  await page.getByRole('button', { name: 'Check' }).click();
-  await expect(page.getByText('The configuration parses.')).toBeVisible();
   await save.click();
   await confirm.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByText('Applied.')).toBeVisible();

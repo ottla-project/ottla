@@ -72,15 +72,14 @@ function Editor(props: { onApplied: () => void }) {
   const [result, setResult] = createSignal<ConfigCheck>();
   const [applied, setApplied] = createSignal<Applied>();
   const task = useTask();
-  // The text the last check passed: only that exact text can be saved.
-  const [passed, setPassed] = createSignal<string>();
-  const check = () =>
-    task.run(async () => {
-      const checked = text();
-      const r = await post<ConfigCheck>('/settings/config/check', { text: checked });
-      setResult(r);
-      if (!r.error && r.clusters.every((c) => !c.error)) setPassed(checked);
-    });
+  const passes = async () => {
+    const r = await post<ConfigCheck>('/settings/config/check', { text: text() });
+    setResult(r);
+    return !r.error && r.clusters.every((c) => !c.error);
+  };
+  const check = () => task.run(passes);
+  // Saving checks first; what fails shows the same way as after Check, and nothing is asked.
+  const save = () => task.run(async () => void ((await passes()) && setConfirming(true)));
   const apply = async () => {
     setApplied(await put<Applied>('/settings/config', { text: text() }));
     props.onApplied();
@@ -108,7 +107,7 @@ function Editor(props: { onApplied: () => void }) {
         <div class="row">
           <button type="button" onClick={() => setAdding(true)}>Add cluster…</button>
           <button type="button" disabled={task.busy()} onClick={check}>Check</button>
-          <button type="button" class="primary" disabled={draft() === undefined || passed() !== text()} title="Enabled once Check passes for this text" onClick={() => setConfirming(true)}>Save and apply…</button>
+          <button type="button" class="primary" disabled={draft() === undefined || task.busy()} onClick={save}>Save and apply…</button>
         </div>
       </div>
     </Load>
