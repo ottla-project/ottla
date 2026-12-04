@@ -55,14 +55,18 @@ impl Registry {
         parsed
     }
 
+    /// The parsed schema with this id; `None` when it cannot be fetched or parsed.
+    pub async fn parsed(&self, id: u32) -> Option<Arc<Parsed>> {
+        match self.cached(id) {
+            Some(p) => p,
+            None => self.load(id).await,
+        }
+    }
+
     /// Frames JSON text in the latest schema of `subject`.
     pub async fn encode(&self, subject: &str, json: &str) -> Result<Vec<u8>, String> {
         let latest = self.client.version(subject, "latest").await.map_err(|e| format!("subject {subject}: {e}"))?;
-        let parsed = match self.cached(latest.id) {
-            Some(p) => p,
-            None => self.load(latest.id).await,
-        };
-        let payload = parsed.ok_or_else(|| format!("schema {} of {subject} is not usable", latest.id))?.encode(json)?;
+        let payload = self.parsed(latest.id).await.ok_or_else(|| format!("schema {} of {subject} is not usable", latest.id))?.encode(json)?;
         Ok(registry::frame(latest.id, &payload))
     }
 

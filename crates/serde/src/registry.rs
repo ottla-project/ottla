@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use apache_avro::Schema;
 use apache_avro::reader::datum::GenericDatumReader;
-use prost_reflect::{DescriptorPool, DynamicMessage, MessageDescriptor};
+use prost_reflect::{DescriptorPool, DynamicMessage, Kind, MessageDescriptor};
 use protox::file::{ChainFileResolver, File, FileResolver, GoogleFileResolver};
 use serde_json::Value as Json;
 
@@ -37,6 +37,54 @@ pub enum Parsed {
     Json,
     /// The messages of the schema's own file, in declaration order.
     Protobuf(Vec<MessageDescriptor>),
+}
+
+/// One field of a Protobuf message, for describing a schema rather than decoding with it.
+#[derive(Debug, PartialEq)]
+pub struct ProtoField {
+    pub name: String,
+    /// string, integer, number, boolean, binary, enum, struct, list or map.
+    pub kind: &'static str,
+    /// The scalar type, or the full name of the message or enum (of the elements, for a list).
+    pub type_name: String,
+    /// Whether unset can be told apart from the default value.
+    pub optional: bool,
+    /// The fields of a message, or of a list's messages.
+    pub fields: Vec<ProtoField>,
+}
+
+fn type_name(kind: &Kind) -> String {
+    match kind {
+        Kind::Message(m) => m.full_name().to_string(),
+        Kind::Enum(e) => e.full_name().to_string(),
+        scalar => format!("{scalar:?}").to_lowercase(),
+    }
+}
+
+fn proto_fields(message: &MessageDescriptor, depth: usize) -> Vec<ProtoField> {
+    let field = |f: prost_reflect::FieldDescriptor| {
+        let kind = f.kind();
+        let (shape, type_name, nested) = match &kind {
+            // A map's message is its synthetic entry.
+            Kind::Message(entry) if f.is_map() => ("map", format!("map<{}, {}>", type_name(&entry.map_entry_key_field().kind()), type_name(&entry.map_entry_value_field().kind())), None),
+            Kind::Message(m) => ("struct", type_name(&kind), Some(m)),
+            Kind::Enum(_) => ("enum", type_name(&kind), None),
+            Kind::Double | Kind::Float => ("number", type_name(&kind), None),
+            Kind::Bool => ("boolean", type_name(&kind), None),
+            Kind::String => ("string", type_name(&kind), None),
+            Kind::Bytes => ("binary", type_name(&kind), None),
+            _ => ("integer", type_name(&kind), None),
+        };
+        ProtoField {
+            name: f.name().to_string(),
+            kind: if f.is_list() { "list" } else { shape },
+            type_name,
+            optional: f.supports_presence(),
+            // Recursive messages end at the depth.
+            fields: nested.filter(|_| depth > 1).map(|m| proto_fields(m, depth - 1)).unwrap_or_default(),
+        }
+    };
+    message.fields().map(field).collect()
 }
 
 struct Sources(HashMap<String, String>);
@@ -73,6 +121,14 @@ impl Parsed {
                 Ok(Self::Protobuf(file.messages().collect()))
             }
             other => Err(format!("unsupported schema type {other}")),
+        }
+    }
+
+    /// The fields of a Protobuf schema's first message, nested messages followed `depth` levels.
+    pub fn proto_fields(&self, depth: usize) -> Option<Vec<ProtoField>> {
+        match self {
+            Self::Protobuf(messages) => Some(proto_fields(messages.first()?, depth)),
+            _ => None,
         }
     }
 
@@ -137,6 +193,26 @@ mod tests {
     use apache_avro::types::Record;
 
     use super::*;
+
+    #[test]
+    fn protobuf_fields_follow_messages_and_end_on_recursion() {
+        let common = "syntax = \"proto3\"; package common; message Money { string currency = 1; int64 units = 2; }";
+        let schema = "syntax = \"proto3\"; import \"common.proto\"; enum State { NEW = 0; } message Order { string id = 1; common.Money total = 2; repeated Order parts = 3; map<string, int32> tags = 4; State state = 5; optional double rate = 6; }";
+        let p = Parsed::new("PROTOBUF", schema, vec![Reference { name: "common.proto".into(), schema: common.into() }]).unwrap();
+        let f = p.proto_fields(2).unwrap();
+        let row = |f: &ProtoField| (f.name.clone(), f.kind, f.type_name.clone(), f.optional, f.fields.len());
+        assert_eq!(f.iter().map(row).collect::<Vec<_>>(), [
+            ("id".into(), "string", "string".into(), false, 0),
+            ("total".into(), "struct", "common.Money".into(), true, 2),
+            ("parts".into(), "list", "Order".into(), false, 6),
+            ("tags".into(), "map", "map<string, int32>".into(), false, 0),
+            ("state".into(), "enum", "State".into(), false, 0),
+            ("rate".into(), "number", "double".into(), true, 0),
+        ]);
+        // The second level is the last one followed.
+        assert!(f[2].fields.iter().all(|f| f.fields.is_empty()));
+        assert_eq!(Parsed::new("JSON", "{}", vec![]).unwrap().proto_fields(2), None);
+    }
 
     #[test]
     fn splits_the_frame() {

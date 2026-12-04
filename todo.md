@@ -47,7 +47,7 @@
 ### 알려진 공백
 - [ ] SCRAM 비밀번호 SASLprep (지금은 ASCII만)
 - [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
-- [ ] ODD 내보내기의 Protobuf 중첩 필드 (지금은 루트만)
+- [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트; ODD Platform으로는 미확인)
 - [ ] 메시지 본문 색인 검색
 - [ ] SR serde의 JSON Schema 발행은 스키마 검증 없이 프레임만 붙임 (`required` 누락도 통과)
 
@@ -157,7 +157,7 @@
 - [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API와 브라우저 테스트(`web/e2e/settings.spec.ts`)로 확인. 인증(`[auth]`)이 꺼져 있으면 편집 거부
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종. 쓰기 도구 4종(`create_topic`·`produce_message`·`alter_topic_config`·`reset_consumer_group_offsets`, 삭제류 없음)은 `[mcp] write = true`일 때만; 로컬 4.1에서 호출·권한 거부·끄기 확인
 - [x] MCP OAuth: 리소스 서버 방식(`[mcp.oauth] resource`·`audiences`). `/mcp`에서 `[auth.oidc]` 발급자의 JWT 액세스 토큰을 JWKS 서명·iss·aud·exp로 검증(비대칭 알고리즘만, 키 회전 시 재조회), 401에 `WWW-Authenticate: Bearer resource_metadata=…`, `/.well-known/oauth-protected-resource[/mcp]`. 토큰은 `/mcp`에서만 통하고 `/api`에는 안 통한다. Dex 2.41(RS256, password grant)로 확인: 수락·위조 거부·aud 불일치 거부. 불투명 토큰(introspection)·GitHub는 미지원, 실제 MCP 클라이언트의 전체 흐름(동적 클라이언트 등록 포함)은 미검증
-- [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema는 중첩까지, Protobuf는 루트만), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
+- [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema·Protobuf 모두 중첩까지), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template, kind 설치 확인)
 
 ## 후순위

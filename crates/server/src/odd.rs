@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use futures_util::future::join_all;
+use ottla_serde::registry::ProtoField;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -138,8 +139,32 @@ fn json_fields(schema: &Value, parent: &str, key: bool, depth: usize, out: &mut 
     }
 }
 
+fn proto_fields(fields: &[ProtoField], parent: &str, key: bool, out: &mut Vec<Value>) {
+    for f in fields {
+        let ty = match (f.kind, f.type_name.as_str()) {
+            ("struct", "google.protobuf.Timestamp") => "TYPE_DATETIME",
+            ("struct", "google.protobuf.Duration") => "TYPE_DURATION",
+            ("struct", _) => "TYPE_STRUCT",
+            ("list", _) => "TYPE_LIST",
+            ("map", _) => "TYPE_MAP",
+            ("integer", _) => "TYPE_INTEGER",
+            ("number", _) => "TYPE_NUMBER",
+            ("boolean", _) => "TYPE_BOOLEAN",
+            ("binary", _) => "TYPE_BINARY",
+            // An enum travels as a number and reads as its name.
+            ("string" | "enum", _) => "TYPE_STRING",
+            _ => "TYPE_UNKNOWN",
+        };
+        let oddrn = format!("{parent}/fields/{}", f.name);
+        out.push(field(oddrn.clone(), &f.name, Some(parent), ty, &f.type_name, f.optional, key));
+        if matches!(ty, "TYPE_STRUCT" | "TYPE_LIST") {
+            proto_fields(&f.fields, &oddrn, key, out);
+        }
+    }
+}
+
 /// The fields of a key or value schema: a root named `key` or `value`, and under it what the schema names.
-/// Protobuf gets the root only.
+/// Protobuf gets the root only here; its fields need the compiled schema (`proto_fields`).
 pub fn fields(topic: &str, key: bool, schema_type: &str, schema: &str) -> Vec<Value> {
     let part = if key { "key" } else { "value" };
     let root = format!("{topic}/columns/{part}");
@@ -205,6 +230,10 @@ pub async fn collect(s: &AppState, cluster: &str, pattern: &str) -> Result<Vec<S
             let Some(r) = registry.as_ref().filter(|_| subjects.contains(&subject)) else { continue };
             if let Ok(v) = r.client.version(&subject, "latest").await {
                 list.extend(fields(&oddrn, key, &v.schema_type, &v.schema));
+                let compiled = if v.schema_type == "PROTOBUF" { r.parsed(v.id).await } else { None };
+                if let Some(message) = compiled.and_then(|p| p.proto_fields(DEPTH)) {
+                    proto_fields(&message, &format!("{oddrn}/columns/{}", if key { "key" } else { "value" }), key, &mut list);
+                }
             }
         }
         let replicas = t.partitions.first().map_or(0, |p| p.replicas.len());
@@ -310,6 +339,18 @@ mod tests {
         assert_eq!(rows, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c)));
         assert_eq!(fields("t", true, "AVRO", r#""string""#).iter().map(row).collect::<Vec<_>>(), [("key".to_string(), "TYPE_STRING".to_string(), false)]);
         assert_eq!(fields("t", false, "PROTOBUF", "syntax = \"proto3\";").len(), 1);
+    }
+
+    #[test]
+    fn protobuf_messages_become_nested_fields() {
+        let schema = "syntax = \"proto3\"; import \"google/protobuf/timestamp.proto\"; message Order { string id = 1; google.protobuf.Timestamp at = 2; repeated Item items = 3; message Item { optional int32 qty = 1; } }";
+        let message = ottla_serde::registry::Parsed::new("PROTOBUF", schema, vec![]).unwrap().proto_fields(DEPTH).unwrap();
+        let mut f = fields("t", false, "PROTOBUF", schema);
+        proto_fields(&message, "t/columns/value", false, &mut f);
+        let rows: Vec<_> = f.iter().map(row).collect();
+        let want = [("value", "TYPE_STRUCT", false), ("value/fields/id", "TYPE_STRING", false), ("value/fields/at", "TYPE_DATETIME", true), ("value/fields/items", "TYPE_LIST", false), ("value/fields/items/fields/qty", "TYPE_INTEGER", true)];
+        assert_eq!(rows, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c)));
+        assert_eq!(f[4]["type"]["logical_type"], "int32");
     }
 
     #[test]
