@@ -1,7 +1,7 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { del, enc, get, type Page as Paged, post, put, type SchemaDetail, type SchemaVersion } from '../api';
-import { Code } from '../code';
+import { Code, CodeInput } from '../code';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, useReload, useTask } from '../ui';
 
 const LEVELS = ['BACKWARD', 'BACKWARD_TRANSITIVE', 'FORWARD', 'FORWARD_TRANSITIVE', 'FULL', 'FULL_TRANSITIVE', 'NONE'];
@@ -57,7 +57,7 @@ function Register(props: { c: string; from?: SchemaVersion; onClose: () => void;
             <For each={TYPES}>{(t) => <option value={t}>{t}</option>}</For>
           </select>
         </Field>
-        <Field label="Schema"><textarea rows="22" required spellcheck={false} value={schema()} onInput={(e) => (setVerdict(undefined), setSchema(e.currentTarget.value))} /></Field>
+        <Field label="Schema"><CodeInput label="Schema" lang={type() === 'PROTOBUF' ? 'proto' : 'json'} rows={22} required value={schema()} onInput={(v) => (setVerdict(undefined), setSchema(v))} /></Field>
         <Notice error={task.error()} />
         <Show when={verdict()}>
           {(v) => (

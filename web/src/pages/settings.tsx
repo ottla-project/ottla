@@ -1,6 +1,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { get, post, put } from '../api';
 import type { Applied, ConfigCheck, ConfigFile, Settings as Data } from '../api.gen';
+import { CodeInput } from '../code';
 import { Confirm, Drawer, Field, Load, Mark, Notice, Page, useReload, useTask } from '../ui';
 
 /** A TOML basic string. */
@@ -85,7 +86,7 @@ function Editor(props: { onApplied: () => void }) {
         </Confirm>
       </Show>
       <div class="form">
-        <textarea class="mono" rows="24" spellcheck={false} value={text()} onInput={(e) => (setResult(undefined), setDraft(e.currentTarget.value))} />
+        <CodeInput label="Configuration" lang="toml" rows={24} value={text()} onInput={(v) => (setResult(undefined), setDraft(v))} />
         <Notice error={task.error() ?? result()?.error ?? undefined} />
         <Show when={result()}>
           {(r) => (

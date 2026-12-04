@@ -6,8 +6,9 @@ import { signIn } from './util';
 test('check, add a cluster with the wizard, apply, and put the file back', async ({ page }) => {
   const original = readFileSync(CONFIG, 'utf8');
   await signIn(page, '/settings');
-  const editor = page.locator('textarea');
-  await expect(editor).toHaveValue(original);
+  const editor = page.getByRole('textbox', { name: 'Configuration' });
+  const text = () => editor.evaluate((e) => e.textContent);
+  await expect.poll(text).toBe(original);
   const save = page.getByRole('button', { name: 'Save and apply…' });
   await expect(save).toBeDisabled();
 
@@ -17,6 +18,15 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   await editor.fill('listen = ');
   await page.getByRole('button', { name: 'Check' }).click();
   await expect(page.getByRole('alert')).toBeVisible();
+
+  // Typed line breaks and Tab end up in the text, and the text is colored.
+  await editor.fill('');
+  await editor.pressSequentially('a = 1');
+  await editor.press('Enter');
+  await editor.press('Tab');
+  await editor.pressSequentially('b = "x"');
+  await expect.poll(text).toBe('a = 1\n  b = "x"');
+  await expect.poll(() => page.evaluate(() => ['number', 'string'].map((k) => CSS.highlights.get('syn-' + k)?.size))).toEqual([1, 1]);
   await editor.fill(original);
 
   await page.getByRole('button', { name: 'Add cluster…' }).click();
@@ -29,7 +39,7 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   await wizard.getByRole('button', { name: 'Add to configuration' }).click();
   await expect(wizard).toBeHidden();
   const block = '[[clusters]]\nname = "spare"\nbootstrap = "127.0.0.1:1"\n[clusters.sasl]\nmechanism = "scram-sha-512"\nusername = "ottla"\npassword = "${KAFKA_PASSWORD}"\n';
-  await expect(editor).toHaveValue(original.replace(/\n*$/, '\n\n') + block);
+  await expect.poll(text).toBe(original.replace(/\n*$/, '\n\n') + block);
 
   // The environment variable is not set, so the server refuses the file and leaves it alone.
   await save.click();
@@ -39,7 +49,7 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   expect(readFileSync(CONFIG, 'utf8')).toBe(original);
   await confirm.getByRole('button', { name: 'Cancel' }).click();
 
-  const next = (await editor.inputValue()).replace('${KAFKA_PASSWORD}', 'pw');
+  const next = (await text())!.replace('${KAFKA_PASSWORD}', 'pw');
   await editor.fill(next);
   await save.click();
   await confirm.getByRole('button', { name: 'Apply' }).click();
@@ -55,7 +65,7 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   await expect(page.locator('.card', { hasText: 'spare' })).toBeVisible();
 
   await page.goto('/settings');
-  await expect(editor).toHaveValue(next);
+  await expect.poll(text).toBe(next);
   await editor.fill(original);
   await save.click();
   await confirm.getByRole('button', { name: 'Apply' }).click();

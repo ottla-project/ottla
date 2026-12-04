@@ -50,7 +50,7 @@
 - 검증은 서버의 실제 파서가 판정. 문법 오류는 제출 차단, 스키마 호환성 위반은 경고
 - [x] 구문 색 토큰: `DESIGN.md`의 "Syntax", `app.css`의 `--syn-*` (문자열·숫자·키워드·주석; 키는 `ink`, 오류는 `danger` 물결 밑줄)
 - [x] 읽기 전용 강조 (`web/src/code.tsx`의 `Code`·`Json`): 메시지 상세(JSON으로 읽힐 때만), 스키마 보기·diff(바뀐 줄은 diff 색 유지), ksql 문장 결과. 렉서는 처음 쓸 때 로드(gzip 37 kB), 20만 자 초과는 생략. 메시지 상세는 브라우저 테스트, 스키마는 Redpanda SR로 확인, ksql 결과는 화면 미확인
-- [ ] 편집기 컴포넌트(붙여넣기·Tab·실행 취소·`required`) + 오류 범위 밑줄: 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장
+- [x] 편집기 컴포넌트 `CodeInput`(`contenteditable="plaintext-only"`, Tab은 공백 2칸, `required`·오류 메시지는 숨은 textarea의 폼 검증으로, 오류 범위는 `syn-error` 밑줄): 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장. Chromium에서 입력·Enter·Tab·붙여넣기·실행 취소 확인, `required`와 Firefox·Safari는 미확인
 - [ ] JSON 편집: `JSON.parse` 실패 시 차단 (커넥터, 발행, Avro·JSON Schema 본문)
 - [ ] 서버 검증: 스키마 컴파일(`Parsed::new`) 엔드포인트, CEL 검사 엔드포인트, Connect `config/validate` 프록시
 - [ ] Settings: 현재 텍스트가 Check(파싱 + 클러스터 연결)를 통과해야 Save 가능, 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화

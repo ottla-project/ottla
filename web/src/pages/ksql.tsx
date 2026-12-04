@@ -1,7 +1,7 @@
 import { useParams } from '@solidjs/router';
 import { createSignal, For, Show } from 'solid-js';
 import { enc, post } from '../api';
-import { Code } from '../code';
+import { Code, CodeInput } from '../code';
 import type { KsqlResult as Result } from '../api.gen';
 import { Empty, Mark, Notice, num, Page, useTask } from '../ui';
 
@@ -38,7 +38,7 @@ export function Ksql() {
   return (
     <Page crumbs={params.c} title="ksqlDB">
       <form onSubmit={(e) => (e.preventDefault(), run())}>
-        <textarea rows="8" style={{ width: '100%' }} spellcheck={false} aria-label="Statement" value={sql()} onInput={(e) => setSql(e.currentTarget.value)} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && run()} />
+        <CodeInput label="Statement" lang="sql" rows={8} required value={sql()} onInput={setSql} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && run()} />
         <div class="row" style={{ 'margin-top': '8px' }}>
           <button type="submit" class="primary" disabled={task.busy()}>Run</button>
           <For each={['SHOW STREAMS;', 'SHOW TABLES;', 'SHOW QUERIES;', 'SHOW TOPICS;']}>{(s) => <button type="button" disabled={task.busy()} onClick={() => run(s)}>{s.slice(0, -1)}</button>}</For>

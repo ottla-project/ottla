@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
+import { CodeInput } from '../code';
 import type { ConnectorPlugin } from '../api.gen';
 import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
@@ -29,7 +30,7 @@ function Create(props: { c: string; onClose: () => void; onDone: (connect: strin
           </Field>
         </Load>
         <Field label="Name"><input type="text" class="mono" required autofocus value={name()} onInput={(e) => setName(e.currentTarget.value)} /></Field>
-        <Field label="Config" hint="JSON object of string values"><textarea rows="18" required spellcheck={false} value={config()} onInput={(e) => setConfig(e.currentTarget.value)} /></Field>
+        <Field label="Config" hint="JSON object of string values"><CodeInput label="Config" lang="json" rows={18} required value={config()} onInput={setConfig} /></Field>
         <Notice error={task.error()} />
         <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Create</button></div>
       </form>
@@ -125,7 +126,7 @@ function Config(props: { path: string; d: ConnectorDetail; onDone: () => void })
   return (
     <form onSubmit={save}>
       <div class="meta">Secrets show as ******; left that way they keep their stored value.</div>
-      <textarea rows="24" style={{ width: '100%' }} spellcheck={false} aria-label="Config" value={text()} onInput={(e) => setText(e.currentTarget.value)} />
+      <CodeInput label="Config" lang="json" rows={24} required value={text()} onInput={setText} />
       <Notice error={task.error()} />
       <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Save config</button></div>
     </form>

@@ -13,6 +13,8 @@ const kindOf = (name: string): Kind | undefined =>
 /** One registry entry per color (`::highlight(syn-*)` in app.css); absent where the browser has no Custom Highlight API. */
 const marks = typeof Highlight === 'function' && CSS.highlights ? Object.fromEntries(KINDS.map((k) => [k, new Highlight()])) as Record<Kind, Highlight> : undefined;
 if (marks) for (const k of KINDS) CSS.highlights.set('syn-' + k, marks[k]);
+const errors = marks && new Highlight();
+if (errors) CSS.highlights.set('syn-error', errors);
 
 /** Past this the ranges cost more than the color is worth. */
 const MAX = 200_000;
@@ -35,10 +37,41 @@ const tokenizer = () =>
       h.codeToTokens(text, { lang, theme }).tokens.map((line) =>
         line.flatMap((t): Run[] => {
           const kind = kindOf(t.color?.slice('var(--hls-'.length, -1) ?? '');
-          return kind ? [[t.offset, t.offset + t.content.length, kind]] : [];
+          // Indentation comes back with the style of the token before it.
+          return kind && t.content.trim() ? [[t.offset, t.offset + t.content.length, kind]] : [];
         }),
       );
   })().catch(() => undefined));
+
+/** Maps an offset in the tokenized text, and the line it is on, to a place in the DOM; nothing for text that stays uncolored. */
+type Locate = (offset: number, line: number) => [Node, number] | undefined;
+
+/** Colors `text` where it sits in the DOM. `locate` is asked once the lexers are in; the result takes the colors off again. */
+function paint(text: string, lang: Lang | undefined, locate: () => Locate) {
+  if (!marks || !lang || text.length > MAX) return () => {};
+  const made: [Highlight, Range][] = [];
+  let live = true;
+  tokenizer().then((tokens) => {
+    if (!live || !tokens) return;
+    const at = locate();
+    tokens(text, lang).forEach((runs, i) => {
+      for (const [start, end, kind] of runs) mark(marks[kind], at(start, i), at(end, i), made);
+    });
+  });
+  return () => {
+    live = false;
+    for (const [h, r] of made) h.delete(r);
+  };
+}
+
+function mark(h: Highlight, from: [Node, number] | undefined, to: [Node, number] | undefined, made: [Highlight, Range][]) {
+  if (!from || !to) return;
+  const r = new Range();
+  r.setStart(...from);
+  r.setEnd(...to);
+  h.add(r);
+  made.push([h, r]);
+}
 
 /** Code in a `<pre>`, colored when `lang` is given. With `ops` (a line diff) only the unchanged lines are colored: changed ones keep the diff colors. */
 export function Code(props: { text?: string; ops?: [op: string, line: string][]; lang?: Lang }) {
@@ -46,33 +79,17 @@ export function Code(props: { text?: string; ops?: [op: string, line: string][];
   const text = () => props.ops?.map((o) => o[1]).join('\n') ?? props.text ?? '';
   createEffect(
     () => [text(), props.lang, props.ops] as const,
-    ([text, lang, ops]) => {
-      if (!marks || !lang || text.length > MAX) return;
-      const made: [Kind, Range][] = [];
-      let live = true;
-      tokenizer().then((tokens) => {
-        if (!live || !tokens) return;
-        let lineStart = 0;
-        tokens(text, lang).forEach((runs, i) => {
-          // A diff line is its own text node, behind the two characters of "op ".
-          const node = ops ? el.children[i]?.firstChild : el.firstChild;
-          const shift = ops ? 2 - lineStart : 0;
-          if (ops) lineStart += ops[i][1].length + 1;
-          if (!node || (ops && ops[i][0] !== ' ')) return;
-          for (const [start, end, kind] of runs) {
-            const r = new Range();
-            r.setStart(node, start + shift);
-            r.setEnd(node, end + shift);
-            marks[kind].add(r);
-            made.push([kind, r]);
-          }
-        });
-      });
-      return () => {
-        live = false;
-        for (const [kind, r] of made) marks[kind].delete(r);
-      };
-    },
+    ([text, lang, ops]) =>
+      paint(text, lang, () => {
+        if (!ops) return (o) => (el.firstChild ? [el.firstChild, o] : undefined);
+        let next = 0;
+        const starts = ops.map(([, line]) => (next += line.length + 1) - line.length - 1);
+        // A diff line is its own text node, behind the two characters of "op ".
+        return (o, i) => {
+          const node = ops[i][0] === ' ' && el.children[i]?.firstChild;
+          return node ? [node, o - starts[i] + 2] : undefined;
+        };
+      }),
   );
   return (
     <pre ref={(e) => (el = e)}>
@@ -80,6 +97,88 @@ export function Code(props: { text?: string; ops?: [op: string, line: string][];
         <For each={props.ops}>{([op, line]) => <div class={{ add: op === '+', del: op === '-' }}>{op + ' ' + line}</div>}</For>
       </Show>
     </pre>
+  );
+}
+
+/** What is wrong with the text of a `CodeInput`, and the range to underline when it is known. */
+export type Problem = { message: string; at?: [start: number, end: number] };
+
+/**
+ * The text of an editable element and the caret's offset in it. A typed line break is a "\n" in the text,
+ * but text inserted in one go can arrive as a `<div>` per line, an empty line being `<div><br></div>`.
+ */
+function read(el: HTMLElement) {
+  const sel = getSelection();
+  let text = '';
+  let caret: number | undefined;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeName === 'DIV' ? n !== el.firstChild : n.nodeName === 'BR' && n.parentNode!.childNodes.length > 1) text += '\n';
+    if (n === sel?.focusNode) caret = text.length + (n instanceof Text ? sel.focusOffset : 0);
+    if (n instanceof Text) text += n.data;
+  }
+  return { text, caret: caret ?? text.length };
+}
+
+/**
+ * A multi-line code field: the browser's plain-text editing (paste, undo) with colors painted over it.
+ * A hidden textarea carries the value into form validation, so `required` and `problem` block a submit the usual way.
+ */
+export function CodeInput(props: { label: string; value: string; onInput: (value: string) => void; lang?: Lang; rows?: number; required?: boolean; problem?: Problem; onKeyDown?: (e: KeyboardEvent) => void }) {
+  let el!: HTMLDivElement;
+  let mirror!: HTMLTextAreaElement;
+  createEffect(
+    () => [props.value, props.lang, props.problem] as const,
+    ([value, lang, problem]) => {
+      // Typing already put the text there; writing it again would move the caret.
+      if (read(el).text !== value) el.textContent = value;
+      mirror.setCustomValidity(problem?.message ?? '');
+      const at = (o: number): [Node, number] | undefined => (el.firstChild ? [el.firstChild, Math.min(o, value.length)] : undefined);
+      const unpaint = paint(value, lang, () => at);
+      const made: [Highlight, Range][] = [];
+      if (errors && problem?.at) mark(errors, at(problem.at[0]), at(problem.at[1]), made);
+      return () => {
+        unpaint();
+        for (const [h, r] of made) h.delete(r);
+      };
+    },
+  );
+  // The colors need the text in one node, so whatever the edit left is put back into one.
+  const onInput = () => {
+    const { text, caret } = read(el);
+    if (el.childElementCount) {
+      el.textContent = text;
+      getSelection()?.collapse(el.firstChild ?? el, caret);
+    } else el.normalize();
+    props.onInput(text);
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      // execCommand keeps the insertion in the undo history.
+      document.execCommand('insertText', false, '  ');
+    }
+    props.onKeyDown?.(e);
+  };
+  return (
+    <div class="code-input">
+      <div
+        ref={(e) => (el = e)}
+        contenteditable="plaintext-only"
+        role="textbox"
+        aria-multiline="true"
+        aria-label={props.label}
+        aria-required={props.required ? 'true' : undefined}
+        aria-invalid={props.problem ? 'true' : undefined}
+        spellcheck={false}
+        style={{ height: `calc(${props.rows ?? 4} * 1.45em + 14px)` }}
+        onInput={onInput}
+        onKeyDown={onKeyDown}
+        // Inside a <label> a click would otherwise hand the focus to the hidden textarea.
+        onClick={(e) => e.preventDefault()}
+      />
+      <textarea ref={(e) => (mirror = e)} tabindex="-1" aria-hidden="true" required={props.required} value={props.value} onFocus={() => el.focus()} />
+    </div>
   );
 }
 
