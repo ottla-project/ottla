@@ -166,14 +166,6 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
         <Stat label="Type" value={latest().schemaType} />
         <Stat label="Latest version" value={latest().version} />
         <Stat label="Schema ID" value={current().id} />
-        <Stat
-          label="Compatibility"
-          value={
-            <select aria-label="Compatibility" value={props.d.compatibility} disabled={task.busy()} onChange={(e) => { const v = e.currentTarget.value; task.run(() => put(props.path + '/compatibility', { level: v }).then(props.onChange)); }}>
-              <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
-            </select>
-          }
-        />
       </div>
       <Notice error={task.error()} />
       <div class="row">
@@ -184,6 +176,12 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
           <option value="">No comparison</option>
           <For each={props.d.versions.filter((v) => v.version !== current().version)}>{(v) => <option value={String(v.version)}>Compare with version {v.version}</option>}</For>
         </select>
+        <label class="check">
+          Compatibility
+          <select aria-label="Compatibility" value={props.d.compatibility} disabled={task.busy()} onChange={(e) => { const v = e.currentTarget.value; task.run(() => put(props.path + '/compatibility', { level: v }).then(props.onChange)); }}>
+            <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
+          </select>
+        </label>
         <span class="grow" />
         <button class="primary" onClick={() => setDialog('new')}>New version</button>
         <button onClick={() => setDialog('version')}>Delete version {current().version}</button>
