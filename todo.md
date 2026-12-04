@@ -11,12 +11,11 @@
 
 ### 공개 준비
 - [x] README
-- [ ] LICENSE 파일 (Cargo.toml은 Apache-2.0, 파일 없음)
+- [x] LICENSE 파일 (Apache-2.0)
 - [ ] 원격 저장소 연결, CI 첫 실행 (브라우저 테스트 포함, 한 번도 돈 적 없음)
 - [ ] 릴리스 워크플로: 태그 → 바이너리·이미지 게시, CHANGELOG
 - [ ] Helm 차트 게시: 이 레포에서 관리, GHCR에 OCI로 올리는 안 (미확정)
 - [ ] rustfmt: `rustfmt.toml`을 맞추거나 일괄 포맷 후 CI 검사 켜기
-- [ ] `web/e2e/.tmp/`가 무시 목록에 있는데 커밋돼 있음, 추적 해제
 
 ### 로컬에서 가능한 검증
 - [ ] Helm 차트 클러스터 설치 (kind·k3d)
