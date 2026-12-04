@@ -114,6 +114,11 @@ bootstrap = "localhost:9092"
 # [mcp]
 # write = true                       # adds create_topic, produce_message, alter_topic_config,
 #                                    # reset_consumer_group_offsets (nothing that deletes)
+# OAuth for MCP clients, next to API tokens: they sign in through the [auth.oidc] issuer and send its
+# access token, which must be a JWT issued for this resource. Roles apply as for a signed-in user.
+# [mcp.oauth]
+# resource = "https://ottla.example.com/mcp"   # this server's /mcp URL as clients reach it
+# audiences = ["ottla"]                        # accepted aud values; default: the resource
 #
 # Overview graphs come from sampling each cluster; a day is kept in memory.
 # [stats]

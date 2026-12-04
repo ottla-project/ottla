@@ -1,7 +1,7 @@
 //! Remote MCP server at `/mcp` (Streamable HTTP, JSON responses, no server-initiated messages).
 //!
 //! Tools run the REST handlers themselves, so they pass the same authentication, RBAC, masking
-//! and audit. Sign in with a session cookie or an API token. The tools that change things are
+//! and audit. Sign in with a session cookie, an API token, or (see [`crate::oauth`]) an access token of the OIDC issuer. The tools that change things are
 //! offered only with `[mcp] write = true`, and none of them deletes a topic, a group or records.
 
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::api::{self, MessagesQuery};
-use crate::auth::Access;
+use crate::auth::{Access, Auth};
 use crate::error::ApiError;
 use crate::state::AppState;
 
@@ -194,7 +194,16 @@ fn error(id: Value, code: i32, message: &str) -> Response {
     Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })).into_response()
 }
 
-pub async fn post(State(s): State<Arc<AppState>>, a: Access, Json(req): Json<Request>) -> Response {
+pub async fn post(State(s): State<Arc<AppState>>, a: Result<Access, ApiError>, Json(req): Json<Request>) -> Response {
+    let a = match (a, &s.auth) {
+        (Ok(a), _) => a,
+        // Tells an OAuth client where to learn how to get a token.
+        (Err(e), Auth::Form(crate::auth::FormAuth { mcp_oauth: Some(v), .. })) => {
+            let challenge = axum::http::HeaderValue::from_str(&v.challenge()).unwrap_or(axum::http::HeaderValue::from_static("Bearer"));
+            return ([(axum::http::header::WWW_AUTHENTICATE, challenge)], e).into_response();
+        }
+        (Err(e), _) => return e.into_response(),
+    };
     // Notifications carry no id and get no body.
     let Some(id) = req.id else { return StatusCode::ACCEPTED.into_response() };
     match req.method.as_str() {

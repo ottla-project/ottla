@@ -182,6 +182,8 @@ pub struct Settings {
     audit: AuditSettings,
     /// Whether MCP offers the tools that change things.
     mcp_write: bool,
+    /// The resource MCP clients get OAuth tokens for, when that is on.
+    mcp_oauth: Option<String>,
     /// The ones the caller may view the application config of.
     clusters: Vec<ClusterSettings>,
 }
@@ -227,6 +229,7 @@ pub fn global(cfg: &Config) -> Settings {
         },
         audit: AuditSettings { console: cfg.audit.console.unwrap_or(true), cluster: cfg.audit.cluster.clone(), topic: cfg.audit.topic.clone() },
         mcp_write: cfg.mcp.write,
+        mcp_oauth: cfg.mcp.oauth.as_ref().map(|o| o.resource.clone()),
         clusters: vec![],
     }
 }

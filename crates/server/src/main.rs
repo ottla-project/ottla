@@ -9,6 +9,7 @@ mod ldap;
 mod masking;
 mod mcp;
 mod metrics;
+mod oauth;
 mod oidc;
 mod odd;
 mod push;
@@ -58,6 +59,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/healthz", axum::routing::get(|| async { "ok" }))
         .route("/metrics", axum::routing::get(metrics::get))
         .route("/mcp", axum::routing::post(mcp::post).get(mcp::get))
+        .route("/.well-known/oauth-protected-resource", axum::routing::get(oauth::metadata))
+        .route("/.well-known/oauth-protected-resource/mcp", axum::routing::get(oauth::metadata))
         .fallback(web::serve)
         .layer(TraceLayer::new_for_http())
         .with_state(state);

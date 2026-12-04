@@ -88,6 +88,18 @@ impl OidcConfig {
         })
     }
 
+    /// The user and groups the claims name.
+    pub fn who(&self, c: &Value) -> Result<(String, Vec<String>), String> {
+        let text = |k: &str| c.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
+        let user = text(self.username_claim()).or_else(|| text("email")).or_else(|| text("sub")).ok_or("no username claim")?;
+        let groups = match c.get(self.groups_claim()) {
+            Some(Value::Array(l)) => l.iter().filter_map(|g| g.as_str().map(str::to_string)).collect(),
+            Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
+            _ => vec![],
+        };
+        Ok((user.to_string(), groups))
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         anyhow::ensure!(self.provider == Provider::Github || !self.issuer.is_empty(), "auth.oidc: issuer is required");
         Ok(())
@@ -174,13 +186,7 @@ impl Oidc {
         if c.get("exp").and_then(Value::as_u64).is_none_or(|exp| exp <= now()) {
             return Err("token expired".into());
         }
-        let user = text(self.cfg.username_claim()).or_else(|| text("email")).or_else(|| text("sub")).ok_or("no username claim")?;
-        let groups = match c.get(self.cfg.groups_claim()) {
-            Some(Value::Array(l)) => l.iter().filter_map(|g| g.as_str().map(str::to_string)).collect(),
-            Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
-            _ => vec![],
-        };
-        Ok((user.to_string(), groups))
+        self.cfg.who(c)
     }
 
     /// Who an access token belongs to, asked of GitHub's API. Only the first hundred organizations

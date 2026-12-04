@@ -59,6 +59,8 @@ pub struct FormAuth {
     /// By token hash, so neither memory dumps nor the session file hold a usable token. Value: user, expiry in epoch seconds.
     sessions: Mutex<HashMap<String, Session>>,
     pub oidc: Option<crate::oidc::Oidc>,
+    /// Takes the issuer's access tokens on /mcp.
+    pub mcp_oauth: Option<crate::oauth::Verifier>,
     ldap: Option<crate::ldap::LdapConfig>,
     /// Where sessions survive a restart, when set.
     session_file: Option<PathBuf>,
@@ -97,7 +99,8 @@ pub fn new_api_token() -> anyhow::Result<(String, String)> {
 }
 
 impl Auth {
-    pub fn new(cfg: AuthConfig) -> anyhow::Result<Self> {
+    /// `mcp_oauth` needs `[auth.oidc]`, which the configuration check has seen to.
+    pub fn new(cfg: AuthConfig, mcp_oauth: Option<crate::oauth::OauthConfig>) -> anyhow::Result<Self> {
         Ok(match cfg {
             AuthConfig::Disabled => Self::Disabled,
             AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => {
@@ -112,6 +115,7 @@ impl Auth {
                     ttl: Duration::from_secs(session_ttl_hours * 3600),
                     secure_cookie,
                     sessions: Mutex::new(sessions),
+                    mcp_oauth: mcp_oauth.zip(oidc.clone()).map(|(m, o)| crate::oauth::Verifier::new(m, o)),
                     oidc: oidc.map(crate::oidc::Oidc::new),
                     ldap,
                     session_file,
@@ -173,6 +177,13 @@ impl FormAuth {
         Ok(self.cookie(&token, self.ttl.as_secs()))
     }
 
+    /// On /mcp, who an access token of the OIDC issuer belongs to.
+    async fn oauth_user(&self, parts: &Parts) -> Option<(String, Vec<String>)> {
+        let verifier = self.mcp_oauth.as_ref().filter(|_| parts.uri.path() == "/mcp")?;
+        let token = parts.headers.get(AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")?.trim();
+        verifier.verify(token).await.inspect_err(|e| tracing::debug!("mcp oauth: token refused: {e}")).ok()
+    }
+
     fn bearer_user(&self, parts: &Parts) -> Option<String> {
         let header = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
         self.tokens.get(&token_hash(header.strip_prefix("Bearer ")?.trim())).cloned()
@@ -223,7 +234,10 @@ impl FromRequestParts<crate::state::Shared> for Access {
             Auth::Disabled => ("anonymous".to_string(), vec![]),
             Auth::Form(f) => match f.bearer_user(parts) {
                 Some(user) => (user, vec![]),
-                None => session_token(parts).and_then(|t| f.session(t)).map(|s| (s.user, s.groups)).ok_or_else(ApiError::unauthorized)?,
+                None => match session_token(parts).and_then(|t| f.session(t)) {
+                    Some(s) => (s.user, s.groups),
+                    None => f.oauth_user(parts).await.ok_or_else(ApiError::unauthorized)?,
+                },
             },
         };
         Ok(Self { user, groups, state: state.clone() })
@@ -349,7 +363,7 @@ mod tests {
             oidc: None,
             ldap: None,
         };
-        let Auth::Form(first) = Auth::new(cfg()).unwrap() else { panic!() };
+        let Auth::Form(first) = Auth::new(cfg(), None).unwrap() else { panic!() };
         first.update(|s| {
             let session = |user: &str, expires| Session { user: user.into(), expires, groups: vec![], sso: false };
             s.insert(token_hash("live"), session("amy", now() + 60));
@@ -359,7 +373,7 @@ mod tests {
         });
         assert!(!std::fs::read_to_string(&path).unwrap().contains("live"), "the file holds hashes, not tokens");
 
-        let Auth::Form(second) = Auth::new(cfg()).unwrap() else { panic!() };
+        let Auth::Form(second) = Auth::new(cfg(), None).unwrap() else { panic!() };
         let user = |t| second.session(t).map(|s| s.user);
         assert_eq!(user("live").as_deref(), Some("amy"));
         assert_eq!(user("stale"), None);

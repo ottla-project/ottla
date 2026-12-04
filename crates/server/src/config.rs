@@ -139,6 +139,8 @@ pub struct McpConfig {
     /// Also offer the tools that change things: create a topic, produce, alter a topic's config,
     /// reset a group's offsets. Each still needs the caller's role to allow it.
     pub write: bool,
+    /// Lets MCP clients sign in through the `[auth.oidc]` issuer; see [`crate::oauth`].
+    pub oauth: Option<crate::oauth::OauthConfig>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -208,6 +210,11 @@ impl Config {
             anyhow::ensure!(cfg.clusters.iter().any(|c| c.name == *cluster), "audit.cluster: no cluster named {cluster:?}");
         } else {
             anyhow::ensure!(cfg.audit.topic.is_none() && cfg.audit.cluster.is_none(), "audit: topic and cluster go together");
+        }
+        if let Some(o) = &cfg.mcp.oauth {
+            o.validate()?;
+            let issuer = matches!(&cfg.auth, AuthConfig::Form { oidc: Some(oidc), .. } if oidc.provider != crate::oidc::Provider::Github);
+            anyhow::ensure!(issuer, "mcp.oauth: needs [auth.oidc] with an issuer whose access tokens are JWTs (not GitHub)");
         }
         if let AuthConfig::Form { users, tokens, oidc, .. } = &cfg.auth {
             if let Some(o) = oidc {

@@ -7387,6 +7387,13 @@
             "type": "boolean",
             "description": "Whether MCP offers the tools that change things."
           },
+          "mcpOauth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The resource MCP clients get OAuth tokens for, when that is on."
+          },
           "clusters": {
             "type": "array",
             "items": {
@@ -7405,6 +7412,7 @@
           "metrics",
           "audit",
           "mcpWrite",
+          "mcpOauth",
           "clusters"
         ]
       },

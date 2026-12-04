@@ -119,7 +119,7 @@ impl AppState {
             history: History::default(),
             scraped: Mutex::default(),
         }).collect();
-        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, odd: cfg.odd, mcp_write: cfg.mcp.write, settings })
+        Ok(Self { listen: cfg.listen, dynamic_config: cfg.dynamic_config, clusters, index, auth: Auth::new(cfg.auth, cfg.mcp.oauth)?, rbac: Rbac::new(cfg.roles), audit: Audit::new(cfg.audit), stats_interval: Duration::from_secs(cfg.stats.interval_secs), push: cfg.metrics, odd: cfg.odd, mcp_write: cfg.mcp.write, settings })
     }
 
     fn adopt(&self, old: &AppState) {

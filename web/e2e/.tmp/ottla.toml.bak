@@ -12,7 +12,7 @@ interval_secs = 1
 type = "form"
 [[auth.users]]
 name = "admin"
-password_hash = '$argon2id$v=19$m=19456,t=2,p=1$aYbkPmHrD2GrjHTCdygTnA$+VtMiWHfzGw9jeKLXeK7vXblqc6gQSo+BQwCvJKVw1I'
+password_hash = '$argon2id$v=19$m=19456,t=2,p=1$2IhJ//8pq81OdvxstNNnyw$5DOmZKI19zZ4gLQL9iKFgBSb/eL1qAl6vNyJi9C/ZoM'
 
 [[roles]]
 name = "admin"
