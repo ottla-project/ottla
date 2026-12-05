@@ -9,6 +9,7 @@ import { Clusters } from './pages/clusters';
 import { GroupPage, Groups } from './pages/groups';
 import { Ksql } from './pages/ksql';
 import { Metrics } from './pages/metrics';
+import { MultiMessages } from './pages/multi';
 import { Search } from './pages/search';
 import { Settings } from './pages/settings';
 import { Login } from './pages/login';
@@ -40,6 +41,7 @@ const Router = createRouter({
     { path: '/settings', component: Settings },
     { path: '/c/:c/schemas', component: Schemas },
     { path: '/c/:c/schemas/:subject', component: Schema },
+    { path: '/c/:c/messages', component: MultiMessages },
     { path: '/c/:c/topics', component: Topics },
     { path: '/c/:c/topics/:name/:tab?', component: Topic },
     { path: '/c/:c/groups', component: Groups },

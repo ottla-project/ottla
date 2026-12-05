@@ -26,17 +26,22 @@ pub struct Body {
     key_serde: Format,
     #[serde(default)]
     value_serde: Format,
+    /// Character encoding the string serde writes; UTF-8 when absent.
+    encoding: Option<String>,
+    /// Ignored between the bytes of hex input.
+    hex_sep: Option<String>,
 }
 
 pub async fn produce(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Json(b): Json<Body>) -> R<Produced> {
     a.check(&c, Resource::Topic, Action::MessagesProduce, &name)?;
+    let opts = ottla_serde::Options::new(b.encoding.as_deref(), false, b.hex_sep.as_deref()).map_err(ApiError::bad_request)?;
     // Schema Registry writes with the latest schema of the subject TopicNameStrategy gives: <topic>-key, <topic>-value.
     let encode = async |f: Format, text: Option<String>, what: &str| -> Result<Option<Vec<u8>>, ApiError> {
         let Some(t) = text else { return Ok(None) };
         let bytes = match f {
             Format::SchemaRegistry => s.registry(&c)?.encode(&format!("{name}-{what}"), &t).await,
             Format::ProtobufFile => ottla_serde::protofile::encode(&s.proto(&c, &name, what == "key")?, &t),
-            _ => f.encode(&t),
+            _ => f.encode_with(&t, &opts),
         };
         bytes.map(Some).map_err(|e| ApiError::bad_request(format!("{what}: {e}")))
     };

@@ -60,6 +60,10 @@ export type ConnectorTask = { id: number; state: string; worker_id: string; trac
 
 export type ConnectorWorker = { state: string; worker_id: string; trace?: string | null };
 
+export type Copied = { copied: number; scanned: number; more: boolean; partial: boolean };
+
+export type CopyRequest = { targetCluster?: string | null; targetTopic: string; partitions?: number[]; offset?: number | null; timestamp?: number | null; toOffset?: number | null; toTimestamp?: number | null; filter?: string | null; limit?: number | null; keepPartition?: boolean; keepTimestamp?: boolean };
+
 export type EndpointSettings = { url: string; username: string | null };
 
 export type Feature = { name: string; minSupported: number | null; maxSupported: number | null; finalized: number | null };
@@ -144,7 +148,7 @@ export type PlannedMove = { topic: string; partition: number; current: number[];
 
 export type Point = { ts: number; v: number };
 
-export type ProduceBody = { partition?: number | null; key?: string | null; value?: string | null; headers?: HeaderInput[]; timestamp?: number | null; keySerde?: Serde; valueSerde?: Serde };
+export type ProduceBody = { partition?: number | null; key?: string | null; value?: string | null; headers?: HeaderInput[]; timestamp?: number | null; keySerde?: Serde; valueSerde?: Serde; encoding?: string | null; hexSep?: string | null };
 
 export type Produced = { partition: number; offset: number; timestamp: number };
 
@@ -193,7 +197,7 @@ export type ScrapeSettings = { port: number; path: string; tls: boolean; usernam
 
 export type SearchHits = { topics: string[]; groups: string[]; schemas: string[]; connectors: ([string, string])[] };
 
-export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | "mm2-checkpoint" | "mm2-offset-sync" | "string" | "int32" | "consumer-offsets" | "transaction-state" | "share-group-state" | "avro-embedded" | "msgpack" | "protobuf-raw" | "mm2-heartbeat" | "schema-registry" | "protobuf-file" | "wasm";
+export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | "mm2-checkpoint" | "mm2-offset-sync" | "string" | "int32" | "consumer-offsets" | "transaction-state" | "share-group-state" | "avro-embedded" | "msgpack" | "cbor" | "smile" | "xml" | "protobuf-raw" | "mm2-heartbeat" | "schema-registry" | "protobuf-file" | "wasm";
 
 export type Series = { intervalSecs: number; points: Point[] };
 

@@ -260,11 +260,27 @@ export function saveCsv(name: string, head: string[], rows: Cell[][]) {
     const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? '');
     return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
   };
+  saveFile(name + '.csv', [head, ...rows].map((r) => r.map(cell).join(',') + '\r\n').join(''), 'text/csv');
+}
+
+export function saveFile(name: string, text: string, type: string) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([[head, ...rows].map((r) => r.map(cell).join(',') + '\r\n').join('')], { type: 'text/csv' }));
-  a.download = name + '.csv';
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/** A record as a JSON document: the key and value as JSON where they parse, as text where they do not. */
+export function recordJson(topic: string, m: { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; headers: { key: string; value: string | null }[] }) {
+  const parsed = (s: string | null) => {
+    try {
+      return s == null ? null : JSON.parse(s);
+    } catch {
+      return s;
+    }
+  };
+  return { topic, partition: m.partition, offset: m.offset, timestamp: m.timestamp, key: parsed(m.key), value: parsed(m.value), headers: m.headers };
 }
 
 export function Notice(props: { error?: string }) {

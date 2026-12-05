@@ -5,7 +5,7 @@ import { ResourceAcls } from './acls';
 import { PlanDrawer } from './plan';
 import { CodeInput, Json, jsonProblem } from '../code';import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, onKey, Page, recordJson, saveFile, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -46,14 +46,23 @@ function Partitions(props: { t: Data; path: string }) {
 }
 
 /** The list carries previews; a cut record is fetched whole when its row opens. */
-function Detail(props: { c: string; topic: string; m: Message; keySerde: string; valueSerde: string }) {
+function Detail(props: { c: string; topic: string; m: Message; serde: Record<string, string | boolean | undefined>; onAgain: (m: Message) => void }) {
   const full = createMemo(() =>
-    props.m.truncated
-      ? get<Message>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/messages/${props.m.partition}/${props.m.offset}`, { keySerde: props.keySerde, valueSerde: props.valueSerde })
-      : props.m,
+    props.m.truncated ? get<Message>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/messages/${props.m.partition}/${props.m.offset}`, props.serde) : props.m,
   );
+  const json = () => JSON.stringify(recordJson(props.topic, full()), null, 2);
+  const [copied, setCopied] = createSignal('');
+  const copy = (what: string, text: string | null) => navigator.clipboard.writeText(text ?? '').then(() => setCopied(what));
   return (
     <>
+      <div class="row">
+        <button onClick={() => copy('Value', full().value)}>Copy value</button>
+        <button onClick={() => copy('Key', full().key)}>Copy key</button>
+        <button onClick={() => copy('Record', json())}>Copy as JSON</button>
+        <button onClick={() => saveFile(`${props.topic}-${full().partition}-${full().offset}.json`, json(), 'application/json')}>Save JSON</button>
+        <button onClick={() => props.onAgain(full())}>Produce again…</button>
+        <Show when={copied()}><span class="meta" role="status">{copied()} copied.</span></Show>
+      </div>
       <Show when={full().fallback}><div class="meta">Key or value does not fit the selected serde; shown as text.</div></Show>
       <div class="meta">Value · {num(full().valueSize)} B</div>
       <Json text={full().value} />
@@ -74,21 +83,43 @@ const payload = (serde: string, text: string) =>
 type Mode = 'backward' | 'forward' | 'tailing';
 type SeekBy = '' | 'offset' | 'timestamp';
 /** Empty is the default, string. */
-const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['avro-embedded', 'Avro (embedded)'], ['consumer-offsets', '__consumer_offsets'], ['transaction-state', '__transaction_state'], ['share-group-state', '__share_group_state'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync'], ['schema-registry', 'Schema Registry'], ['protobuf-file', 'Protobuf (files)'], ['wasm', 'WASM plugin']];
+const SERDES = [['', 'String'], ['base64', 'Base64'], ['hex', 'Hex'], ['int32', 'Int32'], ['int64', 'Int64'], ['uint32', 'UInt32'], ['uint64', 'UInt64'], ['uuid', 'UUID'], ['cbor', 'CBOR'], ['smile', 'Smile'], ['xml', 'XML'], ['avro-embedded', 'Avro (embedded)'], ['consumer-offsets', '__consumer_offsets'], ['transaction-state', '__transaction_state'], ['share-group-state', '__share_group_state'], ['msgpack', 'MessagePack'], ['protobuf-raw', 'Protobuf (raw)'], ['mm2-heartbeat', 'MM2 Heartbeat'], ['mm2-checkpoint', 'MM2 Checkpoint'], ['mm2-offset-sync', 'MM2 OffsetSync'], ['schema-registry', 'Schema Registry'], ['protobuf-file', 'Protobuf (files)'], ['wasm', 'WASM plugin']];
 /** The serdes that can also write. */
-const WRITABLE = [...SERDES.slice(0, 8), ['schema-registry', 'Schema Registry (JSON in, latest schema)'], ['protobuf-file', 'Protobuf (files, JSON in)']];
+const WRITABLE = [...SERDES.slice(0, 8), ['cbor', 'CBOR (JSON in)'], ['smile', 'Smile (JSON in)'], ['xml', 'XML'], ['schema-registry', 'Schema Registry (JSON in, latest schema)'], ['protobuf-file', 'Protobuf (files, JSON in)']];
+/** A JSON path into a record's value, or nothing when the value is not JSON or has no such field. */
+const parsedValues = new WeakMap<Message, unknown>();
+function pluck(m: Message, path: string) {
+  if (!parsedValues.has(m)) {
+    let v: unknown;
+    try {
+      v = JSON.parse(m.value ?? '');
+    } catch {
+      // Not JSON, or a preview that was cut.
+    }
+    parsedValues.set(m, v);
+  }
+  let v = parsedValues.get(m) as any;
+  for (const k of path.split('.')) v = v?.[k];
+  return v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+
+/** How the string and hex serdes read: sent with every read when not the defaults. */
+type Tuning = { encoding?: string; hexUpper?: boolean; hexSep?: string };
+/** What a new record starts from when it repeats one that was read. */
+type Again = { partition: number; key: string | null; value: string | null; headers: string; keySerde: string; valueSerde: string };
 
 type Produced = { partition: number; offset: number; timestamp: number };
 
-function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () => void }) {
-  const [partition, setPartition] = createSignal('');
-  const [keySerde, setKeySerde] = createSignal('');
-  const [valueSerde, setValueSerde] = createSignal('');
-  const [key, setKey] = createSignal('');
-  const [value, setValue] = createSignal('');
-  const [noKey, setNoKey] = createSignal(true);
-  const [tombstone, setTombstone] = createSignal(false);
-  const [headers, setHeaders] = createSignal('');
+function Produce(props: { c: string; t: Data; init?: Again; tuning: Tuning; onClose: () => void; onDone: () => void }) {
+  const i = props.init;
+  const [partition, setPartition] = createSignal(i ? String(i.partition) : '');
+  const [keySerde, setKeySerde] = createSignal(i?.keySerde ?? '');
+  const [valueSerde, setValueSerde] = createSignal(i?.valueSerde ?? '');
+  const [key, setKey] = createSignal(i?.key ?? '');
+  const [value, setValue] = createSignal(i?.value ?? '');
+  const [noKey, setNoKey] = createSignal(i ? i.key == null : true);
+  const [tombstone, setTombstone] = createSignal(i ? i.value == null : false);
+  const [headers, setHeaders] = createSignal(i?.headers ?? '');
   const [keep, setKeep] = createSignal(false);
   const [last, setLast] = createSignal<Produced>();
   const task = useTask();
@@ -108,6 +139,8 @@ function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () =>
         headers: hs,
         keySerde: keySerde() || undefined,
         valueSerde: valueSerde() || undefined,
+        encoding: props.tuning.encoding,
+        hexSep: props.tuning.hexSep,
       };
       setLast(await post<Produced>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages`, body));
     });
@@ -119,6 +152,7 @@ function Produce(props: { c: string; t: Data; onClose: () => void; onDone: () =>
   return (
     <Drawer title="Produce message" onClose={props.onClose}>
       <form onSubmit={submit}>
+        <Show when={props.init}><div class="notice">Filled from the record at partition {props.init!.partition}. It is written as a new record.</div></Show>
         <Field label="Partition">
           <select value={partition()} onChange={(e) => setPartition(e.currentTarget.value)}>
             <option value="">By key (partitioner)</option>
@@ -247,6 +281,19 @@ function Messages(props: { c: string; t: Data }) {
   const shows = (c: Column) => columns().includes(c);
   const [valueSerde, setValueSerde] = createSignal(init.get('valueSerde') ?? '');
   const [filter, setFilter] = createSignal(init.get('filter') ?? '');
+  const [tuning, setTuning] = createSignal<Tuning>({ encoding: init.get('encoding') ?? undefined, hexUpper: init.has('hexUpper') || undefined, hexSep: init.get('hexSep') ?? undefined });
+  // Value fields shown as columns of their own, e.g. `user.id, amount`.
+  const [projection, setProjection] = createSignal(init.get('fields') ?? '');
+  const fields = () => projection().split(',').map((f) => f.trim()).filter(Boolean);
+  const [again, setAgain] = createSignal<Again>();
+  const [copying, setCopying] = createSignal(false);
+  const writable = (serde: string) => (WRITABLE.some(([v]) => v === serde) ? serde : '');
+  const serde = () => ({ keySerde: keySerde(), valueSerde: valueSerde(), ...tuning() });
+  /** The CEL the text box and the filter box make together. */
+  const cel = () => {
+    const needle = JSON.stringify(text().trim());
+    return [text().trim() && `(keyText.contains(${needle}) || valueText.contains(${needle}))`, filter().trim() && `(${filter()})`].filter(Boolean).join(' && ');
+  };
   // A filter the server cannot compile holds Run back, with the compiler's message.
   let filterInput!: HTMLInputElement;
   const badFilter = useVerdict(() => filter().trim() || undefined, () => post('/filter/check', { filter: filter() }));
@@ -307,11 +354,10 @@ function Messages(props: { c: string; t: Data }) {
     if (cursor) qs.set('cursor', Object.entries(cursor).map(([p, o]) => p + ':' + o).join(','));
     else if (!Number.isNaN(seek)) qs.set(seekBy(), String(seek));
     if (!Number.isNaN(to)) qs.set(untilBy() === 'offset' ? 'toOffset' : 'toTimestamp', String(to));
-    const needle = JSON.stringify(text().trim());
-    const cel = [text().trim() && `(keyText.contains(${needle}) || valueText.contains(${needle}))`, filter().trim() && `(${filter()})`].filter(Boolean).join(' && ');
-    if (cel) qs.set('filter', cel);
+    if (cel()) qs.set('filter', cel());
     if (keySerde()) qs.set('keySerde', keySerde());
     if (valueSerde()) qs.set('valueSerde', valueSerde());
+    for (const [k, v] of Object.entries(tuning())) if (v) qs.set(k, String(v));
 
     const url = new URLSearchParams();
     if (mode() !== 'backward') url.set('mode', mode());
@@ -323,6 +369,8 @@ function Messages(props: { c: string; t: Data }) {
     if (text().trim()) url.set('q', text());
     if (keySerde()) url.set('keySerde', keySerde());
     if (valueSerde()) url.set('valueSerde', valueSerde());
+    for (const [k, v] of Object.entries(tuning())) if (v) url.set(k, String(v));
+    if (fields().length) url.set('fields', projection());
     nav(loc.pathname + (url.size ? '?' + url : ''), { replace: true, scroll: false });
 
     if (!cursor) {
@@ -367,7 +415,7 @@ function Messages(props: { c: string; t: Data }) {
   const view = useWindow(() => rows().length, () => (open() ? rows().findIndex((m) => id(m) === open()) : -1));
   const gap = (px: number) => (
     <Show when={px > 0}>
-      <tr aria-hidden="true"><td colspan={columns().length} style={{ height: px + 'px', padding: 0, border: 0 }} /></tr>
+      <tr aria-hidden="true"><td colspan={columns().length + fields().length} style={{ height: px + 'px', padding: 0, border: 0 }} /></tr>
     </Show>
   );
   const save = () => {
@@ -468,9 +516,29 @@ function Messages(props: { c: string; t: Data }) {
         <Show when={mode() !== 'tailing'}>
           <a class="btn" href={`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages/export?${exportQs()}`} download title="Everything the query matches, not just the loaded page">Export CSV</a>
         </Show>
+        <Show when={rows().length}>
+          <button type="button" title="The loaded rows, as shown" onClick={() => saveFile(props.t.name + '.json', JSON.stringify(rows().map((m) => recordJson(props.t.name, m)), null, 2), 'application/json')}>Save JSON</button>
+        </Show>
+        <button type="button" onClick={() => setCopying(true)}>Copy to topic…</button>
+        <Menu label="Serde options">
+          <label class="field">
+            <span>String encoding</span>
+            <input type="text" class="mono" list="encodings" placeholder="utf-8" value={tuning().encoding ?? ''} onChange={(e) => change(() => setTuning({ ...tuning(), encoding: e.currentTarget.value.trim() || undefined }))} />
+            <datalist id="encodings"><For each={['utf-8', 'utf-16le', 'utf-16be', 'iso-8859-1', 'windows-1252', 'euc-kr', 'shift_jis', 'gbk']}>{(l) => <option value={l} />}</For></datalist>
+          </label>
+          <label class="check"><input type="checkbox" checked={!!tuning().hexUpper} onChange={(e) => change(() => setTuning({ ...tuning(), hexUpper: e.currentTarget.checked || undefined }))} />Hex in upper case</label>
+          <label class="field">
+            <span>Hex separator</span>
+            <input type="text" class="mono" maxlength="4" placeholder="none" value={tuning().hexSep ?? ''} onChange={(e) => change(() => setTuning({ ...tuning(), hexSep: e.currentTarget.value || undefined }))} />
+          </label>
+        </Menu>
         <details class="menu">
           <summary class="btn">Columns</summary>
           <div>
+            <label class="field">
+              <span>Also show value fields</span>
+              <input type="text" class="mono" aria-label="Value fields" placeholder="user.id, amount" value={projection()} onChange={(e) => setProjection(e.currentTarget.value)} />
+            </label>
             <For each={COLUMNS}>
               {(c) => (
                 <label class="check"><input type="checkbox" checked={shows(c)} onChange={(e) => setColumns(COLUMNS.filter((x) => (x === c ? e.currentTarget.checked : shows(x))))} />{c}</label>
@@ -480,7 +548,10 @@ function Messages(props: { c: string; t: Data }) {
         </details>
         <button type="button" onClick={() => setProducing(true)}>Produce</button>
       </div>
-      <Show when={producing()}><Produce c={props.c} t={props.t} onClose={() => setProducing(false)} onDone={() => mode() !== 'tailing' && run()} /></Show>
+      <Show when={producing() || again()}>
+        <Produce c={props.c} t={props.t} init={again()} tuning={tuning()} onClose={() => (setProducing(false), setAgain(undefined))} onDone={() => mode() !== 'tailing' && run()} />
+      </Show>
+      <Show when={copying()}><CopyTo c={props.c} t={props.t} filter={cel()} partition={partition()} onClose={() => setCopying(false)} /></Show>
       <Show when={error()}><div class="notice danger" role="alert">{error()}</div></Show>
       <Show when={done()?.partial}><div class="notice">Some partitions did not answer in time. The result is incomplete.</div></Show>
       <Show
@@ -489,7 +560,7 @@ function Messages(props: { c: string; t: Data }) {
       >
         <table>
           <thead>
-            <tr><For each={columns()}>{(c) => <th class={c === 'Partition' || c === 'Offset' ? 'num' : undefined} style={{ width: WIDTH[c] }}>{c}</th>}</For></tr>
+            <tr><For each={columns()}>{(c) => <th class={c === 'Partition' || c === 'Offset' ? 'num' : undefined} style={{ width: WIDTH[c] }}>{c}</th>}</For><For each={fields()}>{(f) => <th class="mono">{f}</th>}</For></tr>
           </thead>
           <tbody ref={view.ref}>
             {gap(view.win().top)}
@@ -503,10 +574,21 @@ function Messages(props: { c: string; t: Data }) {
                     <Show when={shows('Key')}><td class="mono clip">{m.key ?? <span class="meta">null</span>}</td></Show>
                     <Show when={shows('Value')}><td class="mono clip">{m.value ?? <span class="meta">null</span>}</td></Show>
                     <Show when={shows('Headers')}><td class="mono clip">{m.headers.map((h) => h.key + '=' + (h.value ?? 'null')).join(', ')}</td></Show>
+                    <For each={fields()}>{(f) => <td class="mono clip">{pluck(m, f)}</td>}</For>
                   </tr>
                   <Show when={open() === id(m)}>
                     <tr class="detail">
-                      <td colspan={columns().length}><Load><Detail c={props.c} topic={props.t.name} m={m} keySerde={keySerde()} valueSerde={valueSerde()} /></Load></td>
+                      <td colspan={columns().length + fields().length}>
+                        <Load>
+                          <Detail
+                            c={props.c}
+                            topic={props.t.name}
+                            m={m}
+                            serde={serde()}
+                            onAgain={(f) => setAgain({ partition: f.partition, key: f.key, value: f.value, headers: f.headers.map((h) => h.key + ': ' + (h.value ?? '')).join('\n'), keySerde: writable(keySerde()), valueSerde: writable(valueSerde()) })}
+                          />
+                        </Load>
+                      </td>
                     </tr>
                   </Show>
                 </>
@@ -522,6 +604,68 @@ function Messages(props: { c: string; t: Data }) {
         </Show>
       </Show>
     </>
+  );
+}
+
+type Copied = { copied: number; scanned: number; more: boolean; partial: boolean };
+
+/** Copies records, as the bytes they are, to another topic of this or another cluster. */
+function CopyTo(props: { c: string; t: Data; filter: string; partition: string; onClose: () => void }) {
+  const clusters = createMemo(() => get<ClusterRef[]>('/clusters'));
+  const [cluster, setCluster] = createSignal(props.c);
+  const [target, setTarget] = createSignal('');
+  const [filter, setFilter] = createSignal(props.filter);
+  const [partition, setPartition] = createSignal(props.partition);
+  const [from, setFrom] = createSignal('');
+  const [to, setTo] = createSignal('');
+  const [limit, setLimit] = createSignal('10000');
+  const [keepPartition, setKeepPartition] = createSignal(false);
+  const [keepTimestamp, setKeepTimestamp] = createSignal(true);
+  const [result, setResult] = createSignal<Copied>();
+  const task = useTask();
+  const submit = (e: Event) => {
+    e.preventDefault();
+    setResult(undefined);
+    const body = {
+      targetCluster: cluster(), targetTopic: target().trim(), filter: filter().trim() || undefined, partitions: partition() === '' ? [] : [Number(partition())],
+      timestamp: from() ? instant(from()) : undefined, toTimestamp: to() ? instant(to()) : undefined, limit: Number(limit()), keepPartition: keepPartition(), keepTimestamp: keepTimestamp(),
+    };
+    return task.run(async () => setResult(await post<Copied>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/copy`, body)));
+  };
+  return (
+    <Drawer title="Copy records to a topic" onClose={props.onClose}>
+      <form onSubmit={submit}>
+        <Load>
+          <Field label="Target cluster">
+            <select value={cluster()} onChange={(e) => setCluster(e.currentTarget.value)}>
+              <For each={clusters()}>{(x) => <option value={x.name}>{x.name}</option>}</For>
+            </select>
+          </Field>
+        </Load>
+        <Field label="Target topic" hint="It must exist already"><input type="text" class="mono" required autofocus value={target()} onInput={(e) => setTarget(e.currentTarget.value)} /></Field>
+        <Field label="Only records matching" hint="CEL over the record as text; empty copies everything"><input type="text" class="mono" value={filter()} onInput={(e) => setFilter(e.currentTarget.value)} /></Field>
+        <Field label="From partition">
+          <select value={partition()} onChange={(e) => setPartition(e.currentTarget.value)}>
+            <option value="">All partitions</option>
+            <For each={props.t.partitions}>{(x) => <option value={String(x.id)}>Partition {x.id}</option>}</For>
+          </select>
+        </Field>
+        <Field label="From time (UTC)" hint="Empty starts at the oldest record"><input type="datetime-local" step="1" value={from()} onInput={(e) => setFrom(e.currentTarget.value)} /></Field>
+        <Field label="Until time (UTC)" hint="Empty stops at the newest record as of now"><input type="datetime-local" step="1" value={to()} onInput={(e) => setTo(e.currentTarget.value)} /></Field>
+        <Field label="At most" hint="Records, oldest first"><input type="number" min="1" max="1000000" required value={limit()} onInput={(e) => setLimit(e.currentTarget.value)} /></Field>
+        <label class="check"><input type="checkbox" checked={keepTimestamp()} onChange={(e) => setKeepTimestamp(e.currentTarget.checked)} />Keep timestamps</label>{' '}
+        <label class="check"><input type="checkbox" checked={keepPartition()} onChange={(e) => setKeepPartition(e.currentTarget.checked)} />Keep partition numbers</label>
+        <Notice error={task.error()} />
+        <Show when={result()}>
+          {(r) => (
+            <div class="notice" role="status">
+              Copied {num(r().copied)} of {num(r().scanned)} records read.{r().more ? ' More match beyond the limit.' : ''}{r().partial ? ' Some partitions did not answer; the copy is incomplete.' : ''}
+            </div>
+          )}
+        </Show>
+        <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>{task.busy() ? 'Copying…' : 'Copy'}</button></div>
+      </form>
+    </Drawer>
   );
 }
 

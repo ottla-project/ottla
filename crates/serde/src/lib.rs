@@ -1,6 +1,7 @@
 //! Built-in serdes: how a record's key or value bytes are shown as text.
 
 mod avro;
+mod cbor;
 mod coordinator;
 mod mm2;
 mod msgpack;
@@ -9,6 +10,7 @@ pub mod protofile;
 mod reader;
 pub mod registry;
 pub mod wasm;
+mod xml;
 
 use std::fmt::Write;
 
@@ -54,6 +56,12 @@ pub enum Serde {
     AvroEmbedded,
     /// One MessagePack value, shown as JSON.
     Msgpack,
+    /// One CBOR value, shown as JSON.
+    Cbor,
+    /// Jackson's binary JSON.
+    Smile,
+    /// An XML document, shown as JSON.
+    Xml,
     /// Protobuf without a schema: field numbers for names, types guessed from the wire format.
     #[serde(rename = "protobuf-raw")]
     ProtobufRaw,
@@ -108,12 +116,71 @@ impl Serde {
             Self::ShareGroupState => coordinator::decode(Log::ShareGroupState, part, b)?.to_string(),
             Self::AvroEmbedded => avro::decode_container(b)?.to_string(),
             Self::Msgpack => msgpack::decode(b)?.to_string(),
+            Self::Cbor => cbor::decode(b)?.to_string(),
+            Self::Smile => serde_smile::from_slice::<serde_json::Value>(b).ok()?.to_string(),
+            Self::Xml => xml::decode(b)?.to_string(),
             Self::ProtobufRaw => protobuf::decode_raw(b)?.to_string(),
             Self::Mm2Heartbeat => mm2::heartbeat(part, b)?.to_string(),
             Self::Mm2Checkpoint => mm2::checkpoint(part, b)?.to_string(),
             Self::Mm2OffsetSync => mm2::offset_sync(part, b)?.to_string(),
             Self::SchemaRegistry | Self::ProtobufFile | Self::Wasm => return None,
         })
+    }
+}
+
+/// How the string and hex serdes read and write, when not their defaults.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    /// The character encoding of strings; UTF-8 when absent.
+    encoding: Option<&'static encoding_rs::Encoding>,
+    hex_upper: bool,
+    /// Put between the bytes of hex output, and ignored in hex input.
+    hex_sep: String,
+}
+
+impl Options {
+    /// `encoding` is a WHATWG label: `utf-16le`, `iso-8859-1`, `euc-kr`, `shift_jis`, ...
+    pub fn new(encoding: Option<&str>, hex_upper: bool, hex_sep: Option<&str>) -> Result<Self, String> {
+        let encoding = encoding.filter(|l| !l.is_empty()).map(|l| encoding_rs::Encoding::for_label(l.as_bytes()).ok_or_else(|| format!("unknown encoding: {l:?}"))).transpose()?;
+        let hex_sep = hex_sep.unwrap_or_default();
+        if hex_sep.len() > 4 || hex_sep.chars().any(|c| c.is_ascii_hexdigit()) {
+            return Err("the hex separator is at most 4 characters, none of them a hex digit".into());
+        }
+        Ok(Self { encoding: encoding.filter(|e| *e != encoding_rs::UTF_8), hex_upper, hex_sep: hex_sep.into() })
+    }
+
+    /// Whether plain UTF-8 text needs a decoder at all.
+    pub fn changes_strings(&self) -> bool {
+        self.encoding.is_some()
+    }
+}
+
+impl Serde {
+    /// [`Serde::decode`] with the string and hex options applied.
+    pub fn decode_with(self, part: Part<'_>, b: &[u8], o: &Options) -> Option<String> {
+        match (self, o.encoding) {
+            (Self::String, Some(e)) => Some(e.decode_without_bom_handling(b).0.into_owned()),
+            (Self::Hex, _) if o.hex_upper || !o.hex_sep.is_empty() => {
+                let bytes: Vec<String> = b.iter().map(|x| if o.hex_upper { format!("{x:02X}") } else { format!("{x:02x}") }).collect();
+                Some(bytes.join(&o.hex_sep))
+            }
+            _ => self.decode(part, b),
+        }
+    }
+
+    /// [`Serde::encode`] with the string and hex options applied.
+    pub fn encode_with(self, text: &str, o: &Options) -> Result<Vec<u8>, String> {
+        match (self, o.encoding) {
+            // The encoding standard only decodes UTF-16, so it is written here.
+            (Self::String, Some(e)) if e == encoding_rs::UTF_16LE => Ok(text.encode_utf16().flat_map(u16::to_le_bytes).collect()),
+            (Self::String, Some(e)) if e == encoding_rs::UTF_16BE => Ok(text.encode_utf16().flat_map(u16::to_be_bytes).collect()),
+            (Self::String, Some(e)) => match e.encode(text) {
+                (bytes, _, false) => Ok(bytes.into_owned()),
+                _ => Err(format!("the text has characters {} cannot write", e.name())),
+            },
+            (Self::Hex, _) if !o.hex_sep.is_empty() => self.encode(&text.replace(&o.hex_sep, "")),
+            _ => self.encode(text),
+        }
     }
 }
 
@@ -137,7 +204,11 @@ impl Serde {
             Self::UInt32 => t.parse::<u32>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
             Self::UInt64 => t.parse::<u64>().map(|n| n.to_be_bytes().to_vec()).map_err(|_| bad()),
             Self::Uuid => unhex(&t.replace('-', "")).filter(|b| b.len() == 16).ok_or_else(bad),
-            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde, uuid, schema-registry or protobuf-file")),
+            Self::Cbor => serde_json::from_str(t).ok().and_then(|v| cbor::encode(&v)).ok_or_else(bad),
+            Self::Smile => serde_json::from_str::<serde_json::Value>(t).ok().and_then(|v| serde_smile::to_vec(&v).ok()).ok_or_else(bad),
+            // Written as it is typed; reading it back shows it as JSON.
+            Self::Xml => xml::decode(t.as_bytes()).map(|_| t.as_bytes().to_vec()).ok_or_else(bad),
+            _ => Err(format!("{self:?} is read-only; produce with string, base64, hex, an integer serde, uuid, cbor, smile, xml, schema-registry or protobuf-file")),
         }
     }
 }
@@ -170,6 +241,28 @@ mod tests {
             assert_eq!(s.decode(VALUE, &s.encode(text).unwrap()).unwrap(), text, "{s:?}");
         }
         assert!(Int32.encode("x").is_err() && Hex.encode("abc").is_err() && Uuid.encode("00").is_err() && Msgpack.encode("1").is_err());
+    }
+
+    #[test]
+    fn string_encodings_and_hex_layout() {
+        let o = |enc, upper, sep| super::Options::new(enc, upper, sep).unwrap();
+        let kr = o(Some("euc-kr"), false, None);
+        assert_eq!(String.decode_with(VALUE, &[0xc7, 0xd1], &kr).unwrap(), "한");
+        assert_eq!(String.encode_with("한", &kr).unwrap(), [0xc7, 0xd1]);
+        let utf16 = o(Some("utf-16le"), false, None);
+        assert_eq!(String.decode_with(VALUE, &String.encode_with("hé", &utf16).unwrap(), &utf16).unwrap(), "hé");
+        assert!(String.encode_with("한", &o(Some("iso-8859-1"), false, None)).is_err());
+        let hex = o(None, true, Some(":"));
+        assert_eq!(Hex.decode_with(VALUE, b"\x00\xff", &hex).unwrap(), "00:FF");
+        assert_eq!(Hex.encode_with("00:FF", &hex).unwrap(), b"\x00\xff");
+        assert!(super::Options::new(Some("nope"), false, None).is_err() && super::Options::new(None, false, Some("a")).is_err());
+    }
+
+    #[test]
+    fn smile_reads_what_it_writes() {
+        let text = r#"{"id":7,"tags":["a","b"]}"#;
+        assert_eq!(Smile.decode(VALUE, &Smile.encode(text).unwrap()).unwrap(), text);
+        assert!(Smile.decode(VALUE, b"plain").is_none());
     }
 
     #[test]

@@ -82,21 +82,21 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [ ] 라벨·소유자·설명 같은 토픽 메타데이터, 카탈로그 (Conduktor, Kpow)
 
 #### 메시지
-- [ ] 여러 토픽 동시 검색·라이브 테일 (AKHQ Tail, Kpow streaming search)
-- [ ] 토픽 간 복사·재처리: 조건에 맞는 레코드를 다른 토픽(다른 클러스터)으로 (AKHQ, Conduktor, Kouncil)
-- [ ] 레코드 다시 발행: 조회한 메시지로 발행 폼 채우기 (Kafbat)
-- [ ] 레코드 복사·JSON으로 저장 (Kafbat, Redpanda, kaskade)
-- [ ] 필드 투영: 값의 일부 필드만 열로 (Kpow projections)
-- [ ] 헤더 값으로 토픽을 넘나드는 이벤트 추적 (Kouncil)
+- [x] 여러 토픽 동시 검색·라이브 테일 (AKHQ Tail, Kpow streaming search) — 사이드바 Message search: 이름·`*` 패턴(최대 50개), 시간순 병합. `GET /clusters/{c}/messages?topics=`
+- [x] 토픽 간 복사·재처리: 조건에 맞는 레코드를 다른 토픽(다른 클러스터)으로 (AKHQ, Conduktor, Kouncil) — Messages의 Copy to topic…: CEL·파티션·시간 범위, 바이트 그대로 복사, 다른 클러스터 가능. 마스킹된 토픽은 거부. 다른 클러스터로의 복사는 미검증(클러스터 하나로만 확인)
+- [x] 레코드 다시 발행: 조회한 메시지로 발행 폼 채우기 (Kafbat) — 레코드 상세의 Produce again…
+- [x] 레코드 복사·JSON으로 저장 (Kafbat, Redpanda, kaskade) — 상세의 Copy value/key/JSON·Save JSON, 툴바의 Save JSON(불러온 행)
+- [x] 필드 투영: 값의 일부 필드만 열로 (Kpow projections) — Columns 메뉴에 값 필드 경로(`user.id, amount`), URL `fields=`. 화면에서만 뽑음(전송량은 그대로)
+- [x] 헤더 값으로 토픽을 넘나드는 이벤트 추적 (Kouncil) — Message search의 Header·Header value
 - [ ] 토픽을 색인해 SQL로 조회 (Conduktor, Lenses, Redpanda)
-- [ ] 동시 라이브 조회 수 제한 (Conduktor)
+- [x] 동시 라이브 조회 수 제한 (Conduktor) — 설정 `max_live_reads`(사용자당, 0=무제한)
 
 #### Serde
-- [ ] CBOR, Smile, XML (Redpanda; Smile은 Kafbat 플러그인)
+- [x] CBOR, Smile, XML (Redpanda; Smile은 Kafbat 플러그인) — 읽기·발행 모두. XML은 JSON으로 표시(`@속성`, `#text`)
 - [ ] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor)
 - [ ] Apicurio Registry (Conduktor, StreamsHub, kaskade)
 - [ ] Buf Schema Registry (Redpanda)
-- [ ] String 인코딩 지정, Hex 구분자·대소문자 (Kafbat)
+- [x] String 인코딩 지정, Hex 구분자·대소문자 (Kafbat) — Serde options 메뉴, `encoding`·`hexUpper`·`hexSep`
 - [ ] WASM serde로 발행: 지금은 읽기 전용
 
 #### 컨슈머 그룹

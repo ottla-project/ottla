@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
-use super::{admin, analysis, cluster, connect, ksql, produce, schemas, search, settings};
+use super::{admin, analysis, cluster, connect, ksql, multi, produce, schemas, search, settings};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -28,6 +28,20 @@ fn of<T: JsonSchema>(g: &mut SchemaGenerator) -> Value {
 /// The type's schema with nothing referenced, for query structs whose fields become parameters.
 fn inline<T: JsonSchema>(_: &mut SchemaGenerator) -> Value {
     SchemaSettings::draft2020_12().with(|s| s.inline_subschemas = true).into_generator().into_root_schema_for::<T>().to_value()
+}
+
+/// The message query's parameters, and the topics to read.
+fn multi_query(g: &mut SchemaGenerator) -> Value {
+    let (mut q, topics) = (inline::<MessagesQuery>(g), inline::<multi::Topics>(g));
+    for key in ["properties", "required"] {
+        match (&mut q[key], &topics[key]) {
+            (Value::Object(into), Value::Object(from)) => into.extend(from.clone()),
+            (Value::Array(into), Value::Array(from)) => into.extend(from.clone()),
+            (slot, from) if slot.is_null() => *slot = from.clone(),
+            _ => {}
+        }
+    }
+    q
 }
 
 struct Op {
@@ -97,6 +111,11 @@ const OPS: &[Op] = &[
         .media("text/event-stream"),
     op("post", "/clusters/{c}/topics/{name}/messages", "Messages", "Produce one record").body(of::<produce::Body>).ok(of::<Produced>),
     op("delete", "/clusters/{c}/topics/{name}/messages", "Messages", "Delete records up to an offset, or all of them").body(of::<admin::Purge>),
+    op("get", "/clusters/{c}/messages", "Messages", "Records of several topics as server-sent events, each with its topic; ends with an end event")
+        .query(multi_query)
+        .ok(of::<Message>)
+        .media("text/event-stream"),
+    op("post", "/clusters/{c}/topics/{name}/copy", "Messages", "Copy records to another topic, of this or another cluster").body(of::<multi::CopyRequest>).ok(of::<multi::Copied>),
     op("post", "/filter/check", "Messages", "Whether a message filter compiles").body(of::<FilterText>).ok(of::<Verdict>),
     op("get", "/clusters/{c}/topics/{name}/messages/export", "Messages", "The same read as CSV, untruncated").query(inline::<MessagesQuery>).ok(of::<String>).media("text/csv"),
     op("get", "/clusters/{c}/topics/{name}/messages/{partition}/{offset}", "Messages", "One record, whole").query(inline::<SerdeQuery>).ok(of::<Message>),

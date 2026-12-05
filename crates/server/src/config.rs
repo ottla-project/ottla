@@ -11,6 +11,9 @@ pub struct Config {
     #[serde(default)]
     pub dynamic_config: bool,
     pub clusters: Vec<ClusterConfig>,
+    /// Live tails one user may hold open at once; 0 means no limit.
+    #[serde(default)]
+    pub max_live_reads: usize,
     #[serde(default)]
     pub auth: AuthConfig,
     #[serde(default)]

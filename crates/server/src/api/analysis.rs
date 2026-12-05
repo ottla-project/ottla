@@ -139,7 +139,7 @@ pub async fn run(State(s): S, a: Access, Path((c, name)): Path<(String, String)>
         until: None,
         limit,
         filter: None,
-        decode: decoders(Format::default(), Format::default(), s.masks(&c, &name), None),
+        decode: decoders(Format::default(), Format::default(), s.masks(&c, &name), None, &Default::default()),
         full: false,
     };
     let b = s.backend(&c).await?;

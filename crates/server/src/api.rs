@@ -24,6 +24,7 @@ pub(crate) mod cluster;
 mod connect;
 mod export;
 mod ksql;
+mod multi;
 pub(crate) mod openapi;
 pub(crate) mod produce;
 pub(crate) mod schemas;
@@ -61,6 +62,8 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/topics/{name}/messages/export", get(export::csv))
         .route("/clusters/{c}/topics/{name}/analysis", get(analysis::run))
         .route("/clusters/{c}/topics/{name}/messages/{partition}/{offset}", get(message))
+        .route("/clusters/{c}/messages", get(multi::stream))
+        .route("/clusters/{c}/topics/{name}/copy", post(multi::copy))
         .route("/clusters/{c}/groups", get(groups))
         .route("/clusters/{c}/groups/{id}", get(group).delete(admin::delete_group))
         .route("/clusters/{c}/groups/{id}/offsets", post(admin::reset_offsets).delete(admin::delete_group_offsets))
@@ -249,15 +252,16 @@ pub(crate) struct Ext {
     value: Option<Decoder>,
 }
 
-fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Ext>) -> Decoders {
+fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Ext>, opts: &ottla_serde::Options) -> Decoders {
     let decoder = |f: Format, mask: Option<Mask>, value: bool| -> Option<Decoder> {
         let framed = registry.and_then(|e| if value { e.value.clone() } else { e.key.clone() });
-        // Unmasked String is the backend's default rendering.
-        (f != Format::String || mask.is_some()).then(|| {
+        let opts = opts.clone();
+        // Unmasked UTF-8 String is the backend's default rendering.
+        (f != Format::String || mask.is_some() || opts.changes_strings()).then(|| {
             Arc::new(move |b: &[u8], key: Option<&[u8]>| {
                 let text = match &framed {
                     Some(d) => d(b, key),
-                    None => f.decode(if value { Part::Value { key } } else { Part::Key }, b),
+                    None => f.decode_with(if value { Part::Value { key } } else { Part::Key }, b, &opts),
                 };
                 match &mask {
                     Some(m) => Some(m.apply(&text.unwrap_or_else(|| String::from_utf8_lossy(b).into_owned()))),
@@ -280,7 +284,7 @@ mod tests {
             masking: Vec<crate::masking::Rule>,
         }
         let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\ntopic_values = \"*\"").unwrap();
-        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"), None);
+        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"), None, &Default::default());
         let value = d.value.unwrap();
         assert_eq!(value(&7i32.to_be_bytes(), None).unwrap(), "n");
         assert_eq!(value(b"Ab1", None).unwrap(), "Xxn");
@@ -312,7 +316,7 @@ fn registry_for(s: &AppState, cluster: &str, topic: &str, key: Format, value: Fo
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
 const MESSAGE_BUFFER: usize = 64;
 
-#[derive(Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MessagesQuery {
     #[serde(default)]
@@ -335,6 +339,13 @@ pub(crate) struct MessagesQuery {
     value_serde: Format,
     /// CEL expression; see [`crate::filter`].
     filter: Option<String>,
+    /// Character encoding the string serde reads, as a WHATWG label (`utf-16le`, `euc-kr`, ...); UTF-8 when absent.
+    encoding: Option<String>,
+    /// The hex serde writes `A-F` instead of `a-f`.
+    #[serde(default)]
+    hex_upper: bool,
+    /// Put between the bytes the hex serde writes, e.g. `:` or a space.
+    hex_sep: Option<String>,
 }
 
 impl MessagesQuery {
@@ -364,7 +375,8 @@ impl MessagesQuery {
             (None, None) => None,
             _ => return Err(ApiError::bad_request("give at most one of toOffset, toTimestamp")),
         };
-        let decode = decoders(self.key_serde, self.value_serde, masks, registry);
+        let opts = ottla_serde::Options::new(self.encoding.as_deref(), self.hex_upper, self.hex_sep.as_deref()).map_err(ApiError::bad_request)?;
+        let decode = decoders(self.key_serde, self.value_serde, masks, registry, &opts);
         Ok(MessageQuery { mode: self.mode, partitions, seek, until, limit: self.limit.unwrap_or(100).clamp(1, max), filter: None, decode, full: false })
     }
 }
@@ -407,9 +419,11 @@ async fn messages(State(s): S, a: Access, Path((c, name)): Path<(String, String)
     let mut query = q.parse(masks, 1000, registry.as_ref())?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
+    let live = (query.mode == Mode::Tailing).then(|| s.live_read(&a.user));
     tokio::spawn(async move {
         // A bad filter is user input, reported in-band: EventSource cannot read an error status body.
         let read = async {
+            let _held = live.transpose()?;
             query.filter = filter.transpose()?.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
             b.messages(&name, query, tx.clone()).await.map_err(|e| e.to_string())
         };
@@ -436,12 +450,17 @@ struct SerdeQuery {
     key_serde: Format,
     #[serde(default)]
     value_serde: Format,
+    encoding: Option<String>,
+    #[serde(default)]
+    hex_upper: bool,
+    hex_sep: Option<String>,
 }
 
 async fn message(State(s): S, a: Access, Path((c, name, partition, offset)): Path<(String, String, i32, i64)>, Query(q): Query<SerdeQuery>) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
-    let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name), registry.as_ref());
+    let opts = ottla_serde::Options::new(q.encoding.as_deref(), q.hex_upper, q.hex_sep.as_deref()).map_err(ApiError::bad_request)?;
+    let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name), registry.as_ref(), &opts);
     Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))
 }
 

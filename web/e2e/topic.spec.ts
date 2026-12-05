@@ -125,6 +125,53 @@ test('clone a topic, open its tabs, preview a replication change, delete in bulk
   await expect(page.getByText('No topics match.')).toBeVisible();
 });
 
+test('project a field, repeat a record, copy to another topic, follow a header across topics', async ({ page }) => {
+  const name = 'e2e-msg-' + Date.now();
+  const api = `/api/clusters/${CLUSTER}`;
+  await signIn(page, `/c/${CLUSTER}/topics`);
+  for (const t of [name, name + '-copy']) expect((await page.request.post(`${api}/topics`, { data: { name: t, partitions: 1, replicationFactor: 1 } })).ok()).toBe(true);
+  const sent = await page.request.post(`${api}/topics/${name}/messages`, { data: { key: 'k1', value: '{"amount": 42, "user": {"id": "u1"}}', headers: [{ key: 'trace', value: 't-1' }] } });
+  expect(sent.ok()).toBe(true);
+
+  await page.goto(`/c/${CLUSTER}/topics/${name}/messages`);
+  const row = page.getByRole('row', { name: /k1/ });
+  await page.getByText('Columns').click();
+  await page.getByLabel('Value fields').fill('user.id, amount');
+  await page.getByLabel('Value fields').press('Enter');
+  await expect(page.getByRole('columnheader', { name: 'user.id' })).toBeVisible();
+  await expect(row.getByRole('cell', { name: 'u1', exact: true })).toBeVisible();
+  await page.getByText('Columns').click();
+
+  await row.click();
+  await page.getByRole('button', { name: 'Produce again…' }).click();
+  const produce = page.getByRole('dialog', { name: 'Produce message' });
+  await expect(produce.getByLabel('Key', { exact: true })).toContainText('k1');
+  await expect(produce.getByLabel('Headers')).toHaveValue('trace: t-1');
+  await produce.getByRole('button', { name: 'Produce' }).click();
+  await expect(page.getByText('2 messages')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Copy to topic…' }).click();
+  const copy = page.getByRole('dialog', { name: 'Copy records to a topic' });
+  await copy.getByLabel('Target topic').fill(name + '-copy');
+  await copy.getByRole('button', { name: 'Copy' }).click();
+  await expect(copy.getByRole('status')).toContainText('Copied 2 of 2');
+
+  await page.goto(`/c/${CLUSTER}/messages`);
+  await page.getByLabel('Topics').fill(name + '*');
+  await page.getByLabel('Header', { exact: true }).fill('trace');
+  await page.getByLabel('Header value').fill('t-1');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await expect(page.getByText('4 messages')).toBeVisible();
+  await expect(page.getByText('2 topics read')).toBeVisible();
+  await page.getByLabel('Header value').fill('other');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await expect(page.getByText('No messages.')).toBeVisible();
+
+  const hex = await page.request.get(`${api}/topics/${name}/messages/0/0?keySerde=hex&hexUpper=true&hexSep=:`);
+  expect((await hex.json()).key).toBe('6B:31');
+  for (const t of [name, name + '-copy']) await page.request.delete(`${api}/topics/${t}`);
+});
+
 test('the broker tabs load', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/brokers`);
   await expect(page.getByRole('row', { name: /controller/ })).toContainText('%');

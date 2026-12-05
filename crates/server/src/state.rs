@@ -84,6 +84,21 @@ impl axum::extract::FromRef<Shared> for Arc<AppState> {
     }
 }
 
+/// One open live tail.
+pub struct LiveRead {
+    live: Arc<Mutex<HashMap<String, usize>>>,
+    user: String,
+}
+
+impl Drop for LiveRead {
+    fn drop(&mut self) {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = live.get_mut(&self.user) {
+            *n = n.saturating_sub(1);
+        }
+    }
+}
+
 pub struct AppState {
     pub listen: String,
     pub dynamic_config: bool,
@@ -98,6 +113,9 @@ pub struct AppState {
     pub odd: Option<crate::odd::OddConfig>,
     /// Whether MCP offers the tools that change things.
     pub mcp_write: bool,
+    /// Live tails one user may hold open at once; 0 means no limit.
+    max_live_reads: usize,
+    live: Arc<Mutex<HashMap<String, usize>>>,
     /// What the Settings page shows, minus the clusters.
     pub settings: crate::api::settings::Settings,
 }
@@ -137,6 +155,8 @@ impl AppState {
             push: cfg.metrics,
             odd: cfg.odd,
             mcp_write: cfg.mcp.write,
+            max_live_reads: cfg.max_live_reads,
+            live: Arc::default(),
             settings,
         })
     }
@@ -148,6 +168,17 @@ impl AppState {
                 c.history.adopt(&before.history);
             }
         }
+    }
+
+    /// Counts a live tail against the user's allowance until the guard is dropped.
+    pub fn live_read(&self, user: &str) -> Result<LiveRead, String> {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let n = live.entry(user.to_string()).or_default();
+        if self.max_live_reads > 0 && *n >= self.max_live_reads {
+            return Err(format!("live tails open at once are limited to {}; stop one first", self.max_live_reads));
+        }
+        *n += 1;
+        Ok(LiveRead { live: self.live.clone(), user: user.to_string() })
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {
