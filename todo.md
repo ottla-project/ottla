@@ -150,7 +150,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
 - [x] 접근성 자동 점검 (Kpow) — axe(WCAG 2.1 A·AA)를 e2e로 13개 화면에 실행, 지적 2건 수정
 - [ ] 실제 스크린 리더(VoiceOver·NVDA)로 점검: 사람이 들어야 해서 미수행. 펼치는 표 행은 펼침 상태를 알리지 않음(`tr`에 `aria-expanded` 불가)
-- [ ] UI 안의 AI 도우미: 지금은 MCP만 (Conduktor, Kpow, Redpanda) — 미구현: 어느 LLM 제공자를 쓸지와 클러스터 데이터를 외부로 보내도 되는지는 결정이 필요하고, 키 없이는 확인 불가. MCP 서버로 대신
+- [x] UI 안의 AI 도우미 (Conduktor, Kpow, Redpanda) — `[assistant]`(Anthropic API 키)을 두면 헤더에 Assistant: 질문을 Claude에 보내고, MCP의 읽기 도구를 묻는 사용자의 권한으로 실행해 답함(쓰기 도구는 주지 않음). 설정이 없으면 아무것도 밖으로 나가지 않음. 도구 호출 왕복은 Messages API를 흉내 낸 서버로 e2e 확인, 실제 API로는 미확인(키 없음)
 
 #### 범위 밖으로 둔 것
 - Redpanda 전용: 데이터 변환, Redpanda Connect 파이프라인, 시크릿 저장소, shadow link, 디버그 번들, 라이선스

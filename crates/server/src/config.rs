@@ -30,6 +30,8 @@ pub struct Config {
     pub odd: Option<crate::odd::OddConfig>,
     #[serde(default)]
     pub mcp: McpConfig,
+    /// The assistant in the UI, `[assistant]`; off without it.
+    pub assistant: Option<crate::api::assistant::AssistantConfig>,
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,

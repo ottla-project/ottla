@@ -174,6 +174,14 @@ bootstrap = "localhost:9092"
 # audiences = ["ottla"]                        # accepted aud values; default: the resource
 # api = true                                   # take these tokens on the REST API too, not only on /mcp
 #
+# An assistant in the UI (header → Assistant). A question, and whatever the model looks up to answer it (topics,
+# groups, schemas, records the asking user may see), is sent to Anthropic's API; nothing is sent without this
+# section. It uses the read-only tools of the MCP server, as the user who asks.
+# [assistant]
+# api_key = "${ANTHROPIC_API_KEY}"
+# model = "claude-opus-5-5"                    # the default
+# base_url = "https://api.anthropic.com"       # or a gateway in front of it
+#
 # Overview graphs come from sampling each cluster; a day is kept in memory.
 # [stats]
 # interval_secs = 60                 # 0 turns it off

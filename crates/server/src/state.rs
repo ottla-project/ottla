@@ -118,6 +118,7 @@ pub struct AppState {
     pub odd: Option<crate::odd::OddConfig>,
     /// Whether MCP offers the tools that change things.
     pub mcp_write: bool,
+    pub assistant: Option<crate::api::assistant::AssistantConfig>,
     /// Live tails one user may hold open at once; 0 means no limit.
     max_live_reads: usize,
     live: Arc<Mutex<HashMap<String, usize>>>,
@@ -163,6 +164,7 @@ impl AppState {
             push: cfg.metrics,
             odd: cfg.odd,
             mcp_write: cfg.mcp.write,
+            assistant: cfg.assistant,
             max_live_reads: cfg.max_live_reads,
             live: Arc::default(),
             settings,

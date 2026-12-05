@@ -3,6 +3,7 @@ import { BASE } from './base';
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type ClusterRef, denied, enc, get, type Me, post, setDenied } from './api';
+import { Assistant } from './assistant';
 import { Drawer, Field, Link, Mark, Notice, refreshEvery, setRefreshEvery, useTask } from './ui';
 import { nextTheme, theme } from './theme';
 /** `needs` names the integration a cluster must have configured for the entry to show. */
@@ -36,6 +37,8 @@ export function Shell(props: { children?: JSX.Element }) {
   const known = () => clusters().some((x) => x.name === cluster());
   const me = createMemo(() => get<Me>('/auth/me'));
   const [help, setHelp] = createSignal(false);
+  const assistant = createMemo(() => get<{ enabled: boolean; model?: string }>('/assistant').catch(() => ({ enabled: false, model: undefined })));
+  const [chatting, setChatting] = createSignal(false);
   // A refused change can be handed to someone who may make it.
   const [asking, setAsking] = createSignal(false);
   const [asked, setAsked] = createSignal(false);
@@ -96,6 +99,7 @@ export function Shell(props: { children?: JSX.Element }) {
           <option value="0">Auto refresh off</option>
           <For each={[5, 10, 30, 60]}>{(s) => <option value={String(s * 1000)}>Refresh every {s} s</option>}</For>
         </select>
+        <Loading><Show when={assistant().enabled}><button onClick={() => setChatting(true)}>Assistant</button></Show></Loading>
         <button class="icon" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
         <button class="icon" onClick={nextTheme} aria-label={'Theme: ' + theme()} title={`Theme: ${theme()} (click to switch)`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -154,6 +158,7 @@ export function Shell(props: { children?: JSX.Element }) {
           </Drawer>
         )}
       </Show>
+      <Show when={chatting()}><Assistant cluster={cluster()} model={assistant().model} onClose={() => setChatting(false)} /></Show>
       <Show when={help()}>
         <Drawer title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <table>

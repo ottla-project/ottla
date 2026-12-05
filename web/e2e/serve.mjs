@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLUSTER, CONFIG, CRUISE_PORT, PASSWORD, PORT, USER } from './env.mjs';
+import { CLUSTER, CONFIG, CRUISE_PORT, MODEL_PORT, PASSWORD, PORT, USER } from './env.mjs';
 
 const bin = process.env.OTTLA_BIN ?? fileURLToPath(new URL('../../target/debug/ottla', import.meta.url));
 const hash = execFileSync(bin, ['hash-password'], { input: PASSWORD + '\n' }).toString().trim();
@@ -31,6 +31,10 @@ docs = "${dirname(CONFIG)}/docs"
 
 [stats]
 interval_secs = 1
+
+[assistant]
+api_key = "test-key"
+base_url = "http://127.0.0.1:${MODEL_PORT}"
 
 [auth]
 type = "form"
@@ -71,6 +75,21 @@ createServer((req, res) => {
     send(200, { summary: { numReplicaMovements: 12, numLeaderMovements: 3, dataToMoveMB: 2048, onDemandBalancednessScoreBefore: 71.2, onDemandBalancednessScoreAfter: 93.5 }, goalSummary: [{ goal: 'RackAwareGoal', status: 'NO-ACTION' }, { goal: 'DiskUsageDistributionGoal', status: 'FIXED' }] });
   }
 }).listen(CRUISE_PORT, '127.0.0.1');
+
+// A stand-in for the Messages API: it asks for the topics once, then answers from what the tool returned.
+createServer((req, res) => {
+  let text = '';
+  req.on('data', (d) => (text += d)).on('end', () => {
+    const send = (code, body) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (req.url !== '/v1/messages' || req.headers['x-api-key'] !== 'test-key' || !req.headers['anthropic-version']) return send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } });
+    const body = JSON.parse(text);
+    const last = body.messages.at(-1);
+    const result = Array.isArray(last.content) && last.content.find((b) => b.type === 'tool_result');
+    if (!result) return send(200, { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'text', text: 'Let me look.' }, { type: 'tool_use', id: 'toolu_1', name: body.tools.some((t) => t.name === 'list_topics') ? 'list_topics' : 'missing', input: { cluster: /named "([^"]+)"/.exec(body.system)?.[1], q: 'e2e-ai-' } }] });
+    const topics = JSON.parse(result.content).items.map((t) => t.name);
+    send(200, { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: `Found **${topics.length}** topic: \`${topics[0]}\` (${body.messages.length} messages, model ${body.model}).` }] });
+  });
+}).listen(MODEL_PORT, '127.0.0.1');
 
 const server = spawn(bin, { stdio: 'inherit', env: { ...process.env, OTTLA_CONFIG: CONFIG } });
 server.on('exit', (code) => process.exit(code ?? 1));

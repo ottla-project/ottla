@@ -102,7 +102,7 @@ fn tools(write: bool) -> Value {
     all.into()
 }
 
-fn read_tools() -> Vec<Value> {
+pub(crate) fn read_tools() -> Vec<Value> {
     let cluster = json!({ "type": "string", "description": "Cluster name from list_clusters" });
     vec![
         tool("list_clusters", "Kafka clusters this server manages.", json!({}), &[]),
@@ -154,7 +154,7 @@ fn value<T: serde::Serialize>(Json(v): Json<T>) -> Value {
     serde_json::to_value(v).unwrap_or_default()
 }
 
-async fn call(s: &Arc<AppState>, a: &Access, name: &str, args: &Value) -> Result<Value, ApiError> {
+pub(crate) async fn call(s: &Arc<AppState>, a: &Access, name: &str, args: &Value) -> Result<Value, ApiError> {
     let st = || State(s.clone());
     let c = || text(args, "cluster");
     if WRITE_TOOLS.contains(&name) && !s.mcp_write {
