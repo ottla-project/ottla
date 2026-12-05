@@ -59,7 +59,7 @@ pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<
     let b = s.backend(&c).await?;
     let subjects = async {
         match s.registry(&c) {
-            Ok(r) => r.client.subjects().await.unwrap_or_default(),
+            Ok(r) => r.client.subjects(None).await.unwrap_or_default(),
             Err(_) => vec![],
         }
     };

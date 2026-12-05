@@ -178,6 +178,20 @@ pub mod doc {
     }
 
     #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorOffset")]
+    pub struct Offset {
+        /// Source: what the connector calls a partition. Sink: `kafka_topic` and `kafka_partition`.
+        partition: BTreeMap<String, serde_json::Value>,
+        offset: Option<BTreeMap<String, serde_json::Value>>,
+    }
+
+    #[derive(schemars::JsonSchema)]
+    #[schemars(rename = "ConnectorOffsets")]
+    pub struct Offsets {
+        offsets: Vec<Offset>,
+    }
+
+    #[derive(schemars::JsonSchema)]
     #[schemars(rename = "ConnectorDetail")]
     pub struct Detail {
         info: Info,
@@ -259,6 +273,42 @@ pub async fn delete(State(s): S, a: Access, Path((c, connect, name)): Path<(Stri
 pub async fn act(State(s): S, a: Access, Path((c, connect, name, action)): Path<(String, String, String, String)>) -> Done {
     a.check(&c, Resource::Connector, Action::Operate, &name)?;
     Ok(s.connect(&c, &connect)?.act(&name, &action).await?)
+}
+
+/// What the connector has read or written so far, as the worker keeps it.
+pub async fn offsets(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> R<Value> {
+    a.check(&c, Resource::Connector, Action::View, &name)?;
+    Ok(Json(s.connect(&c, &connect)?.offsets(&name).await?))
+}
+
+pub async fn reset_offsets(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> Done {
+    a.check(&c, Resource::Connector, Action::Operate, &name)?;
+    Ok(s.connect(&c, &connect)?.reset_offsets(&name).await?)
+}
+
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all(serialize = "camelCase"))]
+#[schemars(rename = "PluginSetting")]
+pub struct Setting {
+    name: String,
+    /// STRING, INT, LONG, BOOLEAN, LIST, CLASS, PASSWORD, ...
+    r#type: String,
+    #[serde(default)]
+    required: bool,
+    default_value: Option<String>,
+    /// HIGH, MEDIUM or LOW
+    importance: Option<String>,
+    documentation: Option<String>,
+    group: Option<String>,
+    display_name: Option<String>,
+}
+
+/// The settings a plugin defines, in the worker's order.
+pub async fn plugin_config(State(s): S, a: Access, Path((c, connect, class)): Path<(String, String, String)>) -> R<Vec<Setting>> {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
+    let verdict = s.connect(&c, &connect)?.validate(&class, &json!({ "connector.class": class })).await?;
+    let settings = verdict.get("configs").and_then(Value::as_array).into_iter().flatten();
+    Ok(Json(settings.filter_map(|v| serde_json::from_value(v.get("definition")?.clone()).ok()).collect()))
 }
 
 pub async fn restart_task(State(s): S, a: Access, Path((c, connect, name, task)): Path<(String, String, String, i32)>) -> Done {

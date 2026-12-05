@@ -117,12 +117,15 @@ pub struct Reset {
     partitions: Vec<i32>,
     #[serde(flatten)]
     to: ResetTo,
+    /// Only answer where each partition would land.
+    #[serde(default, rename = "dryRun")]
+    dry_run: bool,
 }
 
 /// Returns the new offset of each partition.
 pub async fn reset_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, String)>, Json(r): Json<Reset>) -> R<BTreeMap<i32, i64>> {
     a.check(&c, Resource::Consumer, Action::ResetOffsets, &id)?;
-    Ok(Json(s.backend(&c).await?.reset_offsets(&id, &r.topic, &r.partitions, r.to).await?))
+    Ok(Json(s.backend(&c).await?.reset_offsets(&id, &r.topic, &r.partitions, r.to, r.dry_run).await?))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -196,6 +199,56 @@ pub async fn delete_acl(State(s): S, a: Access, Path(c): Path<String>, Json(acl)
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AclSync {
+    acls: Vec<Acl>,
+    /// Also delete the bindings the list does not have.
+    #[serde(default)]
+    delete: bool,
+    /// Only answer what would change.
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct AclPlan {
+    create: Vec<Acl>,
+    delete: Vec<Acl>,
+    applied: bool,
+}
+
+/// What to create and delete so the cluster has the wanted bindings.
+fn acl_plan(current: &[Acl], wanted: &[Acl], delete: bool) -> (Vec<Acl>, Vec<Acl>) {
+    let mut create: Vec<Acl> = vec![];
+    for w in wanted {
+        if !current.contains(w) && !create.contains(w) {
+            create.push(w.clone());
+        }
+    }
+    (create, if delete { current.iter().filter(|c| !wanted.contains(c)).cloned().collect() } else { vec![] })
+}
+
+/// Creates the listed bindings that are missing; with `delete`, makes the cluster's bindings exactly the list.
+pub async fn sync_acls(State(s): S, a: Access, Path(c): Path<String>, Json(r): Json<AclSync>) -> R<AclPlan> {
+    a.check(&c, Resource::Acl, if r.dry_run { Action::View } else { Action::Edit }, "")?;
+    if r.acls.is_empty() {
+        return Err(ApiError::bad_request("the list is empty"));
+    }
+    let b = s.backend(&c).await?;
+    let (create, delete) = acl_plan(&b.acls().await?, &r.acls, r.delete);
+    if !r.dry_run {
+        // Grants first, so a principal moved between bindings is never without both.
+        for acl in &create {
+            b.create_acl(acl.clone()).await?;
+        }
+        for acl in &delete {
+            b.delete_acl(acl.clone()).await?;
+        }
+    }
+    Ok(Json(AclPlan { create, delete, applied: !r.dry_run }))
+}
+
 pub async fn scram_users(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<ScramUser>> {
     a.check(&c, Resource::Acl, Action::View, "")?;
     Ok(Json(s.backend(&c).await?.scram_users().await?))
@@ -242,4 +295,26 @@ pub async fn transaction(State(s): S, a: Access, Path((c, id)): Path<(String, St
 pub async fn alter_quota(State(s): S, a: Access, Path(c): Path<String>, Json(q): Json<QuotaChange>) -> Done {
     a.check(&c, Resource::ClientQuota, Action::Edit, "")?;
     Ok(s.backend(&c).await?.alter_quota(q).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acl_plan_creates_the_missing_and_deletes_the_rest_only_when_asked() {
+        let acl = |principal: &str, operation: &str| Acl {
+            resource_type: "TOPIC".into(),
+            resource_name: "orders".into(),
+            pattern_type: "LITERAL".into(),
+            principal: principal.into(),
+            host: "*".into(),
+            operation: operation.into(),
+            permission: "ALLOW".into(),
+        };
+        let current = [acl("User:a", "READ"), acl("User:b", "WRITE")];
+        let wanted = [acl("User:a", "READ"), acl("User:c", "READ"), acl("User:c", "READ")];
+        assert_eq!(acl_plan(&current, &wanted, false), (vec![acl("User:c", "READ")], vec![]));
+        assert_eq!(acl_plan(&current, &wanted, true), (vec![acl("User:c", "READ")], vec![acl("User:b", "WRITE")]));
+    }
 }

@@ -1,7 +1,8 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type Acl, del, enc, get, post, put, type ScramUser } from '../api';
-import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, Page, saveCsv, Tabs, useReload, useTask } from '../ui';
+import type { AclPlan } from '../api.gen';
+import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, Page, saveCsv, Tabs, useReload, useSearch, useTask } from '../ui';
 
 const RESOURCES = ['TOPIC', 'GROUP', 'CLUSTER', 'TRANSACTIONAL_ID', 'DELEGATION_TOKEN', 'USER'];
 const OPERATIONS = ['ALL', 'READ', 'WRITE', 'CREATE', 'DELETE', 'ALTER', 'DESCRIBE', 'CLUSTER_ACTION', 'DESCRIBE_CONFIGS', 'ALTER_CONFIGS', 'IDEMPOTENT_WRITE'];
@@ -37,6 +38,140 @@ function CreateAcl(props: { path: string; onClose: () => void; onDone: () => voi
         <Notice error={task.error()} />
         <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Create</button></div>
       </form>
+    </Drawer>
+  );
+}
+
+const say = (a: Acl) => `${a.permission} ${a.principal} ${a.operation} on ${a.resourceType} ${a.resourceName}${a.patternType === 'LITERAL' ? '' : ' (' + a.patternType + ')'}`;
+
+/** The bindings a client of one kind needs, as Kafka's own tools grant them. */
+export function bundle(kind: string, f: { principal: string; host: string; topics: string[]; prefixed: boolean; group: string; txId: string; idempotent: boolean; outputs: string[] }): Acl[] {
+  const on = (resourceType: string, resourceName: string, patternType: string, ops: string[]) =>
+    ops.map((operation) => ({ resourceType, resourceName, patternType, principal: f.principal, host: f.host, operation, permission: 'ALLOW' }));
+  const pattern = f.prefixed ? 'PREFIXED' : 'LITERAL';
+  const topics = (names: string[], ops: string[]) => names.flatMap((t) => on('TOPIC', t, pattern, ops));
+  if (kind === 'consumer') return [...topics(f.topics, ['READ', 'DESCRIBE']), ...(f.group ? on('GROUP', f.group, pattern, ['READ']) : [])];
+  if (kind === 'producer')
+    return [
+      ...topics(f.topics, ['WRITE', 'DESCRIBE', 'CREATE']),
+      ...(f.txId ? on('TRANSACTIONAL_ID', f.txId, pattern, ['WRITE', 'DESCRIBE']) : []),
+      ...(f.idempotent ? on('CLUSTER', 'kafka-cluster', 'LITERAL', ['IDEMPOTENT_WRITE']) : []),
+    ];
+  // Kafka Streams: reads its inputs, writes its outputs, and owns everything named after the application.
+  return [
+    ...f.topics.flatMap((t) => on('TOPIC', t, 'LITERAL', ['READ', 'DESCRIBE'])),
+    ...f.outputs.flatMap((t) => on('TOPIC', t, 'LITERAL', ['WRITE', 'DESCRIBE'])),
+    ...(f.group ? [...on('TOPIC', f.group, 'PREFIXED', ['ALL']), ...on('GROUP', f.group, 'PREFIXED', ['ALL']), ...on('TRANSACTIONAL_ID', f.group, 'PREFIXED', ['ALL'])] : []),
+  ];
+}
+
+function CreateBundle(props: { c: string; onClose: () => void; onDone: () => void }) {
+  const [kind, setKind] = createSignal('consumer');
+  const [f, setF] = createSignal({ principal: 'User:', host: '*', topics: '', prefixed: false, group: '', txId: '', idempotent: false, outputs: '' });
+  const set = (k: string) => (v: string | boolean) => setF({ ...f(), [k]: v });
+  const names = (s: string) => s.split(/[\s,]+/).filter(Boolean);
+  const acls = () => bundle(kind(), { ...f(), principal: f().principal.trim(), topics: names(f().topics), outputs: names(f().outputs), group: f().group.trim(), txId: f().txId.trim() });
+  const task = useTask();
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    if (await task.run(() => post(`/clusters/${enc(props.c)}/acl-sync`, { acls: acls() }))) props.onDone();
+  };
+  const text = (label: string, k: 'principal' | 'host' | 'topics' | 'group' | 'txId' | 'outputs', hint?: string, required = false) => (
+    <Field label={label} hint={hint}><input type="text" class="mono" required={required} value={f()[k]} onInput={(e) => set(k)(e.currentTarget.value)} /></Field>
+  );
+  return (
+    <Drawer title="Create ACLs for a client" onClose={props.onClose}>
+      <form onSubmit={submit}>
+        <Field label="Client">
+          <select aria-label="Client" value={kind()} onChange={(e) => setKind(e.currentTarget.value)}>
+            <option value="consumer">Consumer</option>
+            <option value="producer">Producer</option>
+            <option value="streams">Kafka Streams application</option>
+          </select>
+        </Field>
+        {text('Principal', 'principal', 'User:name', true)}
+        {text('Host', 'host', undefined, true)}
+        {text(kind() === 'streams' ? 'Input topics' : 'Topics', 'topics', 'Separated by commas or spaces', kind() !== 'streams')}
+        <Show when={kind() === 'streams'}>{text('Output topics', 'outputs', 'Separated by commas or spaces')}</Show>
+        <Show when={kind() === 'consumer'}>{text('Consumer group', 'group')}</Show>
+        <Show when={kind() === 'streams'}>{text('Application ID', 'group', 'Its internal topics, group and transactions are granted by this prefix', true)}</Show>
+        <Show when={kind() === 'producer'}>
+          {text('Transactional ID', 'txId', 'Empty when the producer has no transactions')}
+          <label class="check"><input type="checkbox" checked={f().idempotent} onChange={(e) => set('idempotent')(e.currentTarget.checked)} />Idempotent writes (cluster IDEMPOTENT_WRITE)</label>
+        </Show>
+        <Show when={kind() !== 'streams'}>
+          <label class="check"><input type="checkbox" checked={f().prefixed} onChange={(e) => set('prefixed')(e.currentTarget.checked)} />Names are prefixes</label>
+        </Show>
+        <div class="meta">{acls().length} bindings; those that exist already are left alone.</div>
+        <pre aria-label="Bindings">{acls().map(say).join('\n')}</pre>
+        <Notice error={task.error()} />
+        <div class="row end"><button type="submit" class="primary" disabled={task.busy() || !acls().length}>Create</button></div>
+      </form>
+    </Drawer>
+  );
+}
+
+/** Rows of a CSV, quotes handled, as this page exports it. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let [row, cell, quoted] = [[] as string[], '', false];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') (cell += '"'), i++;
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') row.push(cell), (cell = '');
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell), rows.push(row), (row = []), (cell = '');
+    } else cell += ch;
+  }
+  if (cell || row.length) row.push(cell), rows.push(row);
+  return rows.filter((r) => r.some((c) => c.trim()));
+}
+
+/** Makes the cluster's ACLs match a CSV: shows what would change, then applies it. */
+function SyncCsv(props: { c: string; onClose: () => void; onDone: () => void }) {
+  const [acls, setAcls] = createSignal<Acl[]>();
+  const [remove, setRemove] = createSignal(false);
+  const [plan, setPlan] = createSignal<AclPlan>();
+  const task = useTask();
+  // Passed in where they were just set: a signal reads its old value until the next flush.
+  const send = (dryRun: boolean, list = acls(), del = remove()) => post<AclPlan>(`/clusters/${enc(props.c)}/acl-sync`, { acls: list, delete: del, dryRun });
+  const toggle = (del: boolean) => (setRemove(del), task.run(async () => setPlan(acls() ? await send(true, acls(), del) : undefined)));
+  const read = (file: File | undefined) =>
+    task.run(async () => {
+      setPlan(undefined);
+      setAcls(undefined);
+      if (!file) return;
+      const [head, ...rows] = parseCsv(await file.text());
+      const at = COLUMNS.map((k) => head.findIndex((h) => h.trim() === k));
+      if (at.includes(-1)) throw new Error('The first line must name the columns: ' + COLUMNS.join(', '));
+      const list = rows.map((r) => Object.fromEntries(COLUMNS.map((k, i) => [k, (r[at[i]] ?? '').trim()])) as Acl);
+      setAcls(list);
+      setPlan(await send(true, list));
+    });
+  const apply = async () => {
+    if (await task.run(() => send(false))) props.onDone();
+  };
+  return (
+    <Drawer title="Sync ACLs from CSV" onClose={props.onClose}>
+      <Field label="CSV file" hint="The columns Export CSV writes"><input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={(e) => read(e.currentTarget.files?.[0])} /></Field>
+      <label class="check"><input type="checkbox" checked={remove()} onChange={(e) => toggle(e.currentTarget.checked)} />Delete the bindings the file does not have</label>
+      <Notice error={task.error()} />
+      <Show when={plan()}>
+        {(p) => (
+          <>
+            <div class="meta" role="status">{acls()!.length} in the file · {p().create.length} to create · {p().delete.length} to delete</div>
+            <Show when={p().create.length + p().delete.length} fallback={<Empty>Nothing would change.</Empty>}>
+              <pre>{[...p().create.map((a) => '+ ' + say(a)), ...p().delete.map((a) => '- ' + say(a))].join('\n')}</pre>
+            </Show>
+            <div class="row end"><button class="primary" disabled={task.busy() || !(p().create.length + p().delete.length)} onClick={apply}>Apply</button></div>
+          </>
+        )}
+      </Show>
     </Drawer>
   );
 }
@@ -80,23 +215,28 @@ export function ResourceAcls(props: { c: string; type: 'TOPIC' | 'GROUP'; name: 
   );
 }
 
-function Acls(props: { c: string }) {
+function Acls(props: { c: string; principal?: string }) {
   const path = () => `/clusters/${enc(props.c)}/acls`;
   const [version, reload] = useReload();
   const acls = createMemo(() => (version(), get<Acl[]>(path())));
   const [q, setQ] = createSignal('');
-  const [creating, setCreating] = createSignal(false);
+  const [creating, setCreating] = createSignal<'one' | 'bundle' | 'csv'>();
   const [removing, setRemoving] = createSignal<Acl>();
-  const shown = () => acls().filter((a) => (a.principal + ' ' + a.resourceName).toLowerCase().includes(q().toLowerCase()));
+  const shown = () => acls().filter((a) => (!props.principal || a.principal === props.principal) && (a.principal + ' ' + a.resourceName).toLowerCase().includes(q().toLowerCase()));
+  const done = () => (setCreating(undefined), reload());
   return (
     <Errored fallback={(err) => failed(err())}>
       <div class="row">
         <input type="search" placeholder="Search principal or resource" aria-label="Search" style={{ width: '260px' }} value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
         <span class="grow" />
         <button onClick={() => saveCsv('acls-' + props.c, COLUMNS, shown().map((a) => COLUMNS.map((k) => a[k])))}>Export CSV</button>
-        <button class="primary" onClick={() => setCreating(true)}>Create ACL</button>
+        <button onClick={() => setCreating('csv')}>Sync from CSV…</button>
+        <button onClick={() => setCreating('bundle')}>Create for a client…</button>
+        <button class="primary" onClick={() => setCreating('one')}>Create ACL</button>
       </div>
-      <Show when={creating()}><CreateAcl path={path()} onClose={() => setCreating(false)} onDone={() => (setCreating(false), reload())} /></Show>
+      <Show when={creating() === 'one'}><CreateAcl path={path()} onClose={() => setCreating(undefined)} onDone={done} /></Show>
+      <Show when={creating() === 'bundle'}><CreateBundle c={props.c} onClose={() => setCreating(undefined)} onDone={done} /></Show>
+      <Show when={creating() === 'csv'}><SyncCsv c={props.c} onClose={() => setCreating(undefined)} onDone={done} /></Show>
       <Show when={removing()}>
         {(a) => (
           <Confirm title="Delete ACL" action="Delete" onClose={() => setRemoving(undefined)} onConfirm={() => del(path(), a()).then(reload)}>
@@ -192,12 +332,59 @@ function Scram(props: { c: string }) {
   );
 }
 
+/** Who holds bindings, and how many of each kind. */
+function Principals(props: { c: string }) {
+  const acls = createMemo(() => get<Acl[]>(`/clusters/${enc(props.c)}/acls`));
+  const [sp, setSp] = useSearch();
+  const rows = () => {
+    const by = new Map<string, Acl[]>();
+    for (const a of acls()) by.set(a.principal, [...(by.get(a.principal) ?? []), a]);
+    return [...by].sort(([a], [b]) => a.localeCompare(b));
+  };
+  const count = (list: Acl[], type: string) => new Set(list.filter((a) => a.resourceType === type).map((a) => a.resourceName + a.patternType)).size;
+  return (
+    <Show when={sp().get('principal')} fallback={
+      <Errored fallback={(err) => failed(err())}>
+        <Loading fallback={<div class="meta">Loading…</div>}>
+          <Show when={rows().length} fallback={<Empty>No principal has an ACL.</Empty>}>
+            <table>
+              <thead><tr><th>Principal</th><th class="num">Bindings</th><th class="num">Topics</th><th class="num">Groups</th><th class="num">Denies</th></tr></thead>
+              <tbody>
+                <For each={rows()}>
+                  {([p, list]) => (
+                    <tr>
+                      <td class="mono"><a href={`/c/${enc(props.c)}/acls/principals?principal=${encodeURIComponent(p)}`}>{p}</a></td>
+                      <td class="num">{list.length}</td>
+                      <td class="num">{count(list, 'TOPIC')}</td>
+                      <td class="num">{count(list, 'GROUP')}</td>
+                      <td class="num">{list.filter((a) => a.permission === 'DENY').length}</td>
+                    </tr>
+                  )}
+                </For>
+              </tbody>
+            </table>
+          </Show>
+        </Loading>
+      </Errored>
+    }>
+      {(p) => (
+        <>
+          <div class="row"><button onClick={() => setSp({ principal: undefined })}>All principals</button><span class="mono">{p()}</span></div>
+          <Acls c={props.c} principal={p()} />
+        </>
+      )}
+    </Show>
+  );
+}
+
 export function AclPage() {
   const params = useParams();
   return (
     <Page crumbs={params.c} title="ACLs">
-      <Tabs base={`/c/${enc(params.c!)}/acls`} items={[['', 'ACLs'], ['scram', 'SCRAM users']]} />
-      <Show when={params.tab === 'scram'} fallback={<Acls c={params.c!} />}><Scram c={params.c!} /></Show>
+      <Tabs base={`/c/${enc(params.c!)}/acls`} items={[['', 'ACLs'], ['principals', 'Principals'], ['scram', 'SCRAM users']]} />
+      <Show when={params.tab === 'scram'}><Scram c={params.c!} /></Show>
+      <Show when={params.tab === 'principals'}><Principals c={params.c!} /></Show>
+      <Show when={!params.tab}><Acls c={params.c!} /></Show>
     </Page>
   );
 }

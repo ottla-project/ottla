@@ -172,6 +172,25 @@ test('project a field, repeat a record, copy to another topic, follow a header a
   for (const t of [name, name + '-copy']) await page.request.delete(`${api}/topics/${t}`);
 });
 
+test('preview an offset reset without moving anything', async ({ page }) => {
+  const name = 'e2e-reset-' + Date.now();
+  const api = `/api/clusters/${CLUSTER}`;
+  await signIn(page, `/c/${CLUSTER}/topics`);
+  expect((await page.request.post(`${api}/topics`, { data: { name, partitions: 1, replicationFactor: 1 } })).ok()).toBe(true);
+  for (const value of ['a', 'b']) expect((await page.request.post(`${api}/topics/${name}/messages`, { data: { value } })).ok()).toBe(true);
+  // Committing for a group that has no members creates it.
+  expect((await page.request.post(`${api}/groups/${name}/offsets`, { data: { topic: name, to: 'latest' } })).ok()).toBe(true);
+
+  await page.goto(`/c/${CLUSTER}/groups/${name}/reset`);
+  await page.getByRole('button', { name: 'Preview' }).click();
+  const preview = page.getByRole('table', { name: 'Preview' });
+  await expect(preview.getByRole('row').nth(1)).toContainText('-2');
+  // Nothing moved.
+  expect((await (await page.request.get(`${api}/groups/${name}`)).json()).offsets[0].offset).toBe(2);
+  await page.request.delete(`${api}/groups/${name}`);
+  await page.request.delete(`${api}/topics/${name}`);
+});
+
 test('the broker tabs load', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/brokers`);
   await expect(page.getByRole('row', { name: /controller/ })).toContainText('%');

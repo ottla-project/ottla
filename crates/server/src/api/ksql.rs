@@ -71,6 +71,24 @@ pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Bo
     }))
 }
 
+#[derive(Serialize, Default, schemars::JsonSchema)]
+#[schemars(rename = "KsqlObjects")]
+pub struct Objects {
+    /// As ksqlDB lists them: `name`, `topic`, `keyFormat`, `valueFormat`, `isWindowed`.
+    streams: Vec<Map<String, Value>>,
+    tables: Vec<Map<String, Value>>,
+    /// `id`, `queryString`, `sinks`, `queryType`, `state`.
+    queries: Vec<Map<String, Value>>,
+}
+
+/// Streams, tables and running queries.
+pub async fn objects(State(s): S, a: Access, Path(c): Path<String>) -> R<Objects> {
+    a.check(&c, Resource::Ksql, Action::View, "")?;
+    let reply = s.ksql(&c)?.statement("SHOW STREAMS; SHOW TABLES; SHOW QUERIES;").await?;
+    let list = |key: &str| reply.as_array().into_iter().flatten().find_map(|r| serde_json::from_value(r.get(key)?.clone()).ok()).unwrap_or_default();
+    Ok(Json(Objects { streams: list("streams"), tables: list("tables"), queries: list("queries") }))
+}
+
 pub async fn info(State(s): S, a: Access, Path(c): Path<String>) -> R<Value> {
     a.check(&c, Resource::Ksql, Action::View, "")?;
     Ok(Json(s.ksql(&c)?.info().await?))

@@ -63,8 +63,17 @@ impl SchemaRegistry {
         self.0.json(Method::GET, path, None, JSON).await
     }
 
-    pub async fn subjects(&self) -> Result<Vec<String>> {
-        self.get("/subjects").await
+    /// Of the default context, or of the named one (`.staging`).
+    pub async fn subjects(&self, context: Option<&str>) -> Result<Vec<String>> {
+        match context.filter(|c| !c.is_empty() && *c != ".") {
+            Some(c) => self.get(&format!("/subjects?subjectPrefix={}", seg(&format!(":{c}:")))).await,
+            None => self.get("/subjects").await,
+        }
+    }
+
+    /// Context names, `.` being the default; just that one from registries without contexts.
+    pub async fn contexts(&self) -> Vec<String> {
+        self.get("/contexts").await.unwrap_or_else(|_| vec![".".into()])
     }
 
     pub async fn versions(&self, subject: &str) -> Result<Vec<i32>> {
@@ -102,7 +111,11 @@ impl SchemaRegistry {
 
     pub async fn delete_subject(&self, subject: &str, permanent: bool) -> Result<()> {
         let path = format!("/subjects/{}", seg(subject));
-        self.0.text(Method::DELETE, &path, None, JSON).await?;
+        // A subject that is already soft-deleted answers 404 here and can still be deleted for good.
+        match self.0.text(Method::DELETE, &path, None, JSON).await {
+            Err(crate::Error::Status { status: 404, .. }) if permanent => {}
+            r => drop(r?),
+        }
         if permanent {
             self.0.text(Method::DELETE, &format!("{path}?permanent=true"), None, JSON).await?;
         }

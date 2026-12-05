@@ -35,7 +35,7 @@ const Router = createRouter({
     { path: '/c/:c/transactions/:id', component: TransactionPage },
     { path: '/c/:c/connect/:tab?', component: Connect, matchFilters: { tab: /^~/ } },
     { path: '/c/:c/connect/:connect/:name/:tab?', component: Connector },
-    { path: '/c/:c/ksql', component: Ksql },
+    { path: '/c/:c/ksql/:tab?', component: Ksql, matchFilters: { tab: ['streams', 'tables', 'queries'] } },
     { path: '/c/:c/metrics', component: Metrics },
     { path: '/c/:c/search', component: Search },
     { path: '/settings', component: Settings },

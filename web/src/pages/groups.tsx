@@ -134,6 +134,10 @@ function Members(props: { g: GroupDetail }) {
   return (
     <Show when={props.g.membersKnown} fallback={<Empty>This broker cannot describe the members of {props.g.groupType} groups.</Empty>}>
       <Show when={props.g.members.length} fallback={<Empty>No active members. The group is empty.</Empty>}>
+        <div class="row">
+          <span class="grow" />
+          <button onClick={() => saveCsv('members-' + props.g.id, ['member_id', 'client_id', 'host', 'assignments'], props.g.members.map((m) => [m.memberId, m.clientId, m.host, m.assignments.map((a) => `${a.topic}[${a.partitions.join(' ')}]`).join(' ')]))}>Export CSV</button>
+        </div>
         <table>
           <thead><tr><th>Member ID</th><th>Client ID</th><th>Host</th><Show when={props.g.topology}><th>Tasks</th></Show><th>Assigned partitions</th></tr></thead>
           <tbody>
@@ -162,19 +166,29 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
   const [to, setTo] = createSignal('earliest');
   const [value, setValue] = createSignal('');
   const [result, setResult] = createSignal<Record<string, number>>();
+  const [preview, setPreview] = createSignal<Record<string, number>>();
+  const committed = (p: string) => props.g.offsets.find((o) => o.topic === topic().trim() && String(o.partition) === p)?.offset;
   const [forgetting, setForgetting] = createSignal(false);
   const task = useTask();
   const needsValue = () => ['offset', 'timestamp', 'shift'].includes(to());
+  const send = (dryRun: boolean) =>
+    task.run(async () => {
+      const v = to() === 'timestamp' ? instant(value()) : Number(value());
+      if (needsValue() && Number.isNaN(v)) throw new Error('Enter a value.');
+      const body = { topic: topic().trim(), partitions: partitions().split(',').filter((s) => s.trim()).map(Number), to: to(), value: needsValue() ? v : undefined, dryRun };
+      (dryRun ? setPreview : setResult)(await post<Record<string, number>>(props.path + '/offsets', body));
+    });
   const submit = async (e: Event) => {
     e.preventDefault();
     setResult(undefined);
-    const ok = await task.run(async () => {
-      const v = to() === 'timestamp' ? instant(value()) : Number(value());
-      if (needsValue() && Number.isNaN(v)) throw new Error('Enter a value.');
-      const body = { topic: topic().trim(), partitions: partitions().split(',').filter((s) => s.trim()).map(Number), to: to(), value: needsValue() ? v : undefined };
-      setResult(await post<Record<string, number>>(props.path + '/offsets', body));
-    });
-    if (ok) props.onDone();
+    setPreview(undefined);
+    if (await send(false)) props.onDone();
+  };
+  const look = (e: Event) => {
+    const form = (e.currentTarget as HTMLButtonElement).form!;
+    setResult(undefined);
+    setPreview(undefined);
+    if (form.reportValidity()) send(true);
   };
   return (
     <>
@@ -212,7 +226,27 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
       <Show when={result()}>
         {(r) => <div class="notice">New offsets: <span class="mono">{Object.entries(r()).map(([p, o]) => `${p}→${o}`).join(', ')}</span></div>}
       </Show>
+      <Show when={preview()}>
+        {(r) => (
+          <table aria-label="Preview">
+            <thead><tr><th class="num">Partition</th><th class="num">Committed</th><th class="num">Would become</th><th class="num">Change</th></tr></thead>
+            <tbody>
+              <For each={Object.entries(r())}>
+                {([p, o]) => (
+                  <tr>
+                    <td class="num">{p}</td>
+                    <td class="num">{num(committed(p))}</td>
+                    <td class="num">{num(o)}</td>
+                    <td class="num">{committed(p) == null ? '–' : (o > committed(p)! ? '+' : '') + num(o - committed(p)!)}</td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        )}
+      </Show>
       <div class="row">
+        <button type="button" disabled={task.busy()} onClick={look}>Preview</button>
         <button type="submit" class="primary" disabled={task.busy()}>Reset offsets</button>
         <button type="button" disabled={!topic().trim()} onClick={() => setForgetting(true)}>Delete offsets…</button>
       </div>

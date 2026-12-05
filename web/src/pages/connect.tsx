@@ -2,7 +2,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
 import { CodeInput, jsonProblem } from '../code';
-import type { ConfigProblem, ConnectorPlugin } from '../api.gen';
+import type { ConfigProblem, ConnectorOffsets, ConnectorPlugin, PluginSetting } from '../api.gen';
 import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, saveCsv, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = { RUNNING: 'success', PAUSED: 'neutral', STOPPED: 'neutral', FAILED: 'danger', UNASSIGNED: 'warning', RESTARTING: 'running' };
@@ -12,6 +12,62 @@ const State = (props: { state: string | null | undefined }) => <Mark status={STA
 async function validate(base: string, name: string, config: object) {
   const found = await post<ConfigProblem[]>(base + '/validate', { ...config, name });
   if (found.length) throw new Error(found.map((p) => p.name + ': ' + p.errors.join('; ')).join(' · '));
+}
+
+/** Inputs for a plugin's settings, kept in step with the JSON beside them: the JSON is what gets sent. */
+function SettingsForm(props: { base: string; config: string; onConfig: (text: string) => void }) {
+  const parsed = () => {
+    try {
+      const v = JSON.parse(props.config);
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const cls = () => parsed()?.['connector.class'] ?? '';
+  const plugins = createMemo(() => get<ConnectorPlugin[]>(props.base + '/plugins'));
+  const known = () => plugins().filter((p) => p.type === 'source' || p.type === 'sink');
+  const settings = createMemo(() => (known().some((p) => p.class === cls()) ? get<PluginSetting[]>(`${props.base}/plugins/${enc(cls())}/config`) : []));
+  const [all, setAll] = createSignal(false);
+  const set = (name: string, value: string) => {
+    const next = { ...(parsed() ?? {}) };
+    if (value === '') delete next[name];
+    else next[name] = value;
+    props.onConfig(JSON.stringify(next, null, 2));
+  };
+  const shown = () => settings().filter((s) => s.name !== 'connector.class' && s.name !== 'name' && (all() || s.required || s.importance === 'HIGH' || parsed()?.[s.name] !== undefined));
+  return (
+    <Show when={parsed()} fallback={<div class="meta">Fix the JSON to use the form.</div>}>
+      <Field label="Plugin">
+        <select aria-label="Plugin" value={cls()} onChange={(e) => set('connector.class', e.currentTarget.value)}>
+          <option value="">Choose a plugin…</option>
+          <For each={known()}>{(p) => <option value={p.class}>{p.class.split('.').pop()} ({p.type})</option>}</For>
+          <Show when={cls() && !known().some((p) => p.class === cls())}><option value={cls()}>{cls()}</option></Show>
+        </select>
+      </Field>
+      <Load>
+        <For each={shown()}>
+          {(s) => (
+            <Field label={s.name + (s.required ? ' *' : '')} hint={[s.displayName, s.documentation].filter(Boolean).join(': ').slice(0, 240) || undefined}>
+              <Show
+                when={s.type === 'BOOLEAN'}
+                fallback={<input type={s.type === 'PASSWORD' ? 'password' : 'text'} class="mono" aria-label={s.name} autocomplete="off" placeholder={s.defaultValue ?? ''} value={parsed()?.[s.name] ?? ''} onChange={(e) => set(s.name, e.currentTarget.value)} />}
+              >
+                <select aria-label={s.name} value={parsed()?.[s.name] ?? ''} onChange={(e) => set(s.name, e.currentTarget.value)}>
+                  <option value="">Default{s.defaultValue ? ` (${s.defaultValue})` : ''}</option>
+                  <option value="true">true</option>
+                  <option value="false">false</option>
+                </select>
+              </Show>
+            </Field>
+          )}
+        </For>
+        <Show when={settings().length}>
+          <label class="check"><input type="checkbox" checked={all()} onChange={(e) => setAll(e.currentTarget.checked)} />Show all {settings().length} settings</label>
+        </Show>
+      </Load>
+    </Show>
+  );
 }
 
 function Create(props: { c: string; onClose: () => void; onDone: (connect: string, name: string) => void }) {
@@ -42,7 +98,8 @@ function Create(props: { c: string; onClose: () => void; onDone: (connect: strin
           </Field>
         </Load>
         <Field label="Name"><input type="text" class="mono" required autofocus value={name()} onInput={(e) => setName(e.currentTarget.value)} /></Field>
-        <Field label="Config" hint="JSON object of string values"><CodeInput label="Config" lang="json" rows={18} required problem={jsonProblem(config())} value={config()} onInput={setConfig} /></Field>
+        <Load><SettingsForm base={`/clusters/${enc(props.c)}/connect/${enc(connect() ?? clusters()[0])}`} config={config()} onConfig={setConfig} /></Load>
+        <Field label="Config" hint="JSON object of string values; the form above edits it"><CodeInput label="Config" lang="json" rows={18} required problem={jsonProblem(config())} value={config()} onInput={setConfig} /></Field>
         <Notice error={task.error()} />
         <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Create</button></div>
       </form>
@@ -151,6 +208,34 @@ function Config(props: { path: string; d: ConnectorDetail; onDone: () => void })
   );
 }
 
+function Offsets(props: { path: string; state: string }) {
+  const [version, reload] = useReload();
+  const offsets = createMemo(() => (version(), get<ConnectorOffsets>(props.path + '/offsets')));
+  const [resetting, setResetting] = createSignal(false);
+  const text = (v: unknown) => (v == null ? '–' : Object.entries(v).map(([k, x]) => `${k}=${typeof x === 'object' ? JSON.stringify(x) : x}`).join(' '));
+  return (
+    <Load>
+      <Show when={resetting()}>
+        <Confirm title="Reset offsets" action="Reset" onClose={() => setResetting(false)} onConfirm={() => del(props.path + '/offsets').then(reload)}>
+          <div>The connector starts over from the beginning of its source, or of its topics. The worker only accepts this while the connector is stopped.</div>
+        </Confirm>
+      </Show>
+      <div class="row">
+        <span class="meta">{props.state === 'STOPPED' ? 'The connector is stopped; its offsets can be reset.' : 'Stop the connector to reset its offsets.'}</span>
+        <span class="grow" />
+        <button onClick={reload}>Refresh</button>
+        <button disabled={props.state !== 'STOPPED'} onClick={() => setResetting(true)}>Reset offsets…</button>
+      </div>
+      <Show when={offsets().offsets.length} fallback={<Empty>No offsets yet. They appear once the connector has committed.</Empty>}>
+        <table>
+          <thead><tr><th>Partition</th><th>Offset</th></tr></thead>
+          <tbody><For each={offsets().offsets}>{(o) => <tr><td class="mono">{text(o.partition)}</td><td class="mono">{text(o.offset)}</td></tr>}</For></tbody>
+        </table>
+      </Show>
+    </Load>
+  );
+}
+
 export function Connector() {
   const params = useParams();
   const nav = useNavigate();
@@ -171,6 +256,7 @@ export function Connector() {
       actions={
         <div class="row" style={{ margin: 0 }}>
           <For each={['pause', 'resume', 'stop', 'restart']}>{(a) => <button disabled={task.busy()} onClick={() => act('/' + a)}>{a[0].toUpperCase() + a.slice(1)}</button>}</For>
+          <button disabled={task.busy()} title="Restarts only the connector or tasks that have failed" onClick={() => act('/restart-failed')}>Restart failed</button>
           <button onClick={reload}>Refresh</button>
           <button onClick={() => setDeleting(true)}>Delete</button>
         </div>
@@ -191,7 +277,8 @@ export function Connector() {
         </div>
         <div class="meta">{d().info.config['connector.class']} · worker {d().status.connector.worker_id} · connect {params.connect}</div>
         <Show when={d().status.connector.trace}><pre>{d().status.connector.trace}</pre></Show>
-        <Tabs base={`${base()}/${enc(params.connect!)}/${enc(params.name!)}`} items={[['', 'Tasks'], ['config', 'Config'], ['topics', 'Topics']]} />
+        <Tabs base={`${base()}/${enc(params.connect!)}/${enc(params.name!)}`} items={[['', 'Tasks'], ['config', 'Config'], ['topics', 'Topics'], ['offsets', 'Offsets']]} />
+        <Show when={params.tab === 'offsets'}><Offsets path={path()} state={d().status.connector.state} /></Show>
         <Show when={!params.tab}>
           <Show when={d().status.tasks.length} fallback={<Empty>No tasks. A paused or stopped connector has none.</Empty>}>
             <table>

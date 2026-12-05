@@ -72,8 +72,19 @@ impl Connect {
         match action {
             "pause" | "resume" | "stop" => self.call(Method::PUT, &format!("{base}/{action}"), None).await,
             "restart" => self.call(Method::POST, &format!("{base}/restart?includeTasks=true"), None).await,
+            "restart-failed" => self.call(Method::POST, &format!("{base}/restart?includeTasks=true&onlyFailed=true"), None).await,
             other => Err(crate::Error::Status { status: 400, message: format!("unknown action {other}") }),
         }
+    }
+
+    /// `{offsets: [{partition, offset}]}`; workers before 3.5 have no such endpoint.
+    pub async fn offsets(&self, name: &str) -> Result<Value> {
+        self.get(&format!("/connectors/{}/offsets", seg(name))).await
+    }
+
+    /// The worker only takes this while the connector is stopped (3.6 and later).
+    pub async fn reset_offsets(&self, name: &str) -> Result<()> {
+        self.call(Method::DELETE, &format!("/connectors/{}/offsets", seg(name)), None).await
     }
 
     pub async fn restart_task(&self, name: &str, task: i32) -> Result<()> {

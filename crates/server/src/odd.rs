@@ -227,7 +227,7 @@ pub async fn collect(s: &AppState, cluster: &str, pattern: &str) -> Result<Vec<S
     let root = cluster_oddrn(&cfg.bootstrap);
     let registry = s.registry(cluster).ok();
     let subjects = match &registry {
-        Some(r) => r.client.subjects().await.unwrap_or_default(),
+        Some(r) => r.client.subjects(None).await.unwrap_or_default(),
         None => vec![],
     };
     let entities = join_all(topics.iter().filter(|t| !t.internal && !t.name.starts_with('_')).map(async |t| {

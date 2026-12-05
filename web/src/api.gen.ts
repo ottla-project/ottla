@@ -3,6 +3,10 @@
 /** Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`. */
 export type Acl = { resourceType: string; resourceName: string; patternType: string; principal: string; host: string; operation: string; permission: string };
 
+export type AclPlan = { create: Acl[]; delete: Acl[]; applied: boolean };
+
+export type AclSync = { acls: Acl[]; delete?: boolean; dryRun?: boolean };
+
 /** A producer the partition leader still remembers. */
 export type ActiveProducer = { partition: number; producerId: number; producerEpoch: number; lastSequence: number; lastTimestamp: number | null; coordinatorEpoch: number; transactionStartOffset: number | null };
 
@@ -50,6 +54,10 @@ export type ConnectorInfo = { name: string; type?: string | null; config: Record
 
 export type ConnectorListing = { connectors: ConnectorRow[]; errors: ([string, string])[] };
 
+export type ConnectorOffset = { partition: Record<string, unknown>; offset: Record<string, unknown> | null };
+
+export type ConnectorOffsets = { offsets: ConnectorOffset[] };
+
 export type ConnectorPlugin = { class: string; type: string; version?: string | null };
 
 export type ConnectorRow = { connect: string; name: string; kind: string | null; class: string | null; state: string | null; tasks: number; failedTasks: number; topics: string | null };
@@ -90,6 +98,8 @@ export type KsqlBody = { ksql: string };
 
 /** ksqlDB's `/info`, passed through; this only describes it. */
 export type KsqlInfo = { KsqlServerInfo: KsqlServerInfo };
+
+export type KsqlObjects = { streams: (Record<string, unknown>)[]; tables: (Record<string, unknown>)[]; queries: (Record<string, unknown>)[] };
 
 export type KsqlResult = { query?: KsqlRows | null; statements?: (Record<string, unknown>)[] | null };
 
@@ -145,6 +155,8 @@ export type PermissionSettings = { resource: string; actions: string[]; pattern:
 export type PlanRequest = { topics: string[]; brokers?: number[]; replicationFactor?: number | null; rebalance?: boolean };
 
 export type PlannedMove = { topic: string; partition: number; current: number[]; replicas: number[] };
+
+export type PluginSetting = { name: string; type: string; required: boolean; defaultValue: string | null; importance: string | null; documentation: string | null; group: string | null; displayName: string | null };
 
 export type Point = { ts: number; v: number };
 

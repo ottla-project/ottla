@@ -30,11 +30,11 @@ fn inline<T: JsonSchema>(_: &mut SchemaGenerator) -> Value {
     SchemaSettings::draft2020_12().with(|s| s.inline_subschemas = true).into_generator().into_root_schema_for::<T>().to_value()
 }
 
-/// The message query's parameters, and the topics to read.
-fn multi_query(g: &mut SchemaGenerator) -> Value {
-    let (mut q, topics) = (inline::<MessagesQuery>(g), inline::<multi::Topics>(g));
+/// The parameters of two query structs as one.
+fn merged<A: JsonSchema, B: JsonSchema>(g: &mut SchemaGenerator) -> Value {
+    let (mut q, more) = (inline::<A>(g), inline::<B>(g));
     for key in ["properties", "required"] {
-        match (&mut q[key], &topics[key]) {
+        match (&mut q[key], &more[key]) {
             (Value::Object(into), Value::Object(from)) => into.extend(from.clone()),
             (Value::Array(into), Value::Array(from)) => into.extend(from.clone()),
             (slot, from) if slot.is_null() => *slot = from.clone(),
@@ -112,7 +112,7 @@ const OPS: &[Op] = &[
     op("post", "/clusters/{c}/topics/{name}/messages", "Messages", "Produce one record").body(of::<produce::Body>).ok(of::<Produced>),
     op("delete", "/clusters/{c}/topics/{name}/messages", "Messages", "Delete records up to an offset, or all of them").body(of::<admin::Purge>),
     op("get", "/clusters/{c}/messages", "Messages", "Records of several topics as server-sent events, each with its topic; ends with an end event")
-        .query(multi_query)
+        .query(merged::<MessagesQuery, multi::Topics>)
         .ok(of::<Message>)
         .media("text/event-stream"),
     op("post", "/clusters/{c}/topics/{name}/copy", "Messages", "Copy records to another topic, of this or another cluster").body(of::<multi::CopyRequest>).ok(of::<multi::Copied>),
@@ -125,7 +125,7 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/group-lags", "Groups", "Lag per group and topic").ok(of::<HashMap<String, GroupLag>>),
     op("get", "/clusters/{c}/groups/{id}", "Groups", "Members, offsets and lag").ok(of::<GroupDetail>),
     op("delete", "/clusters/{c}/groups/{id}", "Groups", "Delete a group"),
-    op("post", "/clusters/{c}/groups/{id}/offsets", "Groups", "Reset offsets; answers the new offset per partition").body(of::<admin::Reset>).ok(of::<BTreeMap<i32, i64>>),
+    op("post", "/clusters/{c}/groups/{id}/offsets", "Groups", "Reset offsets, or with dryRun only preview; answers the new offset per partition").body(of::<admin::Reset>).ok(of::<BTreeMap<i32, i64>>),
     op("delete", "/clusters/{c}/groups/{id}/offsets", "Groups", "Delete a group's offsets for a topic").query(inline::<admin::OfTopic>),
     op("get", "/clusters/{c}/groups/{id}/config", "Groups", "A group's configuration").ok(of::<Vec<ConfigEntry>>),
     op("patch", "/clusters/{c}/groups/{id}/config", "Groups", "Set configuration values; null resets one").body(of::<Changes>),
@@ -154,7 +154,13 @@ const OPS: &[Op] = &[
     op("post", "/clusters/{c}/quotas", "Security", "Set or remove a client quota").body(of::<QuotaChange>),
     op("get", "/clusters/{c}/transactions", "Transactions", "Transactional ids and their state").ok(of::<Vec<Transaction>>),
     op("get", "/clusters/{c}/transactions/{id}", "Transactions", "One transaction: producer, timeout, partitions").ok(of::<TransactionDetail>),
-    op("get", "/clusters/{c}/schemas", "Schemas", "A page of subjects, each at its latest version").query(inline::<ListQuery>).ok(of::<Page<SchemaVersion>>),
+    op("get", "/clusters/{c}/schemas", "Schemas", "A page of subjects, each at its latest version").query(merged::<ListQuery, schemas::InContext>).ok(of::<Page<SchemaVersion>>),
+    op("get", "/clusters/{c}/schema-contexts", "Schemas", "Context names; . is the default").ok(of::<Vec<String>>),
+    op("post", "/clusters/{c}/acl-sync", "Security", "Create the listed ACL bindings that are missing, and optionally delete the rest").body(of::<admin::AclSync>).ok(of::<admin::AclPlan>),
+    op("get", "/clusters/{c}/ksql/objects", "ksqlDB", "Streams, tables and running queries").ok(of::<ksql::Objects>),
+    op("get", "/clusters/{c}/connect/{connect}/plugins/{class}/config", "Connect", "The settings a connector plugin defines").ok(of::<Vec<connect::Setting>>),
+    op("get", "/clusters/{c}/connect/{connect}/connectors/{name}/offsets", "Connect", "A connector's offsets").ok(of::<connect::doc::Offsets>),
+    op("delete", "/clusters/{c}/connect/{connect}/connectors/{name}/offsets", "Connect", "Reset a stopped connector's offsets"),
     op("get", "/clusters/{c}/schemas/{subject}", "Schemas", "A subject's versions and compatibility").ok(of::<schemas::Detail>),
     op("post", "/clusters/{c}/schemas/{subject}", "Schemas", "Register a version").body(of::<NewSchema>).ok(of::<schemas::Registered>),
     op("delete", "/clusters/{c}/schemas/{subject}", "Schemas", "Delete a subject").query(inline::<schemas::Delete>),
@@ -173,7 +179,7 @@ const OPS: &[Op] = &[
     op("delete", "/clusters/{c}/connect/{connect}/connectors/{name}", "Connect", "Delete a connector"),
     op("put", "/clusters/{c}/connect/{connect}/connectors/{name}/config", "Connect", "Replace a connector's config; a masked value keeps what is stored").body(of::<BTreeMap<String, String>>),
     op("post", "/clusters/{c}/connect/{connect}/connectors/{name}/tasks/{task}/restart", "Connect", "Restart one task"),
-    op("post", "/clusters/{c}/connect/{connect}/connectors/{name}/{action}", "Connect", "pause, resume, stop or restart a connector"),
+    op("post", "/clusters/{c}/connect/{connect}/connectors/{name}/{action}", "Connect", "pause, resume, stop, restart or restart-failed (only the failed connector and tasks)"),
     op("get", "/clusters/{c}/ksql", "ksqlDB", "Server info").ok(of::<ksql::Info>),
     op("post", "/clusters/{c}/ksql", "ksqlDB", "Run a statement or a query").body(of::<ksql::Body>).ok(of::<ksql::Reply>),
 ];

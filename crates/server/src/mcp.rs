@@ -185,7 +185,7 @@ async fn call(s: &Arc<AppState>, a: &Access, name: &str, args: &Value) -> Result
             let cursor = done.as_ref().map(|d| d.cursor.iter().map(|(p, o)| format!("{p}:{o}")).collect::<Vec<_>>().join(","));
             json!({ "messages": messages, "more": done.as_ref().is_some_and(|d| d.more), "cursor": cursor, "partial": done.is_some_and(|d| d.partial) })
         }
-        "list_schemas" => value(api::schemas::list(st(), a.clone(), Path(c()?), Query(arg(args)?)).await?),
+        "list_schemas" => value(api::schemas::list(st(), a.clone(), Path(c()?), Query(arg(args)?), Query(arg(args)?)).await?),
         "get_schema" => value(api::schemas::detail(st(), a.clone(), Path((c()?, text(args, "subject")?))).await?),
         other => return Err(ApiError::bad_request(format!("unknown tool {other}"))),
     })

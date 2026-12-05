@@ -1,9 +1,9 @@
 import { useParams } from '@solidjs/router';
-import { createSignal, For, Show } from 'solid-js';
-import { enc, post } from '../api';
+import { createMemo, createSignal, For, Show } from 'solid-js';
+import { enc, get, post } from '../api';
 import { Code, CodeInput } from '../code';
-import type { KsqlResult as Result } from '../api.gen';
-import { Empty, Mark, Notice, num, Page, useTask } from '../ui';
+import type { KsqlObjects, KsqlResult as Result } from '../api.gen';
+import { Confirm, Empty, Load, Mark, Notice, num, Page, Tabs, useReload, useTask } from '../ui';
 
 
 const cell = (v: unknown) => (v == null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v));
@@ -25,6 +25,48 @@ function Statement(props: { s: Record<string, unknown> }) {
   );
 }
 
+const LISTS = {
+  streams: { columns: ['name', 'topic', 'keyFormat', 'valueFormat', 'isWindowed'], empty: 'No streams. CREATE STREAM makes one.' },
+  tables: { columns: ['name', 'topic', 'keyFormat', 'valueFormat', 'isWindowed'], empty: 'No tables. CREATE TABLE makes one.' },
+  queries: { columns: ['id', 'queryType', 'state', 'sinks', 'queryString'], empty: 'No running queries.' },
+};
+
+/** What the server has: streams, tables, or the queries that keep running. */
+function Objects(props: { c: string; kind: keyof typeof LISTS }) {
+  const [version, reload] = useReload();
+  const objects = createMemo(() => (version(), get<KsqlObjects>(`/clusters/${enc(props.c)}/ksql/objects`)));
+  const [ending, setEnding] = createSignal<string>();
+  const list = () => LISTS[props.kind];
+  return (
+    <Load>
+      <Show when={ending()}>
+        {(id) => (
+          <Confirm title="Terminate query" action="Terminate" onClose={() => setEnding(undefined)} onConfirm={() => post(`/clusters/${enc(props.c)}/ksql`, { ksql: `TERMINATE ${id()};` }).then(reload)}>
+            <div>Stops <span class="mono">{id()}</span>. What it has written stays in its sink topic.</div>
+          </Confirm>
+        )}
+      </Show>
+      <Show when={objects()[props.kind].length} fallback={<Empty>{list().empty}</Empty>}>
+        <table>
+          <thead><tr><For each={list().columns}>{(k) => <th>{k}</th>}</For><Show when={props.kind === 'queries'}><th /></Show></tr></thead>
+          <tbody>
+            <For each={objects()[props.kind]}>
+              {(r) => (
+                <tr>
+                  <For each={list().columns}>
+                    {(k) => <td class={['mono', { clip: k === 'queryString' }]} style={k === 'queryString' ? { 'max-width': '480px' } : undefined} title={k === 'queryString' ? cell(r[k]) : undefined}>{k === 'topic' && r[k] ? <a href={`/c/${enc(props.c)}/topics/${enc(String(r[k]))}`}>{cell(r[k])}</a> : cell(r[k])}</td>}
+                  </For>
+                  <Show when={props.kind === 'queries'}><td><button onClick={() => setEnding(String(r.id))}>Terminate</button></td></Show>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </Show>
+    </Load>
+  );
+}
+
 export function Ksql() {
   const params = useParams();
   const [sql, setSql] = createSignal('SHOW STREAMS;');
@@ -37,6 +79,9 @@ export function Ksql() {
   };
   return (
     <Page crumbs={params.c} title="ksqlDB">
+      <Tabs base={`/c/${enc(params.c!)}/ksql`} items={[['', 'Editor'], ['streams', 'Streams'], ['tables', 'Tables'], ['queries', 'Queries']]} />
+      <Show when={params.tab}><Objects c={params.c!} kind={params.tab as keyof typeof LISTS} /></Show>
+      <Show when={!params.tab}>
       <form onSubmit={(e) => (e.preventDefault(), run())}>
         <CodeInput label="Statement" lang="sql" rows={8} required value={sql()} onInput={setSql} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && run()} />
         <div class="row" style={{ 'margin-top': '8px' }}>
@@ -60,6 +105,7 @@ export function Ksql() {
             </Show>
           </>
         )}
+      </Show>
       </Show>
     </Page>
   );

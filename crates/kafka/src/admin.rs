@@ -251,7 +251,8 @@ pub trait Admin: Send + Sync {
     async fn reassign(&self, topic: &str, partition: i32, replicas: Option<Vec<i32>>) -> Result<()>;
     async fn elect_preferred_leader(&self, topic: &str, partition: i32) -> Result<()>;
     /// Empty `partitions` means all of the topic's. The group must have no active members.
-    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>>;
+    /// `dry_run` only answers where each partition would land.
+    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo, dry_run: bool) -> Result<BTreeMap<i32, i64>>;
     /// Forgets the group's offsets for the topic. Kafka refuses while the group still reads it.
     async fn delete_group_offsets(&self, group: &str, topic: &str) -> Result<()>;
     async fn delete_group(&self, id: &str) -> Result<()>;
@@ -513,7 +514,7 @@ impl Admin for KrafkaBackend {
         all(self.admin.elect_leaders(ElectionType::Preferred, tps, Default::default()).await.map_err(refused)?).map(drop)
     }
 
-    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>> {
+    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo, dry_run: bool) -> Result<BTreeMap<i32, i64>> {
         use crate::KafkaBackend;
         let t = self.topics(&[topic.to_string()]).await?.pop().ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
         let bounds: BTreeMap<i32, (i64, i64)> =
@@ -552,6 +553,9 @@ impl Admin for KrafkaBackend {
         }
         if target.is_empty() {
             return Err(Error::Invalid("no partition to reset".into()));
+        }
+        if dry_run {
+            return Ok(target);
         }
         let offsets = target.iter().map(|(p, o)| (TopicPartition::new(topic, *p), *o));
         if share {

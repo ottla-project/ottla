@@ -95,7 +95,8 @@ export function Schemas() {
   };
   const base = () => `/clusters/${enc(params.c!)}`;
   const [version, reload] = useReload();
-  const subjects = createMemo(() => (version(), get<Paged<SchemaVersion>>(base() + '/schemas', { q: sp().get('q') ?? '', page: page(), size: SIZE })));
+  const subjects = createMemo(() => (version(), get<Paged<SchemaVersion>>(base() + '/schemas', { q: sp().get('q') ?? '', page: page(), size: SIZE, context: sp().get('context') ?? undefined })));
+  const contexts = createMemo(() => get<string[]>(base() + '/schema-contexts'));
   const level = createMemo(() => (version(), get<string>(base() + '/schema-compatibility')));
   const [creating, setCreating] = createSignal(false);
   const task = useTask();
@@ -111,6 +112,13 @@ export function Schemas() {
       </Show>
       <div class="row">
         <input type="search" placeholder="Search subject" aria-label="Search subject" style={{ width: '260px' }} value={sp().get('q') ?? ''} onInput={(e) => search(e.currentTarget.value)} />
+        <Load>
+          <Show when={contexts().length > 1}>
+            <select aria-label="Context" value={sp().get('context') ?? '.'} onChange={(e) => setSp({ context: e.currentTarget.value === '.' ? undefined : e.currentTarget.value, page: undefined })}>
+              <For each={contexts()}>{(x) => <option value={x}>{x === '.' ? 'Default context' : 'Context ' + x}</option>}</For>
+            </select>
+          </Show>
+        </Load>
         <span class="grow" />
         <Load>
           <label class="check">
@@ -155,6 +163,7 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
   const [shown, setShown] = createSignal<number>();
   const [against, setAgainst] = createSignal<number>();
   const [dialog, setDialog] = createSignal<'new' | 'delete' | 'version'>();
+  const [permanent, setPermanent] = createSignal(false);
   const task = useTask();
   const by = (v: number | undefined) => props.d.versions.find((x) => x.version === v);
   const current = () => by(shown()) ?? latest();
@@ -194,8 +203,9 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
         </Confirm>
       </Show>
       <Show when={dialog() === 'delete'}>
-        <Confirm title="Delete subject" expect={props.d.subject} action="Delete" onClose={close} onConfirm={() => del(props.path + '?permanent=true').then(props.onGone)}>
-          <div>Deletes every version of the subject, permanently.</div>
+        <Confirm title="Delete subject" expect={props.d.subject} action="Delete" onClose={close} onConfirm={() => del(props.path + (permanent() ? '?permanent=true' : '')).then(props.onGone)}>
+          <div>{permanent() ? 'Deletes every version of the subject for good.' : 'Soft-deletes every version: the subject leaves the lists, its schema IDs still resolve, and registering it again brings it back.'}</div>
+          <label class="check"><input type="checkbox" checked={permanent()} onChange={(e) => setPermanent(e.currentTarget.checked)} />Delete permanently</label>
         </Confirm>
       </Show>
       <Show when={current().references.length}>

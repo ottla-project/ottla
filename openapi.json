@@ -3311,7 +3311,7 @@
         "tags": [
           "Groups"
         ],
-        "summary": "Reset offsets; answers the new offset per partition",
+        "summary": "Reset offsets, or with dryRun only preview; answers the new offset per partition",
         "parameters": [
           {
             "name": "c",
@@ -4937,6 +4937,18 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "context",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "A context name such as `.staging`; the default context when absent."
           }
         ],
         "responses": {
@@ -4967,6 +4979,349 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/schema-contexts": {
+      "get": {
+        "tags": [
+          "Schemas"
+        ],
+        "summary": "Context names; . is the default",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/acl-sync": {
+      "post": {
+        "tags": [
+          "Security"
+        ],
+        "summary": "Create the listed ACL bindings that are missing, and optionally delete the rest",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AclPlan"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AclSync"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/ksql/objects": {
+      "get": {
+        "tags": [
+          "ksqlDB"
+        ],
+        "summary": "Streams, tables and running queries",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KsqlObjects"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/plugins/{class}/config": {
+      "get": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "The settings a connector plugin defines",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "class",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PluginSetting"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/connect/{connect}/connectors/{name}/offsets": {
+      "get": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "A connector's offsets",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorOffsets"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Connect"
+        ],
+        "summary": "Reset a stopped connector's offsets",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "connect",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
           }
         }
       }
@@ -6033,7 +6388,7 @@
         "tags": [
           "Connect"
         ],
-        "summary": "pause, resume, stop or restart a connector",
+        "summary": "pause, resume, stop, restart or restart-failed (only the failed connector and tasks)",
         "parameters": [
           {
             "name": "c",
@@ -6235,6 +6590,55 @@
           "permission"
         ],
         "description": "Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`."
+      },
+      "AclPlan": {
+        "type": "object",
+        "properties": {
+          "create": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acl"
+            }
+          },
+          "delete": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acl"
+            }
+          },
+          "applied": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "create",
+          "delete",
+          "applied"
+        ]
+      },
+      "AclSync": {
+        "type": "object",
+        "properties": {
+          "acls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acl"
+            }
+          },
+          "delete": {
+            "type": "boolean",
+            "description": "Also delete the bindings the list does not have.",
+            "default": false
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Only answer what would change.",
+            "default": false
+          }
+        },
+        "required": [
+          "acls"
+        ]
       },
       "ActiveProducer": {
         "type": "object",
@@ -6896,6 +7300,41 @@
           "errors"
         ]
       },
+      "ConnectorOffset": {
+        "type": "object",
+        "properties": {
+          "partition": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Source: what the connector calls a partition. Sink: `kafka_topic` and `kafka_partition`."
+          },
+          "offset": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "partition",
+          "offset"
+        ]
+      },
+      "ConnectorOffsets": {
+        "type": "object",
+        "properties": {
+          "offsets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorOffset"
+            }
+          }
+        },
+        "required": [
+          "offsets"
+        ]
+      },
       "ConnectorPlugin": {
         "type": "object",
         "properties": {
@@ -7520,6 +7959,39 @@
         ],
         "description": "ksqlDB's `/info`, passed through; this only describes it."
       },
+      "KsqlObjects": {
+        "type": "object",
+        "properties": {
+          "streams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "As ksqlDB lists them: `name`, `topic`, `keyFormat`, `valueFormat`, `isWindowed`."
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "`id`, `queryString`, `sinks`, `queryType`, `state`."
+          }
+        },
+        "required": [
+          "streams",
+          "tables",
+          "queries"
+        ]
+      },
       "KsqlResult": {
         "type": "object",
         "properties": {
@@ -7982,6 +8454,11 @@
               "format": "int32"
             },
             "default": []
+          },
+          "dryRun": {
+            "type": "boolean",
+            "description": "Only answer where each partition would land.",
+            "default": false
           }
         },
         "required": [
@@ -8359,6 +8836,63 @@
           "partition",
           "current",
           "replicas"
+        ]
+      },
+      "PluginSetting": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "STRING, INT, LONG, BOOLEAN, LIST, CLASS, PASSWORD, ..."
+          },
+          "required": {
+            "type": "boolean",
+            "default": false
+          },
+          "defaultValue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "importance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "HIGH, MEDIUM or LOW"
+          },
+          "documentation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "required",
+          "defaultValue",
+          "importance",
+          "documentation",
+          "group",
+          "displayName"
         ]
       },
       "Point": {

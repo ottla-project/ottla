@@ -173,8 +173,8 @@ impl<B: KafkaBackend> Admin for Cached<B> {
         self.inner.elect_preferred_leader(topic, partition).await
     }
 
-    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo) -> Result<BTreeMap<i32, i64>> {
-        let r = self.inner.reset_offsets(group, topic, partitions, to).await;
+    async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo, dry_run: bool) -> Result<BTreeMap<i32, i64>> {
+        let r = self.inner.reset_offsets(group, topic, partitions, to, dry_run).await;
         self.group_lags.clear().await;
         r
     }

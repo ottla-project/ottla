@@ -12,11 +12,22 @@ use crate::rbac::{Action, Resource};
 type Done = Result<(), ApiError>;
 
 /// Subjects by name, each with its latest version; only the requested page is fetched.
-pub async fn list(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<ListQuery>) -> R<Page<SchemaVersion>> {
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct InContext {
+    /// A context name such as `.staging`; the default context when absent.
+    context: Option<String>,
+}
+
+pub async fn contexts(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<String>> {
+    a.cluster(&c)?;
+    Ok(Json(s.registry(&c)?.client.contexts().await))
+}
+
+pub async fn list(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<ListQuery>, Query(x): Query<InContext>) -> R<Page<SchemaVersion>> {
     a.cluster(&c)?;
     let r = s.registry(&c)?;
     let needle = q.q.to_lowercase();
-    let mut subjects = r.client.subjects().await?;
+    let mut subjects = r.client.subjects(x.context.as_deref()).await?;
     subjects.retain(|n| n.to_lowercase().contains(&needle) && a.allowed(&c, Resource::Schema, Action::View, n));
     subjects.sort();
     let total = subjects.len();

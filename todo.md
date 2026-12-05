@@ -100,23 +100,23 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [ ] WASM serde로 발행: 지금은 읽기 전용
 
 #### 컨슈머 그룹
-- [ ] 오프셋 리셋 미리 보기(dry run) (StreamsHub, kaskade)
-- [ ] 멤버 내보내기 (Conduktor "manage group membership" — 범위 확인 필요)
+- [x] 오프셋 리셋 미리 보기(dry run) (StreamsHub, kaskade) — Reset offsets 탭의 Preview, API `dryRun`
+- [x] 멤버 내보내기 (Conduktor "manage group membership" — 범위 확인 필요) — Members 탭 Export CSV (멤버 강제 제거는 아님)
 
 #### 스키마
-- [ ] 스키마 컨텍스트 (Redpanda)
-- [ ] 소프트 삭제 선택: 지금은 항상 영구 삭제 (Redpanda)
+- [x] 스키마 컨텍스트 (Redpanda) — 컨텍스트가 둘 이상이면 목록에 선택 상자, `GET /schema-contexts`. 기본 컨텍스트만 있는 레지스트리로만 확인
+- [x] 소프트 삭제 선택: 지금은 항상 영구 삭제 (Redpanda) — Delete subject에 Delete permanently 체크(기본은 소프트 삭제)
 
 #### Kafka Connect·ksqlDB
-- [ ] 커넥터 오프셋 조회·리셋 (Kafbat)
-- [ ] 실패한 태스크만 재시작 (Kafbat)
-- [ ] 커넥터 설정 폼: 플러그인의 설정 정의로 입력란 생성 (Redpanda)
-- [ ] ksqlDB 스트림·테이블·쿼리 목록 화면: 지금은 문장 실행만 (Kafbat, AKHQ)
+- [x] 커넥터 오프셋 조회·리셋 (Kafbat) — Offsets 탭; 리셋은 STOPPED일 때만
+- [x] 실패한 태스크만 재시작 (Kafbat) — Restart failed (`onlyFailed=true`)
+- [x] 커넥터 설정 폼: 플러그인의 설정 정의로 입력란 생성 (Redpanda) — Create connector에서 플러그인을 고르면 필수·HIGH 설정 입력란, JSON과 양방향
+- [x] ksqlDB 스트림·테이블·쿼리 목록 화면: 지금은 문장 실행만 (Kafbat, AKHQ) — Streams·Tables·Queries 탭, 쿼리 Terminate
 
 #### ACL·사용자
-- [ ] ACL 묶음 생성: 컨슈머·프로듀서·Streams 앱용 (Kafbat)
-- [ ] ACL CSV 내보내기·동기화 (Kafbat)
-- [ ] 주체(서비스 계정)별 ACL 보기 (Redpanda, Conduktor)
+- [x] ACL 묶음 생성: 컨슈머·프로듀서·Streams 앱용 (Kafbat) — Create for a client…: 컨슈머·프로듀서·Streams
+- [x] ACL CSV 내보내기·동기화 (Kafbat) — Sync from CSV…: 변경 미리 보기 후 적용, 파일에 없는 바인딩 삭제는 선택. `POST /acl-sync`
+- [x] 주체(서비스 계정)별 ACL 보기 (Redpanda, Conduktor) — ACLs의 Principals 탭
 
 #### 클러스터·브로커
 - [x] 브로커별 파티션·리더 쏠림(skew) (Kafbat) — Brokers 목록의 Replicas·Leaders 열 (`GET .../broker-load`)
