@@ -26,7 +26,7 @@ fn endpoint(e: &ottla_integr::Endpoint) -> EndpointSettings {
 
 #[derive(Serialize, Clone, schemars::JsonSchema)]
 pub struct SaslSettings {
-    /// plain, scram-sha-256, scram-sha-512, oauthbearer or aws-msk-iam
+    /// plain, scram-sha-256, scram-sha-512, oauthbearer, aws-msk-iam, gcp-iam or azure-iam
     mechanism: String,
     username: Option<String>,
     region: Option<String>,
@@ -73,6 +73,8 @@ pub fn cluster(c: &ClusterConfig) -> ClusterSettings {
             Sasl::ScramSha512 { username, .. } => sasl("scram-sha-512", Some(username), None),
             Sasl::Oauthbearer { .. } => sasl("oauthbearer", None, None),
             Sasl::AwsMskIam { region, .. } => sasl("aws-msk-iam", None, Some(region.clone())),
+            Sasl::GcpIam { .. } => sasl("gcp-iam", None, None),
+            Sasl::AzureIam { .. } => sasl("azure-iam", None, None),
         }),
         tls: c.security.tls.is_some(),
         message_bytes_per_sec: c.message_bytes_per_sec,

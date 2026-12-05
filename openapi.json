@@ -11244,7 +11244,7 @@
         "properties": {
           "mechanism": {
             "type": "string",
-            "description": "plain, scram-sha-256, scram-sha-512, oauthbearer or aws-msk-iam"
+            "description": "plain, scram-sha-256, scram-sha-512, oauthbearer, aws-msk-iam, gcp-iam or azure-iam"
           },
           "username": {
             "type": [

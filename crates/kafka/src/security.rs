@@ -3,6 +3,10 @@
 use krafka::auth::{AuthConfig, AwsMskIamCredentials, OAuthBearerToken, TlsConfig};
 use serde::Deserialize;
 
+use std::sync::Arc;
+
+use crate::cloud::{Source, Tokens};
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Security {
     pub sasl: Option<Sasl>,
@@ -40,6 +44,20 @@ pub enum Sasl {
         region: String,
         access_key_id: Option<String>,
         secret_access_key: Option<String>,
+    },
+    /// Google Cloud Managed Service for Apache Kafka. The identity is the machine's or pod's (metadata server),
+    /// or a service account key: `credentials_file`, or `GOOGLE_APPLICATION_CREDENTIALS`. Always over TLS.
+    GcpIam {
+        credentials_file: Option<String>,
+    },
+    /// Azure Event Hubs with Microsoft Entra ID; `scope` is `https://<namespace>.servicebus.windows.net/.default`.
+    /// An app registration (`tenant_id`, `client_id`, `client_secret`), workload identity (`AZURE_TENANT_ID`,
+    /// `AZURE_CLIENT_ID`, `AZURE_FEDERATED_TOKEN_FILE`), or else a managed identity. Always over TLS.
+    AzureIam {
+        scope: String,
+        tenant_id: Option<String>,
+        client_id: Option<String>,
+        client_secret: Option<String>,
     },
 }
 
@@ -86,6 +104,16 @@ async fn token_from(file: Option<String>, command: Option<String>) -> krafka::Re
     Ok(OAuthBearerToken::new(text.trim()))
 }
 
+/// OAUTHBEARER with tokens from a cloud's IAM, which is only offered over TLS.
+fn cloud(source: Source, tls: Option<TlsConfig>) -> AuthConfig {
+    let tokens = Arc::new(Tokens::new(source));
+    let provider = move || {
+        let tokens = tokens.clone();
+        async move { tokens.token().await.map(OAuthBearerToken::new).map_err(krafka::KrafkaError::auth) }
+    };
+    AuthConfig::sasl_oauthbearer_provider(provider).with_tls(tls.unwrap_or_else(|| TlsConfig::new().with_native_roots()))
+}
+
 impl Security {
     pub fn auth(&self) -> Result<AuthConfig, String> {
         let tls = self.tls.as_ref().map(Tls::config).transpose()?;
@@ -110,6 +138,13 @@ impl Security {
                 };
                 // MSK IAM is only offered over TLS.
                 return Ok(iam.with_tls(tls.unwrap_or_else(|| TlsConfig::new().with_native_roots())));
+            }
+            Some(Sasl::GcpIam { credentials_file }) => return Ok(cloud(Source::Gcp { credentials_file }, tls)),
+            Some(Sasl::AzureIam { scope, tenant_id, client_id, client_secret }) => {
+                if client_secret.is_some() && (tenant_id.is_none() || client_id.is_none()) {
+                    return Err("sasl: client_secret needs tenant_id and client_id".into());
+                }
+                return Ok(cloud(Source::Azure { scope, tenant_id, client_id, client_secret }, tls));
             }
         };
         Ok(match tls {
@@ -139,6 +174,10 @@ mod tests {
         assert_eq!(parse(&format!(r#"{{"sasl":{scram},"tls":{{"insecure":true}}}}"#)).unwrap().security_protocol(), &SecurityProtocol::SaslSsl);
         let iam = parse(r#"{"sasl":{"mechanism":"aws-msk-iam","region":"us-east-1"}}"#).unwrap();
         assert_eq!((iam.security_protocol(), iam.sasl_mechanism()), (&SecurityProtocol::SaslSsl, Some(&SaslMechanism::AwsMskIam)));
+        for cloud in [r#"{"mechanism":"gcp-iam"}"#, r#"{"mechanism":"azure-iam","scope":"https://ns.servicebus.windows.net/.default"}"#] {
+            let a = parse(&format!(r#"{{"sasl":{cloud}}}"#)).unwrap();
+            assert_eq!((a.security_protocol(), a.sasl_mechanism()), (&SecurityProtocol::SaslSsl, Some(&SaslMechanism::OAuthBearer)));
+        }
     }
 
     #[test]
@@ -147,5 +186,6 @@ mod tests {
         assert!(parse(r#"{"sasl":{"mechanism":"oauthbearer"}}"#).is_err());
         assert!(parse(r#"{"sasl":{"mechanism":"oauthbearer","token":"t","token_file":"f"}}"#).is_err());
         assert!(parse(r#"{"sasl":{"mechanism":"plain","username":"u"}}"#).is_err());
+        assert!(parse(r#"{"sasl":{"mechanism":"azure-iam","scope":"s","client_secret":"x"}}"#).is_err());
     }
 }

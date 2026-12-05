@@ -139,7 +139,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses) — 권한이 없어 거부된 변경(403)을 화면에서 요청 → Change requests에서 다른 사람이 승인하면 승인자 권한으로 그 API 호출을 재실행. 본인 요청은 승인 불가. 메모리에만 보관(재시작 시 사라짐), 알림 없음
 - [x] 기한 있는 임시 권한 (Kpow) — `[[roles]] expires = "…Z"`
 - [x] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor) — Audit log: 메모리의 최근 5,000건, 검색·거부만 보기·CSV. 재시작하면 비워짐
-- [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat) — 미구현: 각 클라우드 계정 없이는 확인 불가. `token_command` 우회 유지
+- [x] GCP·Azure IAM 전용 설정 (Kafbat) — `sasl = { mechanism = "gcp-iam" }`(메타데이터 서버 또는 서비스 계정 키), `"azure-iam"`(앱 등록·워크로드 ID·관리 ID). 토큰은 만료 직전까지 재사용. 각 토큰 엔드포인트를 흉내 낸 서버로 요청 모양·서명을 확인, 실제 GCP·Azure 브로커로는 미확인
 
 #### 운영·배포
 - [x] 하위 경로(base path)에서 제공 (Kafbat, AKHQ) — `base_path = "/ottla"`: 서버 전체가 그 아래로 옮겨지고(`/healthz`는 루트에도), 화면은 `<base>`에서 접두사를 읽어 링크·API·이동에 붙임. e2e로 확인. 바꾸려면 재시작

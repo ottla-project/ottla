@@ -2,6 +2,7 @@
 
 pub mod admin;
 mod cache;
+mod cloud;
 mod emit;
 mod krafka_backend;
 pub mod model;
