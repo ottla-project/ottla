@@ -5,6 +5,8 @@ export const PORT = 8089;
 /** A second server, under a base path. */
 export const BASE_PORT = 8087;
 export const BASE_PATH = '/kafka/ui';
+/** The stand-in for Cruise Control that serve.mjs runs. */
+export const CRUISE_PORT = 8086;
 export const USER = 'admin';
 export const PASSWORD = 'secret';
 export const CLUSTER = 'local';

@@ -22,6 +22,7 @@ pub(crate) mod admin;
 mod analysis;
 pub(crate) mod cluster;
 mod connect;
+mod cruise;
 mod export;
 mod ksql;
 mod multi;
@@ -71,6 +72,10 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/groups/{id}", get(group).delete(admin::delete_group))
         .route("/clusters/{c}/groups/{id}/offsets", post(admin::reset_offsets).delete(admin::delete_group_offsets))
         .route("/clusters/{c}/groups/{id}/config", get(admin::group_config).patch(admin::alter_group_config))
+        .route("/clusters/{c}/cruise-control/state", get(cruise::state))
+        .route("/clusters/{c}/cruise-control/tasks", get(cruise::tasks))
+        .route("/clusters/{c}/cruise-control/rebalance", post(cruise::rebalance))
+        .route("/clusters/{c}/cruise-control/stop", post(cruise::stop))
         .route("/clusters/{c}/client-metrics", get(admin::client_metrics))
         .route("/clusters/{c}/client-metrics/{name}/config", get(admin::client_metrics_config).patch(admin::alter_client_metrics))
         .route("/clusters/{c}/group-lags", get(admin::group_lags))
@@ -155,6 +160,7 @@ pub(crate) struct ClusterRef {
     schema_registry: bool,
     connect: bool,
     ksql: bool,
+    cruise_control: bool,
     /// Takes no changes.
     read_only: bool,
 }
@@ -169,6 +175,7 @@ pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
                 schema_registry: c.schema_registry.is_some(),
                 connect: !c.connect.is_empty(),
                 ksql: c.ksql.is_some(),
+                cruise_control: c.cruise_control.is_some(),
                 read_only: c.read_only,
             })
             .collect(),

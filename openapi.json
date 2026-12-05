@@ -3690,6 +3690,200 @@
         }
       }
     },
+    "/clusters/{c}/cruise-control/state": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "What Cruise Control is doing",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/cruise-control/tasks": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "Recent requests to Cruise Control",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/cruise-control/rebalance": {
+      "post": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "The moves that would balance the cluster; makes them unless dryRun",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rebalance"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/cruise-control/stop": {
+      "post": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "Stop the rebalance in progress",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/client-metrics": {
       "get": {
         "tags": [
@@ -8360,6 +8554,9 @@
           "ksql": {
             "type": "boolean"
           },
+          "cruiseControl": {
+            "type": "boolean"
+          },
           "readOnly": {
             "type": "boolean",
             "description": "Takes no changes."
@@ -8371,6 +8568,7 @@
           "schemaRegistry",
           "connect",
           "ksql",
+          "cruiseControl",
           "readOnly"
         ]
       },
@@ -10851,6 +11049,26 @@
           "adding",
           "removing"
         ]
+      },
+      "Rebalance": {
+        "type": "object",
+        "properties": {
+          "dryRun": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Only answer what would move. True unless said otherwise."
+          },
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Goals to balance for, in priority order; Cruise Control's defaults when empty.",
+            "default": []
+          }
+        }
       },
       "Reference": {
         "type": "object",

@@ -1,9 +1,9 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { type BrokerLoad, type BrokerMetrics, enc, type Feature, get, type LogDir, type Overview, post, patch, type Quorum, type QuorumMember, type Reassignment } from '../api';
+import { type BrokerLoad, type BrokerMetrics, type ClusterRef, enc, type Feature, get, type LogDir, type Overview, post, patch, type Quorum, type QuorumMember, type Reassignment } from '../api';
 import { PlanDrawer } from './plan';
 import { ConfigTable } from '../config';
-import { bytes, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
   const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
@@ -280,6 +280,77 @@ function Features(props: { c: string }) {
   );
 }
 
+type Json = Record<string, any>;
+
+/** Cruise Control: what a rebalance would move, and starting or stopping one. */
+function Rebalance(props: { c: string }) {
+  const base = () => `/clusters/${enc(props.c)}/cruise-control`;
+  const [version, reload] = useReload();
+  const state = createMemo(() => (version(), get<Json>(base() + '/state')));
+  const tasks = createMemo(() => (version(), get<Json>(base() + '/tasks').then((t) => (t.userTasks ?? []) as Json[], () => [] as Json[])));
+  const [plan, setPlan] = createSignal<Json>();
+  const [goals, setGoals] = createSignal('');
+  const [confirming, setConfirming] = createSignal(false);
+  const task = useTask();
+  const body = (dryRun: boolean) => ({ dryRun, goals: goals().split(',').map((g) => g.trim()).filter(Boolean) });
+  const preview = () => task.run(async () => void setPlan(await post<Json>(base() + '/rebalance', body(true))));
+  const busy = () => (state().ExecutorState?.state ?? 'NO_TASK_IN_PROGRESS') !== 'NO_TASK_IN_PROGRESS';
+  return (
+    <>
+      <Load>
+        <div class="stats">
+          <Stat label="Monitor" value={state().MonitorState?.state ?? '–'} />
+          <Stat label="Monitored partitions" value={state().MonitorState?.numTotalPartitions ? `${num(state().MonitorState.numValidPartitions)} / ${num(state().MonitorState.numTotalPartitions)}` : '–'} />
+          <Stat label="Executor" value={state().ExecutorState?.state ?? '–'} />
+          <Stat label="Proposal ready" value={state().AnalyzerState?.isProposalReady == null ? '–' : state().AnalyzerState.isProposalReady ? 'Yes' : 'No'} />
+        </div>
+        <div class="row">
+          <input type="text" class="mono" aria-label="Goals" placeholder="Goals, comma-separated; Cruise Control's defaults when empty" style={{ width: '460px' }} value={goals()} onInput={(e) => setGoals(e.currentTarget.value)} />
+          <button class="primary" disabled={task.busy()} onClick={preview}>{task.busy() ? 'Computing…' : 'Preview rebalance'}</button>
+          <Show when={busy()}><button disabled={task.busy()} onClick={() => task.run(() => post(base() + '/stop').then(reload))}>Stop execution</button></Show>
+          <span class="grow" />
+          <button onClick={reload}>Refresh</button>
+        </div>
+      </Load>
+      <Notice error={task.error()} />
+      <Show when={plan()}>
+        {(p) => (
+          <>
+            <h2>Proposal</h2>
+            <div class="stats">
+              <Stat label="Replica moves" value={num(p().summary?.numReplicaMovements ?? 0)} />
+              <Stat label="Leader moves" value={num(p().summary?.numLeaderMovements ?? 0)} />
+              <Stat label="Data to move" value={`${num(p().summary?.dataToMoveMB ?? 0)} MB`} />
+              <Stat label="Balancedness" value={`${Number(p().summary?.onDemandBalancednessScoreBefore ?? 0).toFixed(1)} → ${Number(p().summary?.onDemandBalancednessScoreAfter ?? 0).toFixed(1)}`} />
+            </div>
+            <Show when={(p().goalSummary ?? []).length}>
+              <table>
+                <thead><tr><th>Goal</th><th>Status</th></tr></thead>
+                <tbody><For each={p().goalSummary as Json[]}>{(g) => <tr><td class="mono">{g.goal}</td><td><Mark status={g.status === 'VIOLATED' ? 'danger' : g.status === 'FIXED' ? 'warning' : 'success'}>{g.status}</Mark></td></tr>}</For></tbody>
+              </table>
+            </Show>
+            <div class="row"><button class="danger" disabled={task.busy() || !(p().summary?.numReplicaMovements || p().summary?.numLeaderMovements)} onClick={() => setConfirming(true)}>Rebalance…</button></div>
+          </>
+        )}
+      </Show>
+      <Show when={confirming()}>
+        <Confirm title="Rebalance cluster" action="Rebalance" onClose={() => setConfirming(false)} onConfirm={() => post(base() + '/rebalance', body(false)).then(() => (setPlan(undefined), reload()))}>
+          <div>Cruise Control computes the moves again and starts making them. Moving replicas loads the brokers until it is done; Stop execution ends it early.</div>
+        </Confirm>
+      </Show>
+      <Load>
+        <Show when={tasks().length}>
+          <h2>Recent requests</h2>
+          <table>
+            <thead><tr><th>Started</th><th>Request</th><th>Status</th></tr></thead>
+            <tbody><For each={tasks().slice(0, 20)}>{(t) => <tr><td>{t.StartMs ? time(Number(t.StartMs)) : '–'}</td><td class="mono clip" style={{ 'max-width': '560px' }}>{t.RequestURL}</td><td>{t.Status}</td></tr>}</For></tbody>
+          </table>
+        </Show>
+      </Load>
+    </>
+  );
+}
+
 /** KIP-714 subscriptions: which client metrics the brokers ask clients to push, how often, and from whom. */
 function ClientMetrics(props: { c: string }) {
   const base = () => `/clusters/${enc(props.c)}/client-metrics`;
@@ -348,15 +419,18 @@ function ClientMetrics(props: { c: string }) {
 /** `/brokers`, `/brokers/~logdirs`, `/brokers/~reassignments`, `/brokers/~quorum`, `/brokers/~features` */
 export function Brokers() {
   const params = useParams();
+  // The Rebalance tab shows only where Cruise Control is configured.
+  const cruise = createMemo(() => get<ClusterRef[]>('/clusters').then((l) => !!l.find((x) => x.name === params.c)?.cruiseControl, () => false));
   return (
     <Page crumbs={params.c} title="Brokers">
-      <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments'], ['~quorum', 'KRaft quorum'], ['~features', 'Features'], ['~client-metrics', 'Client metrics']]} />
+      <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments'], ['~quorum', 'KRaft quorum'], ['~features', 'Features'], ['~client-metrics', 'Client metrics'], ...(cruise() ? [['~rebalance', 'Rebalance'] as [string, string]] : [])]} />
       <Show when={!params.tab}><List c={params.c!} /></Show>
       <Show when={params.tab === '~logdirs'}><LogDirs c={params.c!} /></Show>
       <Show when={params.tab === '~reassignments'}><Reassignments c={params.c!} /></Show>
       <Show when={params.tab === '~quorum'}><QuorumView c={params.c!} /></Show>
       <Show when={params.tab === '~features'}><Features c={params.c!} /></Show>
       <Show when={params.tab === '~client-metrics'}><ClientMetrics c={params.c!} /></Show>
+      <Show when={params.tab === '~rebalance'}><Rebalance c={params.c!} /></Show>
     </Page>
   );
 }

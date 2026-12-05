@@ -67,7 +67,11 @@ async fn main() -> anyhow::Result<()> {
     let app = match base {
         Some(base) => {
             let home = format!("{base}/");
-            Router::new().nest(&base, app).route(&home, axum::routing::get(web::serve)).route("/healthz", axum::routing::get(|| async { "ok" })).route("/", axum::routing::get(move || async move { axum::response::Redirect::temporary(&home) }))
+            Router::new()
+                .nest(&base, app)
+                .route(&home, axum::routing::get(web::serve))
+                .route("/healthz", axum::routing::get(|| async { "ok" }))
+                .route("/", axum::routing::get(move || async move { axum::response::Redirect::temporary(&home) }))
         }
         None => app,
     };

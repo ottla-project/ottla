@@ -37,7 +37,7 @@ export type ChangeRequest = { id: number; ts: number; user: string; cluster: str
 
 export type ClusterCheck = { name: string; error: string | null };
 
-export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; readOnly: boolean };
+export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; cruiseControl: boolean; readOnly: boolean };
 
 export type ClusterSettings = { name: string; bootstrap: string; sasl: SaslSettings | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: EndpointSettings | null; connect: ConnectSettings[]; ksql: EndpointSettings | null; metrics: ScrapeSettings | null };
 
@@ -208,6 +208,8 @@ export type QuotaChange = { entity: Record<string, string | null>; values: Recor
 export type Reassign = { topic: string; partition: number; replicas?: number[] | null };
 
 export type Reassignment = { topic: string; partition: number; replicas: number[]; adding: number[]; removing: number[] };
+
+export type Rebalance = { dryRun?: boolean | null; goals?: string[] };
 
 export type Reference = { name: string; subject: string; version: number };
 

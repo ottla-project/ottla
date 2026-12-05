@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
-use super::{admin, analysis, cluster, connect, ksql, multi, ops, produce, requests, schemas, search, settings, sql};
+use super::{admin, analysis, cluster, connect, cruise, ksql, multi, ops, produce, requests, schemas, search, settings, sql};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -132,6 +132,10 @@ const OPS: &[Op] = &[
     op("delete", "/clusters/{c}/groups/{id}", "Groups", "Delete a group"),
     op("post", "/clusters/{c}/groups/{id}/offsets", "Groups", "Reset offsets, or with dryRun only preview; answers the new offset per partition").body(of::<admin::Reset>).ok(of::<BTreeMap<i32, i64>>),
     op("delete", "/clusters/{c}/groups/{id}/offsets", "Groups", "Delete a group's offsets for a topic").query(inline::<admin::OfTopic>),
+    op("get", "/clusters/{c}/cruise-control/state", "Clusters", "What Cruise Control is doing").ok(of::<serde_json::Value>),
+    op("get", "/clusters/{c}/cruise-control/tasks", "Clusters", "Recent requests to Cruise Control").ok(of::<serde_json::Value>),
+    op("post", "/clusters/{c}/cruise-control/rebalance", "Clusters", "The moves that would balance the cluster; makes them unless dryRun").body(of::<cruise::Rebalance>).ok(of::<serde_json::Value>),
+    op("post", "/clusters/{c}/cruise-control/stop", "Clusters", "Stop the rebalance in progress").ok(of::<serde_json::Value>),
     op("get", "/clusters/{c}/client-metrics", "Clusters", "Names of the client-metrics subscriptions (KIP-714)").ok(of::<Vec<String>>),
     op("get", "/clusters/{c}/client-metrics/{name}/config", "Clusters", "A client-metrics subscription's configuration").ok(of::<Vec<ConfigEntry>>),
     op("patch", "/clusters/{c}/client-metrics/{name}/config", "Clusters", "Set a subscription's values; null resets one, and one with none left is gone").body(of::<Changes>),

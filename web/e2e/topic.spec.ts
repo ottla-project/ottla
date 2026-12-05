@@ -270,6 +270,23 @@ test('subscribe clients to metrics, see the subscription, delete it', async ({ p
   await expect(page.getByRole('button', { name })).toHaveCount(0);
 });
 
+test('preview a rebalance with Cruise Control, start it, stop it', async ({ page }) => {
+  await signIn(page, `/c/${CLUSTER}/brokers`);
+  await page.getByRole('link', { name: 'Rebalance' }).click();
+  await expect(page.locator('.stat', { hasText: 'Monitored partitions' })).toContainText('40 / 42');
+  await page.getByLabel('Goals').fill('RackAwareGoal, DiskUsageDistributionGoal');
+  await page.getByRole('button', { name: 'Preview rebalance' }).click();
+  await expect(page.locator('.stat', { hasText: 'Replica moves' })).toContainText('12');
+  await expect(page.locator('.stat', { hasText: 'Balancedness' })).toContainText('71.2 → 93.5');
+  await expect(page.getByRole('row', { name: /DiskUsageDistributionGoal/ })).toContainText('FIXED');
+  await page.getByRole('button', { name: 'Rebalance…' }).click();
+  await page.getByRole('alertdialog', { name: 'Rebalance cluster' }).getByRole('button', { name: 'Rebalance' }).click();
+  await expect(page.locator('.stat', { hasText: 'Executor' })).toContainText('IN_PROGRESS');
+  await page.getByRole('button', { name: 'Stop execution' }).click();
+  await expect(page.locator('.stat', { hasText: 'Executor' })).toContainText('NO_TASK_IN_PROGRESS');
+  await expect(page.getByRole('row', { name: /dryrun=true/ })).toContainText('Completed');
+});
+
 test('a topic that does not exist shows the error without its tabs or actions', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/topics/no-such-topic`);
   await expect(page.getByRole('alert')).toContainText('not found');

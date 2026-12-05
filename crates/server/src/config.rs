@@ -56,6 +56,8 @@ pub struct ClusterConfig {
     #[serde(default)]
     pub connect: Vec<ConnectConfig>,
     pub ksql: Option<ottla_integr::Endpoint>,
+    /// Cruise Control, for rebalancing: `cruise_control = { url = "..." }`.
+    pub cruise_control: Option<ottla_integr::Endpoint>,
     /// `.proto` files for the protobuf-file serde, `[[clusters.protobuf]]`.
     #[serde(default)]
     pub protobuf: Vec<ProtobufConfig>,
