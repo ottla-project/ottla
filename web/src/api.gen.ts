@@ -10,9 +10,15 @@ export type AclSync = { acls: Acl[]; delete?: boolean; dryRun?: boolean };
 /** A producer the partition leader still remembers. */
 export type ActiveProducer = { partition: number; producerId: number; producerEpoch: number; lastSequence: number; lastTimestamp: number | null; coordinatorEpoch: number; transactionStartOffset: number | null };
 
+export type AlertKind = "group_lag" | "under_replicated" | "offline_partitions" | "brokers_below";
+
+export type AlertRule = { name: string; cluster: string; kind: AlertKind; group: string | null; threshold: number; webhook: boolean; firing: Firing[] };
+
 export type Applied = { restartNeeded: boolean };
 
 export type Assignment = { topic: string; partitions: number[] };
+
+export type AuditEntry = { ts: number; user: string; cluster: string; resource: string; action: string; name: string; allowed: boolean };
 
 export type AuditSettings = { console: boolean; cluster: string | null; topic: string | null };
 
@@ -27,7 +33,7 @@ export type BrokerSummary = { broker: number; error: string | null; series: numb
 
 export type ClusterCheck = { name: string; error: string | null };
 
-export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean };
+export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; readOnly: boolean };
 
 export type ClusterSettings = { name: string; bootstrap: string; sasl: SaslSettings | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: EndpointSettings | null; connect: ConnectSettings[]; ksql: EndpointSettings | null; metrics: ScrapeSettings | null };
 
@@ -78,6 +84,10 @@ export type Feature = { name: string; minSupported: number | null; maxSupported:
 
 export type FilterText = { filter: string };
 
+export type Finding = { severity: string; check: string; topic: string; detail: string };
+
+export type Firing = { subject: string; value: number; since: number };
+
 export type Group = { id: string; groupType: string | null; state: string | null; coordinator: number };
 
 export type GroupDetail = { id: string; groupType: string | null; state: string | null; coordinator: number; assignor: string | null; membersKnown: boolean; members: GroupMember[]; offsets: GroupOffset[]; topology?: Topology | null };
@@ -91,6 +101,8 @@ export type GroupOffset = { topic: string; partition: number; offset: number | n
 export type Header = { key: string; value: string | null };
 
 export type HeaderInput = { key: string; value?: string | null };
+
+export type Health = { findings: Finding[]; topics: number; configsRead: number };
 
 export type History = { intervalSecs: number; samples: Sample[] };
 
@@ -116,7 +128,7 @@ export type LogDirReplica = { topic: string; partition: number; size: number; of
 
 export type Login = { username: string; password: string };
 
-export type Me = { authEnabled: boolean; user: string | null; oidc: boolean };
+export type Me = { authEnabled: boolean; user: string | null; oidc: boolean; proxy: boolean };
 
 /** A streams member's tasks, each named `<subtopology>_<partition>`. */
 export type MemberTasks = { active: string[]; standby: string[]; warmup: string[]; reconciled: boolean; topologyEpoch: number };

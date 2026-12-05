@@ -1,3 +1,4 @@
+mod alerts;
 mod api;
 mod audit;
 mod auth;

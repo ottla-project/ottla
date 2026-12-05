@@ -60,6 +60,27 @@ pub struct Role {
     pub clusters: Vec<String>,
     #[serde(default)]
     pub permissions: Vec<Permission>,
+    /// When the role stops applying, in UTC: `2026-12-31T00:00:00Z`. For access that is meant to lapse.
+    pub expires: Option<String>,
+}
+
+/// Epoch seconds of `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn instant(s: &str) -> Option<u64> {
+    let b = s.as_bytes();
+    if b.len() != 20 || [(4, b'-'), (7, b'-'), (10, b'T'), (13, b':'), (16, b':'), (19, b'Z')].iter().any(|(i, c)| b[*i] != *c) {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, m, d, h, min, sec) = (n(0..4)?, n(5..7)?, n(8..10)?, n(11..13)?, n(14..16)?, n(17..19)?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || h > 23 || min > 59 || sec > 59 {
+        return None;
+    }
+    // Days since 1970-01-01, counting years from March so the leap day comes last.
+    let y = if m <= 2 { y - 1 } else { y };
+    let (era, year) = (y.div_euclid(400), y.rem_euclid(400));
+    let day = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + year * 365 + year / 4 - year / 100 + day - 719_468;
+    u64::try_from(days * 86_400 + h * 3600 + min * 60 + sec).ok()
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -85,11 +106,15 @@ impl Role {
                 }
             }
         }
+        if let Some(e) = &self.expires {
+            anyhow::ensure!(instant(e).is_some(), "role {}: expires {e:?} is not a UTC time like 2026-12-31T00:00:00Z", self.name);
+        }
         Ok(())
     }
 
     fn applies(&self, subject: &str, cluster: &str) -> bool {
-        self.subjects.iter().any(|s| s == subject) && self.clusters.iter().any(|c| c == "*" || c == cluster)
+        let live = self.expires.as_deref().is_none_or(|e| instant(e).is_some_and(|t| t > crate::auth::now()));
+        live && self.subjects.iter().any(|s| s == subject) && self.clusters.iter().any(|c| c == "*" || c == cluster)
     }
 }
 
@@ -200,7 +225,19 @@ mod tests {
 
     #[test]
     fn rejects_unknown_action() {
-        let role = Role { name: "x".into(), subjects: vec![], clusters: vec![], permissions: vec![Permission { resource: Resource::Topic, actions: vec!["veiw".into()], pattern: any() }] };
+        let role =
+            Role { name: "x".into(), subjects: vec![], clusters: vec![], permissions: vec![Permission { resource: Resource::Topic, actions: vec!["veiw".into()], pattern: any() }], expires: None };
         assert!(role.validate().is_err());
+    }
+
+    #[test]
+    fn a_role_past_its_expiry_grants_nothing() {
+        assert_eq!(instant("1970-01-02T00:00:01Z"), Some(86_401));
+        assert_eq!(instant("2024-02-29T12:00:00Z"), Some(1_709_208_000));
+        assert_eq!(instant("2024-02-29 12:00:00"), None);
+        let role = |expires: &str| Role { name: "temp".into(), subjects: vec!["user:bob".into()], clusters: vec!["*".into()], permissions: vec![], expires: Some(expires.into()) };
+        assert!(Rbac::new(vec![role("2999-01-01T00:00:00Z")]).sees_cluster("user:bob", "prod"));
+        assert!(!Rbac::new(vec![role("2020-01-01T00:00:00Z")]).sees_cluster("user:bob", "prod"));
+        assert!(role("next week").validate().is_err());
     }
 }

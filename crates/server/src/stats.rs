@@ -126,7 +126,8 @@ async fn sample(state: &AppState, cluster: &str) -> Option<()> {
     if let Ok(lags) = &lags {
         history.groups.push(ts, lags.iter().map(|(id, l)| (id.clone(), l.lag)));
     }
-    history.push(Sample {
+    let lag_by_group: Option<HashMap<String, i64>> = lags.as_ref().ok().map(|l| l.iter().map(|(id, l)| (id.clone(), l.lag)).collect());
+    let sample = Sample {
         ts,
         brokers: info.brokers.len(),
         topics: topics.len(),
@@ -138,7 +139,9 @@ async fn sample(state: &AppState, cluster: &str) -> Option<()> {
         lag: lags.map_or(0, |l| l.values().map(|l| l.lag).sum()),
         bytes_in_per_sec,
         bytes_out_per_sec,
-    });
+    };
+    history.push(sample);
+    state.alerts.send(state.alerts.check(cluster, &sample, lag_by_group.as_ref()), ts);
     Some(())
 }
 

@@ -29,12 +29,18 @@ pub struct Config {
     /// Only consulted when auth is enabled; without roles nobody can see anything.
     #[serde(default)]
     pub roles: Vec<Role>,
+    /// Conditions checked on every stats round, `[[alerts]]`.
+    #[serde(default)]
+    pub alerts: Vec<crate::alerts::Rule>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ClusterConfig {
     pub name: String,
     pub bootstrap: String,
+    /// Refuses everything that changes the cluster, whatever the caller's roles say.
+    #[serde(default)]
+    pub read_only: bool,
     /// Cap on each message read, in key and value bytes per second; 0 means none.
     #[serde(default)]
     pub message_bytes_per_sec: u64,
@@ -112,7 +118,21 @@ pub enum AuthConfig {
         oidc: Option<crate::oidc::OidcConfig>,
         /// Passwords of users not listed above are checked against a directory.
         ldap: Option<crate::ldap::LdapConfig>,
+        /// Asked at sign-in for more groups of the user: `GET <url>?user=<name>` answering `{"groups": [...]}`.
+        groups_url: Option<String>,
     },
+    /// A reverse proxy has authenticated the caller and names them in a header.
+    /// Only safe when nothing but that proxy can reach this server.
+    Proxy {
+        #[serde(default = "default_user_header")]
+        user_header: String,
+        /// Comma-separated group names.
+        groups_header: Option<String>,
+    },
+}
+
+fn default_user_header() -> String {
+    "x-forwarded-user".into()
 }
 
 #[derive(Debug, Deserialize)]
@@ -154,6 +174,8 @@ pub struct AuditConfig {
     /// Also write each record, as JSON, to this topic of `cluster`.
     pub topic: Option<String>,
     pub cluster: Option<String>,
+    /// Also POST each record, as JSON, to this URL.
+    pub webhook: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -214,6 +236,7 @@ impl Config {
         } else {
             anyhow::ensure!(cfg.audit.topic.is_none() && cfg.audit.cluster.is_none(), "audit: topic and cluster go together");
         }
+        crate::alerts::validate(&cfg.alerts, |c| cfg.clusters.iter().any(|x| x.name == c))?;
         if let Some(o) = &cfg.mcp.oauth {
             o.validate()?;
             let issuer = matches!(&cfg.auth, AuthConfig::Form { oidc: Some(oidc), .. } if oidc.provider != crate::oidc::Provider::Github);

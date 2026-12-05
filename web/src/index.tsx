@@ -13,6 +13,7 @@ import { MultiMessages } from './pages/multi';
 import { Search } from './pages/search';
 import { Settings } from './pages/settings';
 import { Login } from './pages/login';
+import { Alerts, Audit, Health } from './pages/ops';
 import { Overview } from './pages/overview';
 import { Quotas } from './pages/quotas';
 import { Planned } from './pages/planned';
@@ -39,6 +40,9 @@ const Router = createRouter({
     { path: '/c/:c/metrics', component: Metrics },
     { path: '/c/:c/search', component: Search },
     { path: '/settings', component: Settings },
+    { path: '/alerts', component: Alerts },
+    { path: '/audit', component: Audit },
+    { path: '/c/:c/health', component: Health },
     { path: '/c/:c/schemas', component: Schemas },
     { path: '/c/:c/schemas/:subject', component: Schema },
     { path: '/c/:c/messages', component: MultiMessages },

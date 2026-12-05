@@ -121,24 +121,24 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 #### 클러스터·브로커
 - [x] 브로커별 파티션·리더 쏠림(skew) (Kafbat) — Brokers 목록의 Replicas·Leaders 열 (`GET .../broker-load`)
 - [x] KRaft 쿼럼 상태, finalized feature 보기 — Brokers의 KRaft quorum·Features 탭
-- [ ] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights)
+- [x] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights) — 사이드바 Health: 오프라인·ISR 부족·RF 1·min.insync.replicas·unclean election·빈 토픽·멈춘 토픽(6시간 이상, 서버가 본 범위). 설정 검사는 내부 토픽 제외 200개까지
 - [ ] 클라이언트 메트릭 (KIP-714) (Conduktor)
 - [ ] Cruise Control 리밸런스 (StreamsHub, Strimzi 전제)
 - [ ] Prometheus 서버에 PromQL로 묻는 그래프: `plan.md`에 있었으나 자체 표본으로 대체함 (Kafbat)
-- [ ] 화면 자동 새로 고침 주기 (Kafbat)
+- [x] 화면 자동 새로 고침 주기 (Kafbat) — 상단 Auto refresh(5·10·30·60초, 탭이 보일 때만). `useReload`를 쓰는 화면만 따라감
 
 #### 알림
-- [ ] 알림 규칙(lag·브로커·토픽)과 Slack·Teams·웹훅 전송 (Conduktor, Lenses)
-- [ ] 감사 이벤트 웹훅 (Kpow)
+- [x] 알림 규칙(lag·브로커·토픽)과 Slack·Teams·웹훅 전송 (Conduktor, Lenses) — `[[alerts]]`(group_lag·under_replicated·offline_partitions·brokers_below), 시작·해소 시 웹훅, Alerts 화면. 로컬 수신기로만 확인(실제 Slack·Teams 미검증). 규칙은 설정 파일로만 정의
+- [x] 감사 이벤트 웹훅 (Kpow) — `[audit] webhook`
 
 #### 인증·접근
 - [ ] SAML (Kpow)
-- [ ] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor)
-- [ ] 외부 서비스로 역할 조회 (AKHQ external)
-- [ ] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ)
+- [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(실제 IdP 토큰으로는 미검증)
+- [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
+- [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
 - [ ] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses)
-- [ ] 기한 있는 임시 권한 (Kpow)
-- [ ] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor)
+- [x] 기한 있는 임시 권한 (Kpow) — `[[roles]] expires = "…Z"`
+- [x] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor) — Audit log: 메모리의 최근 5,000건, 검색·거부만 보기·CSV. 재시작하면 비워짐
 - [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat)
 
 #### 운영·배포

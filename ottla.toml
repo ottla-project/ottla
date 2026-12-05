@@ -1,4 +1,5 @@
 listen = "127.0.0.1:8080"
+# max_live_reads = 5       # live tails one user may hold open at once; default no limit
 # dynamic_config = true   # the Settings page may edit this file and apply it without a restart.
 #                         # Needs [auth]; for whoever may edit application_config on every cluster
 
@@ -6,6 +7,7 @@ listen = "127.0.0.1:8080"
 name = "local"
 bootstrap = "localhost:9092"
 # message_bytes_per_sec = 1048576   # cap on each message read; default none
+# read_only = true                  # refuse everything that changes the cluster, whatever the roles say
 #
 # Connection security. ${NAME} anywhere in this file is replaced with that environment variable.
 #
@@ -75,6 +77,14 @@ bootstrap = "localhost:9092"
 # password_hash = "$argon2id$..."
 #
 # session_file = "/var/lib/ottla/sessions.json"   # keeps sessions across restarts (token hashes only)
+# groups_url = "http://roles.internal/groups"     # asked at sign-in: GET ?user=<name> answering {"groups": [...]}
+#
+# Or let a reverse proxy sign users in and name them in a header. Only safe when nothing but the proxy
+# can reach this server.
+# [auth]
+# type = "proxy"
+# user_header = "X-Forwarded-User"
+# groups_header = "X-Forwarded-Groups"            # comma-separated; matched by group:<name> subjects
 #
 # Single sign-on (OpenID Connect, authorization code + PKCE), next to or instead of [[auth.users]].
 # Groups from the provider match `group:<name>` role subjects.
@@ -119,6 +129,7 @@ bootstrap = "localhost:9092"
 # [mcp.oauth]
 # resource = "https://ottla.example.com/mcp"   # this server's /mcp URL as clients reach it
 # audiences = ["ottla"]                        # accepted aud values; default: the resource
+# api = true                                   # take these tokens on the REST API too, not only on /mcp
 #
 # Overview graphs come from sampling each cluster; a day is kept in memory.
 # [stats]
@@ -140,9 +151,23 @@ bootstrap = "localhost:9092"
 # interval_secs = 300                # 0 turns it off
 #
 # Audit records go to the log (target "audit"); optionally also to a topic, as JSON keyed by user.
+# The Audit log page shows the newest 5,000 to whoever may view audit.
 # [audit]
 # cluster = "local"
 # topic = "ottla-audit"
+# webhook = "https://example.com/audit"   # also POST each record as JSON
+#
+# Alerts: checked on every stats round; a rule is reported when it starts and when it stops holding.
+# kind: group_lag (lag above threshold; group = name glob, every group when absent),
+#       under_replicated, offline_partitions (count above threshold), brokers_below (count below threshold)
+# [[alerts]]
+# name = "billing lag"
+# cluster = "local"
+# kind = "group_lag"
+# group = "billing*"
+# threshold = 10000
+# webhook = "https://hooks.slack.com/services/..."   # Slack, Teams, Mattermost: {"text": ...}
+# format = "text"                                     # or "json": the alert as an object
 #
 # With auth on, a user sees only what a role grants.
 # (cluster_config view also covers the Transactions pages.)
@@ -159,3 +184,4 @@ bootstrap = "localhost:9092"
 # resource = "topic"
 # actions = ["*"]
 # pattern = "*"           # name glob, default "*"
+# expires = "2026-12-31T00:00:00Z"   # on the role: it stops applying then (temporary access)

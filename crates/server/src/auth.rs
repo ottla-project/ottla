@@ -48,6 +48,8 @@ fn verify(password: &str, hash: &str) -> bool {
 pub enum Auth {
     Disabled,
     Form(FormAuth),
+    /// Header names, lower case: the user, and the comma-separated groups.
+    Proxy(String, Option<String>),
 }
 
 pub struct FormAuth {
@@ -66,6 +68,7 @@ pub struct FormAuth {
     session_file: Option<PathBuf>,
     /// API tokens: hash to the user it acts as.
     tokens: HashMap<String, String>,
+    groups_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
@@ -103,7 +106,8 @@ impl Auth {
     pub fn new(cfg: AuthConfig, mcp_oauth: Option<crate::oauth::OauthConfig>) -> anyhow::Result<Self> {
         Ok(match cfg {
             AuthConfig::Disabled => Self::Disabled,
-            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => {
+            AuthConfig::Proxy { user_header, groups_header } => Self::Proxy(user_header.to_ascii_lowercase(), groups_header.map(|h| h.to_ascii_lowercase())),
+            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap, groups_url } => {
                 let session_file = session_file.map(PathBuf::from);
                 // An unreadable or damaged file only costs the sessions in it.
                 let saved = session_file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<HashMap<String, Session>>(&b).ok());
@@ -120,6 +124,7 @@ impl Auth {
                     ldap,
                     session_file,
                     tokens: tokens.into_iter().map(|t| (t.hash.to_ascii_lowercase(), t.name)).collect(),
+                    groups_url,
                 })
             }
         })
@@ -177,9 +182,26 @@ impl FormAuth {
         Ok(self.cookie(&token, self.ttl.as_secs()))
     }
 
-    /// On /mcp, who an access token of the OIDC issuer belongs to.
+    /// The groups the identity source gave, and those the configured service adds. A service that does not answer adds none.
+    pub async fn more_groups(&self, user: &str, mut groups: Vec<String>) -> Vec<String> {
+        let Some(url) = &self.groups_url else { return groups };
+        let asked = async {
+            let http = reqwest::Client::builder().timeout(Duration::from_secs(5)).build()?;
+            http.get(url).query(&[("user", user)]).send().await?.error_for_status()?.json::<serde_json::Value>().await
+        };
+        match asked.await {
+            Ok(v) => {
+                let list = v.get("groups").unwrap_or(&v).as_array().cloned().unwrap_or_default();
+                groups.extend(list.iter().filter_map(|g| g.as_str().map(str::to_string)).filter(|g| !groups.contains(g)).collect::<Vec<_>>());
+            }
+            Err(e) => tracing::warn!("auth.groups_url: {e}"),
+        }
+        groups
+    }
+
+    /// On /mcp, or everywhere when so configured, who an access token of the OIDC issuer belongs to.
     async fn oauth_user(&self, parts: &Parts) -> Option<(String, Vec<String>)> {
-        let verifier = self.mcp_oauth.as_ref().filter(|_| parts.uri.path() == "/mcp")?;
+        let verifier = self.mcp_oauth.as_ref().filter(|v| v.api() || parts.uri.path() == "/mcp")?;
         let token = parts.headers.get(AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")?.trim();
         verifier.verify(token).await.inspect_err(|e| tracing::debug!("mcp oauth: token refused: {e}")).ok()
     }
@@ -211,6 +233,13 @@ fn session_token(parts: &Parts) -> Option<&str> {
     parts.headers.get_all(COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|kv| kv.trim().strip_prefix(COOKIE_NAME)?.strip_prefix('='))
 }
 
+/// Who the proxy says is calling.
+fn proxied(parts: &Parts, user: &str, groups: Option<&str>) -> Option<(String, Vec<String>)> {
+    let header = |name: &str| parts.headers.get(name)?.to_str().ok().map(str::trim).filter(|v| !v.is_empty());
+    let groups = groups.and_then(header).map(|g| g.split(',').map(|g| g.trim().to_string()).filter(|g| !g.is_empty()).collect());
+    Some((header(user)?.to_string(), groups.unwrap_or_default()))
+}
+
 /// The caller's identity and what it may do. Extracting it enforces authentication.
 #[derive(Clone)]
 pub struct Access {
@@ -226,6 +255,7 @@ impl FromRequestParts<crate::state::Shared> for Access {
         let state = &shared.get();
         let (user, groups) = match &state.auth {
             Auth::Disabled => ("anonymous".to_string(), vec![]),
+            Auth::Proxy(user, groups) => proxied(parts, user, groups.as_deref()).ok_or_else(ApiError::unauthorized)?,
             Auth::Form(f) => match f.bearer_user(parts) {
                 Some(user) => (user, vec![]),
                 None => match session_token(parts).and_then(|t| f.session(t)) {
@@ -267,8 +297,16 @@ impl Access {
         self.state.audit.record(&self.user, "", resource, action, "", allowed);
     }
 
+    /// A read-only cluster takes no change, whoever asks. This server's own configuration is not the cluster's.
+    fn frozen(&self, cluster: &str, resource: Resource, action: Action) -> bool {
+        !matches!(action, Action::View | Action::MessagesRead) && resource != Resource::ApplicationConfig && self.state.read_only(cluster)
+    }
+
     /// For filtering lists; not audited.
     pub fn allowed(&self, cluster: &str, resource: Resource, action: Action, name: &str) -> bool {
+        if self.frozen(cluster, resource, action) {
+            return false;
+        }
         self.unrestricted() || self.subjects().any(|s| self.state.rbac.allowed(&s, cluster, resource, action, name))
     }
 
@@ -277,7 +315,11 @@ impl Access {
         self.cluster(cluster)?;
         let allowed = self.allowed(cluster, resource, action, name);
         self.state.audit.record(&self.user, cluster, &format!("{resource:?}"), action.as_str(), name, allowed);
-        allowed.then_some(()).ok_or_else(ApiError::forbidden)
+        match allowed {
+            true => Ok(()),
+            false if self.frozen(cluster, resource, action) => Err(ApiError::read_only(cluster)),
+            false => Err(ApiError::forbidden()),
+        }
     }
 }
 
@@ -294,6 +336,8 @@ pub struct Me {
     user: Option<String>,
     /// Single sign-on is offered.
     oidc: bool,
+    /// A proxy signs users in and out; there is no session here to end.
+    proxy: bool,
 }
 
 pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Result<Response, ApiError> {
@@ -316,8 +360,9 @@ pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Re
     if !ok {
         return Err(ApiError::unauthorized());
     }
-    let cookie = f.sign_in(req.username.clone(), groups.unwrap_or_default(), !local)?;
-    let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some() };
+    let groups = f.more_groups(&req.username, groups.unwrap_or_default()).await;
+    let cookie = f.sign_in(req.username.clone(), groups, !local)?;
+    let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some(), proxy: false };
     Ok(([(SET_COOKIE, cookie)], Json(me)).into_response())
 }
 
@@ -332,8 +377,9 @@ pub async fn logout(State(s): State<Arc<AppState>>, parts: Parts) -> Response {
 /// Never 401s, so the frontend can ask who is signed in before deciding to show the login page.
 pub async fn me(State(s): State<Arc<AppState>>, parts: Parts) -> Json<Me> {
     Json(match &s.auth {
-        Auth::Disabled => Me { auth_enabled: false, user: None, oidc: false },
-        Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session(t)).map(|s| s.user), oidc: f.oidc.is_some() },
+        Auth::Disabled => Me { auth_enabled: false, user: None, oidc: false, proxy: false },
+        Auth::Proxy(user, _) => Me { auth_enabled: true, user: proxied(&parts, user, None).map(|(u, _)| u), oidc: false, proxy: true },
+        Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session(t)).map(|s| s.user), oidc: f.oidc.is_some(), proxy: false },
     })
 }
 
@@ -356,6 +402,7 @@ mod tests {
             tokens: vec![],
             oidc: None,
             ldap: None,
+            groups_url: None,
         };
         let Auth::Form(first) = Auth::new(cfg(), None).unwrap() else { panic!() };
         first.update(|s| {

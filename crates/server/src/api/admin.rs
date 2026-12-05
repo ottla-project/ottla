@@ -124,7 +124,7 @@ pub struct Reset {
 
 /// Returns the new offset of each partition.
 pub async fn reset_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, String)>, Json(r): Json<Reset>) -> R<BTreeMap<i32, i64>> {
-    a.check(&c, Resource::Consumer, Action::ResetOffsets, &id)?;
+    a.check(&c, Resource::Consumer, if r.dry_run { Action::View } else { Action::ResetOffsets }, &id)?;
     Ok(Json(s.backend(&c).await?.reset_offsets(&id, &r.topic, &r.partitions, r.to, r.dry_run).await?))
 }
 

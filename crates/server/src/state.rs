@@ -107,6 +107,7 @@ pub struct AppState {
     pub auth: Auth,
     pub rbac: Rbac,
     pub audit: Audit,
+    pub alerts: crate::alerts::Alerts,
     /// Zero turns the stats scheduler off.
     pub stats_interval: Duration,
     pub push: crate::push::PushConfig,
@@ -151,6 +152,7 @@ impl AppState {
             auth: Auth::new(cfg.auth, cfg.mcp.oauth)?,
             rbac: Rbac::new(cfg.roles),
             audit: Audit::new(cfg.audit),
+            alerts: crate::alerts::Alerts::new(cfg.alerts),
             stats_interval: Duration::from_secs(cfg.stats.interval_secs),
             push: cfg.metrics,
             odd: cfg.odd,
@@ -163,6 +165,8 @@ impl AppState {
 
     fn adopt(&self, old: &AppState) {
         self.auth.adopt(&old.auth);
+        self.audit.adopt(&old.audit);
+        self.alerts.adopt(&old.alerts);
         for c in &self.clusters {
             if let Ok(before) = old.entry(&c.config.name) {
                 c.history.adopt(&before.history);
@@ -179,6 +183,10 @@ impl AppState {
         }
         *n += 1;
         Ok(LiveRead { live: self.live.clone(), user: user.to_string() })
+    }
+
+    pub fn read_only(&self, cluster: &str) -> bool {
+        self.entry(cluster).is_ok_and(|c| c.config.read_only)
     }
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {

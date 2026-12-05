@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
-use super::{admin, analysis, cluster, connect, ksql, multi, produce, schemas, search, settings};
+use super::{admin, analysis, cluster, connect, ksql, multi, ops, produce, schemas, search, settings};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -155,6 +155,9 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/transactions", "Transactions", "Transactional ids and their state").ok(of::<Vec<Transaction>>),
     op("get", "/clusters/{c}/transactions/{id}", "Transactions", "One transaction: producer, timeout, partitions").ok(of::<TransactionDetail>),
     op("get", "/clusters/{c}/schemas", "Schemas", "A page of subjects, each at its latest version").query(merged::<ListQuery, schemas::InContext>).ok(of::<Page<SchemaVersion>>),
+    op("get", "/audit", "Server", "The newest audit records this server remembers").query(inline::<ops::AuditQuery>).ok(of::<Vec<crate::audit::Entry>>),
+    op("get", "/alerts", "Server", "Alert rules and what each has firing").ok(of::<Vec<crate::alerts::RuleState>>),
+    op("get", "/clusters/{c}/health", "Clusters", "What looks wrong or risky in the cluster's topics").ok(of::<ops::Health>),
     op("get", "/clusters/{c}/schema-contexts", "Schemas", "Context names; . is the default").ok(of::<Vec<String>>),
     op("post", "/clusters/{c}/acl-sync", "Security", "Create the listed ACL bindings that are missing, and optionally delete the rest").body(of::<admin::AclSync>).ok(of::<admin::AclPlan>),
     op("get", "/clusters/{c}/ksql/objects", "ksqlDB", "Streams, tables and running queries").ok(of::<ksql::Objects>),

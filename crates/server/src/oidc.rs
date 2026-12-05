@@ -214,7 +214,7 @@ fn redirect(to: &str) -> Response {
 fn oidc(s: &AppState) -> Result<(&crate::auth::FormAuth, &Oidc), ApiError> {
     match &s.auth {
         Auth::Form(f) => f.oidc.as_ref().map(|o| (f, o)).ok_or_else(|| ApiError::not_found("oidc")),
-        Auth::Disabled => Err(ApiError::not_found("oidc")),
+        _ => Err(ApiError::not_found("oidc")),
     }
 }
 
@@ -297,6 +297,7 @@ pub async fn callback(State(s): State<Arc<AppState>>, Query(q): Query<Callback>)
         }
     };
     s.audit.record(&user, "", "Session", "oidc_login", "", true);
+    let groups = f.more_groups(&user, groups).await;
     let cookie = f.sign_in(user, groups, true)?;
     let mut headers = HeaderMap::new();
     headers.insert(LOCATION, p.next.parse().map_err(|_| ApiError::bad_request("next"))?);

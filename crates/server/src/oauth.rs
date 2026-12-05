@@ -28,6 +28,9 @@ pub struct OauthConfig {
     pub resource: String,
     /// The audiences a token may be issued for; the resource alone when absent.
     pub audiences: Option<Vec<String>>,
+    /// Take these tokens on the REST API too, not only on /mcp.
+    #[serde(default)]
+    pub api: bool,
 }
 
 impl OauthConfig {
@@ -85,6 +88,10 @@ impl Verifier {
     pub fn new(cfg: OauthConfig, oidc: OidcConfig) -> Self {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().unwrap_or_default();
         Self { cfg, oidc, http, keys: Default::default() }
+    }
+
+    pub fn api(&self) -> bool {
+        self.cfg.api
     }
 
     /// The WWW-Authenticate value that tells a client where to learn how to get a token.
@@ -157,7 +164,7 @@ impl Verifier {
 pub async fn metadata(State(s): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
     match &s.auth {
         Auth::Form(f) => f.mcp_oauth.as_ref().map(|v| Json(v.metadata())).ok_or_else(|| ApiError::not_found("oauth")),
-        Auth::Disabled => Err(ApiError::not_found("oauth")),
+        _ => Err(ApiError::not_found("oauth")),
     }
 }
 
@@ -200,7 +207,7 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, app).await });
 
         let oidc: OidcConfig = toml::from_str(&format!("issuer = '{issuer}/'\nclient_id = 'ottla'\nclient_secret = 's'\nredirect_url = 'x'")).unwrap();
-        let v = Verifier::new(OauthConfig { resource: "https://ottla.example.com/mcp".into(), audiences: None }, oidc);
+        let v = Verifier::new(OauthConfig { resource: "https://ottla.example.com/mcp".into(), audiences: None, api: false }, oidc);
         let claims = |patch: Value| {
             let mut c = json!({ "iss": issuer, "aud": "https://ottla.example.com/mcp", "exp": now() + 300, "sub": "1", "preferred_username": "amy", "groups": ["ops"] });
             c.as_object_mut().unwrap().extend(patch.as_object().unwrap().clone());
@@ -221,9 +228,9 @@ mod tests {
 
     #[test]
     fn the_metadata_url_follows_the_resource_path() {
-        let at = |resource: &str| OauthConfig { resource: resource.into(), audiences: None }.metadata_url();
+        let at = |resource: &str| OauthConfig { resource: resource.into(), audiences: None, api: false }.metadata_url();
         assert_eq!(at("https://ottla.example.com/mcp"), "https://ottla.example.com/.well-known/oauth-protected-resource/mcp");
         assert_eq!(at("https://example.com/kafka/mcp/"), "https://example.com/.well-known/oauth-protected-resource/kafka/mcp");
-        assert!(OauthConfig { resource: "ottla/mcp".into(), audiences: None }.validate().is_err());
+        assert!(OauthConfig { resource: "ottla/mcp".into(), audiences: None, api: false }.validate().is_err());
     }
 }

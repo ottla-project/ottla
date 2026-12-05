@@ -26,6 +26,7 @@ mod export;
 mod ksql;
 mod multi;
 pub(crate) mod openapi;
+mod ops;
 pub(crate) mod produce;
 pub(crate) mod schemas;
 mod search;
@@ -88,6 +89,9 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/schema-parse", post(schemas::parse))
         .route("/filter/check", post(check_filter))
         .route("/clusters/{c}/schema-compatibility", get(schemas::global_compatibility).put(schemas::set_global_compatibility))
+        .route("/audit", get(ops::audit))
+        .route("/alerts", get(ops::alerts))
+        .route("/clusters/{c}/health", get(ops::health))
         .route("/settings", get(settings::get))
         .route("/settings/config", get(settings::config).put(settings::apply))
         .route("/settings/config/check", post(settings::check))
@@ -139,13 +143,22 @@ pub(crate) struct ClusterRef {
     schema_registry: bool,
     connect: bool,
     ksql: bool,
+    /// Takes no changes.
+    read_only: bool,
 }
 
 pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
     let visible = s.configs().filter(|c| a.sees_cluster(&c.name));
     Json(
         visible
-            .map(|c| ClusterRef { name: c.name.clone(), bootstrap: c.bootstrap.clone(), schema_registry: c.schema_registry.is_some(), connect: !c.connect.is_empty(), ksql: c.ksql.is_some() })
+            .map(|c| ClusterRef {
+                name: c.name.clone(),
+                bootstrap: c.bootstrap.clone(),
+                schema_registry: c.schema_registry.is_some(),
+                connect: !c.connect.is_empty(),
+                ksql: c.ksql.is_some(),
+                read_only: c.read_only,
+            })
             .collect(),
     )
 }

@@ -191,6 +191,20 @@ test('preview an offset reset without moving anything', async ({ page }) => {
   await page.request.delete(`${api}/topics/${name}`);
 });
 
+test('health, alerts and the audit log load; auto refresh is remembered', async ({ page }) => {
+  await signIn(page, `/c/${CLUSTER}/health`);
+  await expect(page.getByText('Topics checked')).toBeVisible();
+  await page.goto('/alerts');
+  await expect(page.getByText('No alert rules.')).toBeVisible();
+  await page.goto('/audit');
+  await page.getByLabel('Search').fill('login');
+  await expect(page.getByRole('row', { name: /Session login/ }).first()).toContainText('Allowed');
+  await page.getByLabel('Auto refresh').selectOption('5000');
+  await page.reload();
+  await expect(page.getByLabel('Auto refresh')).toHaveValue('5000');
+  await page.getByLabel('Auto refresh').selectOption('0');
+});
+
 test('the broker tabs load', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/brokers`);
   await expect(page.getByRole('row', { name: /controller/ })).toContainText('%');

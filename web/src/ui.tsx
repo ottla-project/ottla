@@ -188,7 +188,24 @@ export function Pager(props: { page: number; size: number; shown: number; total:
 /** A counter for async reads to depend on, and the function that makes them run again. */
 export function useReload() {
   const [version, set] = createSignal(0);
-  return [version, () => set((n) => n + 1)] as const;
+  return [() => version() + tick(), () => set((n) => n + 1)] as const;
+}
+
+// Auto refresh: one timer for the page, which every `useReload` follows. It rests while the tab is hidden.
+const [tick, setTick] = createSignal(0);
+const [every, setEvery] = createSignal(Number(localStorage.getItem('refresh') ?? 0));
+let timer: ReturnType<typeof setInterval> | undefined;
+const arm = (ms: number) => {
+  clearInterval(timer);
+  timer = ms ? setInterval(() => document.visibilityState === 'visible' && setTick((n) => n + 1), ms) : undefined;
+};
+arm(every());
+/** Milliseconds between automatic reloads; 0 when off. */
+export const refreshEvery = every;
+export function setRefreshEvery(ms: number) {
+  localStorage.setItem('refresh', String(ms));
+  setEvery(ms);
+  arm(ms);
 }
 
 export function bytes(n: number | null | undefined) {

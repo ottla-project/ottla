@@ -21,6 +21,10 @@ impl ApiError {
         Self(StatusCode::UNAUTHORIZED, "sign in required".into())
     }
 
+    pub fn read_only(cluster: &str) -> Self {
+        Self(StatusCode::FORBIDDEN, format!("cluster {cluster} is read-only"))
+    }
+
     pub fn forbidden() -> Self {
         Self(StatusCode::FORBIDDEN, "not permitted".into())
     }

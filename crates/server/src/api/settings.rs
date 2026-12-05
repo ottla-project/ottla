@@ -192,7 +192,8 @@ pub struct Settings {
 pub fn global(cfg: &Config) -> Settings {
     let auth = match &cfg.auth {
         AuthConfig::Disabled => AuthSettings { r#type: "disabled".into(), ..Default::default() },
-        AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap } => AuthSettings {
+        AuthConfig::Proxy { .. } => AuthSettings { r#type: "proxy".into(), ..Default::default() },
+        AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap, .. } => AuthSettings {
             r#type: "form".into(),
             users: Some(users.iter().map(|u| u.name.clone()).collect()),
             tokens: Some(tokens.iter().map(|t| t.name.clone()).collect()),

@@ -4983,6 +4983,173 @@
         }
       }
     },
+    "/audit": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "The newest audit records this server remembers",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": ""
+            },
+            "description": "Looked for in the user, resource, action and name."
+          },
+          {
+            "name": "denied",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Only what was refused."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            },
+            "description": "200 when absent, at most 5000."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/alerts": {
+      "get": {
+        "tags": [
+          "Server"
+        ],
+        "summary": "Alert rules and what each has firing",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/health": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "What looks wrong or risky in the cluster's topics",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/schema-contexts": {
       "get": {
         "tags": [
@@ -6691,6 +6858,73 @@
         ],
         "description": "A producer the partition leader still remembers."
       },
+      "AlertKind": {
+        "oneOf": [
+          {
+            "type": "string",
+            "const": "group_lag",
+            "description": "A group's lag is above the threshold."
+          },
+          {
+            "type": "string",
+            "const": "under_replicated",
+            "description": "More replicas than the threshold are out of sync."
+          },
+          {
+            "type": "string",
+            "const": "offline_partitions",
+            "description": "More partitions than the threshold have no leader."
+          },
+          {
+            "type": "string",
+            "const": "brokers_below",
+            "description": "Fewer brokers than the threshold are up."
+          }
+        ]
+      },
+      "AlertRule": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AlertKind"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "threshold": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "webhook": {
+            "type": "boolean",
+            "description": "Whether changes are sent anywhere."
+          },
+          "firing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Firing"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "cluster",
+          "kind",
+          "group",
+          "threshold",
+          "webhook",
+          "firing"
+        ]
+      },
       "Applied": {
         "type": "object",
         "properties": {
@@ -6720,6 +6954,45 @@
         "required": [
           "topic",
           "partitions"
+        ]
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Epoch milliseconds."
+          },
+          "user": {
+            "type": "string"
+          },
+          "cluster": {
+            "type": "string",
+            "description": "Empty for what is not about one cluster, such as signing in."
+          },
+          "resource": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ts",
+          "user",
+          "cluster",
+          "resource",
+          "action",
+          "name",
+          "allowed"
         ]
       },
       "AuditSettings": {
@@ -6973,6 +7246,10 @@
           },
           "ksql": {
             "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Takes no changes."
           }
         },
         "required": [
@@ -6980,7 +7257,8 @@
           "bootstrap",
           "schemaRegistry",
           "connect",
-          "ksql"
+          "ksql",
+          "readOnly"
         ]
       },
       "ClusterSettings": {
@@ -7669,6 +7947,55 @@
           "filter"
         ]
       },
+      "Finding": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "type": "string",
+            "description": "critical, warning or info"
+          },
+          "check": {
+            "type": "string",
+            "description": "offline, under_replicated, unreplicated, min_isr, unclean_election, empty or idle"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "severity",
+          "check",
+          "topic",
+          "detail"
+        ]
+      },
+      "Firing": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "The group, for `group_lag`; empty for the cluster-wide kinds."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Epoch milliseconds."
+          }
+        },
+        "required": [
+          "subject",
+          "value",
+          "since"
+        ]
+      },
       "Group": {
         "type": "object",
         "properties": {
@@ -7914,6 +8241,34 @@
         },
         "required": [
           "key"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "description": "Most severe first."
+          },
+          "topics": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "configsRead": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "description": "Topics whose configuration was read too."
+          }
+        },
+        "required": [
+          "findings",
+          "topics",
+          "configsRead"
         ]
       },
       "History": {
@@ -8218,12 +8573,17 @@
           "oidc": {
             "type": "boolean",
             "description": "Single sign-on is offered."
+          },
+          "proxy": {
+            "type": "boolean",
+            "description": "A proxy signs users in and out; there is no session here to end."
           }
         },
         "required": [
           "authEnabled",
           "user",
-          "oidc"
+          "oidc",
+          "proxy"
         ]
       },
       "MemberTasks": {
