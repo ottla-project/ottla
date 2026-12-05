@@ -70,6 +70,8 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/groups/{id}", get(group).delete(admin::delete_group))
         .route("/clusters/{c}/groups/{id}/offsets", post(admin::reset_offsets).delete(admin::delete_group_offsets))
         .route("/clusters/{c}/groups/{id}/config", get(admin::group_config).patch(admin::alter_group_config))
+        .route("/clusters/{c}/client-metrics", get(admin::client_metrics))
+        .route("/clusters/{c}/client-metrics/{name}/config", get(admin::client_metrics_config).patch(admin::alter_client_metrics))
         .route("/clusters/{c}/group-lags", get(admin::group_lags))
         .route("/clusters/{c}/brokers/{id}/config", get(admin::broker_config).patch(admin::alter_broker_config))
         .route("/clusters/{c}/log-dirs", get(admin::log_dirs).post(cluster::move_replica))

@@ -29,6 +29,8 @@ pub enum ConfigTarget {
     Topic(String),
     Broker(i32),
     Group(String),
+    /// A client-metrics subscription (KIP-714).
+    ClientMetrics(String),
 }
 
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
@@ -243,6 +245,8 @@ pub trait Admin: Send + Sync {
     /// Deletes each partition's records below the given offset; `-1` means all of them.
     async fn delete_records(&self, topic: &str, before: BTreeMap<i32, i64>) -> Result<()>;
     async fn configs(&self, target: &ConfigTarget) -> Result<Vec<ConfigEntry>>;
+    /// Names of the client-metrics subscriptions (KIP-714).
+    async fn client_metrics(&self) -> Result<Vec<String>>;
     /// `None` resets the entry to its default.
     async fn alter_configs(&self, target: &ConfigTarget, changes: BTreeMap<String, Option<String>>) -> Result<()>;
     async fn log_dirs(&self) -> Result<Vec<LogDir>>;
@@ -338,6 +342,7 @@ fn resource(t: &ConfigTarget) -> ConfigResource {
         ConfigTarget::Topic(name) => ConfigResource::topic(name),
         ConfigTarget::Broker(id) => ConfigResource::broker(*id),
         ConfigTarget::Group(id) => ConfigResource::group(id),
+        ConfigTarget::ClientMetrics(name) => ConfigResource::client_metrics(name),
     }
 }
 
@@ -365,6 +370,13 @@ impl Admin for KrafkaBackend {
     async fn delete_records(&self, topic: &str, before: BTreeMap<i32, i64>) -> Result<()> {
         let before = before.into_iter().map(|(p, o)| (TopicPartition::new(topic, p), o));
         all(self.admin.delete_records(before, Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn client_metrics(&self) -> Result<Vec<String>> {
+        let listed = self.admin.list_config_resources([krafka::admin::ConfigResourceType::ClientMetrics], Default::default()).await?;
+        let mut names: Vec<String> = listed.into_iter().map(|r| r.name).collect();
+        names.sort();
+        Ok(names)
     }
 
     async fn configs(&self, target: &ConfigTarget) -> Result<Vec<ConfigEntry>> {

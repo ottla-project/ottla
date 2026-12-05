@@ -138,6 +138,23 @@ pub async fn delete_group_offsets(State(s): S, a: Access, Path((c, id)): Path<(S
     Ok(s.backend(&c).await?.delete_group_offsets(&id, &q.topic).await?)
 }
 
+/// Names of the client-metrics subscriptions (KIP-714): what brokers ask clients to send them.
+pub async fn client_metrics(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<String>> {
+    a.check(&c, Resource::ClusterConfig, Action::View, "")?;
+    Ok(Json(s.backend(&c).await?.client_metrics().await?))
+}
+
+pub async fn client_metrics_config(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) -> R<Vec<ConfigEntry>> {
+    a.check(&c, Resource::ClusterConfig, Action::View, "")?;
+    Ok(Json(s.backend(&c).await?.configs(&ConfigTarget::ClientMetrics(name)).await?))
+}
+
+/// Setting a value on a name that has none creates the subscription; resetting every value removes it.
+pub async fn alter_client_metrics(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Json(changes): Json<Changes>) -> Done {
+    a.check(&c, Resource::ClusterConfig, Action::Edit, "")?;
+    Ok(s.backend(&c).await?.alter_configs(&ConfigTarget::ClientMetrics(name), changes).await?)
+}
+
 pub async fn group_config(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<Vec<ConfigEntry>> {
     a.check(&c, Resource::Consumer, Action::View, &id)?;
     Ok(Json(s.backend(&c).await?.configs(&ConfigTarget::Group(id)).await?))

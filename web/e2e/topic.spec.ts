@@ -256,6 +256,20 @@ test('the broker tabs load', async ({ page }) => {
   await expect(page.getByRole('cell', { name: 'metadata.version' })).toBeVisible();
 });
 
+test('subscribe clients to metrics, see the subscription, delete it', async ({ page }) => {
+  const name = `e2e-sub-${Date.now()}`;
+  await signIn(page, `/c/${CLUSTER}/brokers/~client-metrics`);
+  await page.getByRole('button', { name: 'New subscription' }).click();
+  const form = page.getByRole('dialog', { name: 'New subscription' });
+  await form.getByLabel('Name', { exact: true }).fill(name);
+  await form.getByLabel('Push interval (ms)').fill('30000');
+  await form.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('row', { name: /interval\.ms/ })).toContainText('30000');
+  await page.getByRole('row', { name: new RegExp('^' + name) }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('button', { name })).toHaveCount(0);
+});
+
 test('a topic that does not exist shows the error without its tabs or actions', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/topics/no-such-topic`);
   await expect(page.getByRole('alert')).toContainText('not found');

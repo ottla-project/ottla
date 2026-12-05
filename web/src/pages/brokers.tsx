@@ -1,6 +1,6 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { type BrokerLoad, type BrokerMetrics, enc, type Feature, get, type LogDir, type Overview, post, type Quorum, type QuorumMember, type Reassignment } from '../api';
+import { type BrokerLoad, type BrokerMetrics, enc, type Feature, get, type LogDir, type Overview, post, patch, type Quorum, type QuorumMember, type Reassignment } from '../api';
 import { PlanDrawer } from './plan';
 import { ConfigTable } from '../config';
 import { bytes, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
@@ -280,17 +280,83 @@ function Features(props: { c: string }) {
   );
 }
 
+/** KIP-714 subscriptions: which client metrics the brokers ask clients to push, how often, and from whom. */
+function ClientMetrics(props: { c: string }) {
+  const base = () => `/clusters/${enc(props.c)}/client-metrics`;
+  const [version, reload] = useReload();
+  const names = createMemo(() => (version(), get<string[]>(base())));
+  const [open, setOpen] = createSignal<string>();
+  const [adding, setAdding] = createSignal(false);
+  const [form, setForm] = createSignal({ name: '', interval: '60000', metrics: '*', match: '' });
+  const set = (k: keyof ReturnType<typeof form>) => (e: { currentTarget: { value: string } }) => setForm({ ...form(), [k]: e.currentTarget.value });
+  const task = useTask();
+  const create = () =>
+    task.run(async () => {
+      const f = form();
+      await patch(`${base()}/${enc(f.name)}/config`, { 'interval.ms': f.interval, metrics: f.metrics, ...(f.match ? { match: f.match } : {}) });
+      setAdding(false);
+      setOpen(f.name);
+      reload();
+    });
+  const remove = (name: string) =>
+    task.run(async () => {
+      await patch(`${base()}/${enc(name)}/config`, { 'interval.ms': null, metrics: null, match: null });
+      setOpen(undefined);
+      reload();
+    });
+  return (
+    <>
+      <div class="row">
+        <span class="meta">Brokers ask matching clients to push these metrics (KIP-714). The broker needs a metrics reporter that takes them (a ClientTelemetry plugin); without one clients are not asked.</span>
+        <span class="grow" />
+        <button class="primary" onClick={() => setAdding(true)}>New subscription</button>
+      </div>
+      <Notice error={task.error()} />
+      <Show when={adding()}>
+        <Drawer title="New subscription" onClose={() => setAdding(false)}>
+          <form onSubmit={(e) => (e.preventDefault(), create())}>
+            <Field label="Name"><input required value={form().name} onInput={set('name')} /></Field>
+            <Field label="Push interval (ms)" hint="100 to 3,600,000"><input required inputmode="numeric" value={form().interval} onInput={set('interval')} /></Field>
+            <Field label="Metrics" hint="Comma-separated name prefixes; * for all"><input required value={form().metrics} onInput={set('metrics')} /></Field>
+            <Field label="Match" hint="Which clients, e.g. client_id=billing-.*,client_software_name=apache-kafka-java; all when empty"><input value={form().match} onInput={set('match')} /></Field>
+            <div class="row"><button type="submit" class="primary" disabled={task.busy()}>Create</button></div>
+          </form>
+        </Drawer>
+      </Show>
+      <Load>
+        <Show when={names().length} fallback={<Empty>No client-metrics subscriptions.</Empty>}>
+          <table>
+            <thead><tr><th>Subscription</th><th style={{ width: '1%' }} /></tr></thead>
+            <tbody>
+              <For each={names()}>
+                {(n) => (
+                  <tr>
+                    <td><button class="mono" aria-expanded={open() === n ? 'true' : 'false'} onClick={() => setOpen(open() === n ? undefined : n)}>{n}</button></td>
+                    <td><button disabled={task.busy()} onClick={() => remove(n)}>Delete</button></td>
+                  </tr>
+                )}
+              </For>
+            </tbody>
+          </table>
+        </Show>
+        <Show when={open()}>{(n) => <><h2>{n()}</h2><ConfigTable path={`${base()}/${enc(n())}/config`} /></>}</Show>
+      </Load>
+    </>
+  );
+}
+
 /** `/brokers`, `/brokers/~logdirs`, `/brokers/~reassignments`, `/brokers/~quorum`, `/brokers/~features` */
 export function Brokers() {
   const params = useParams();
   return (
     <Page crumbs={params.c} title="Brokers">
-      <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments'], ['~quorum', 'KRaft quorum'], ['~features', 'Features']]} />
+      <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments'], ['~quorum', 'KRaft quorum'], ['~features', 'Features'], ['~client-metrics', 'Client metrics']]} />
       <Show when={!params.tab}><List c={params.c!} /></Show>
       <Show when={params.tab === '~logdirs'}><LogDirs c={params.c!} /></Show>
       <Show when={params.tab === '~reassignments'}><Reassignments c={params.c!} /></Show>
       <Show when={params.tab === '~quorum'}><QuorumView c={params.c!} /></Show>
       <Show when={params.tab === '~features'}><Features c={params.c!} /></Show>
+      <Show when={params.tab === '~client-metrics'}><ClientMetrics c={params.c!} /></Show>
     </Page>
   );
 }

@@ -149,6 +149,10 @@ impl<B: KafkaBackend> Admin for Cached<B> {
         self.inner.delete_records(topic, before).await
     }
 
+    async fn client_metrics(&self) -> Result<Vec<String>> {
+        self.inner.client_metrics().await
+    }
+
     async fn configs(&self, target: &ConfigTarget) -> Result<Vec<ConfigEntry>> {
         self.inner.configs(target).await
     }

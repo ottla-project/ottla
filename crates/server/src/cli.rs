@@ -342,7 +342,15 @@ async fn apply(c: &Client, cluster: &str, want: Desired, dry_run: bool, prune_ac
         for (mark, key) in [("+", "create"), ("-", "delete")] {
             for a in list(&plan[key]) {
                 changes += 1;
-                println!("{mark} acl {} {} {} on {} {} ({})", cell(&a["principal"]), cell(&a["permission"]), cell(&a["operation"]), cell(&a["resourceType"]), cell(&a["resourceName"]), cell(&a["patternType"]));
+                println!(
+                    "{mark} acl {} {} {} on {} {} ({})",
+                    cell(&a["principal"]),
+                    cell(&a["permission"]),
+                    cell(&a["operation"]),
+                    cell(&a["resourceType"]),
+                    cell(&a["resourceName"]),
+                    cell(&a["patternType"])
+                );
             }
         }
     }

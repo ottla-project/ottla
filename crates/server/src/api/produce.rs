@@ -41,6 +41,7 @@ pub async fn produce(State(s): S, a: Access, Path((c, name)): Path<(String, Stri
         let bytes = match f {
             Format::SchemaRegistry => s.registry(&c)?.encode(&format!("{name}-{what}"), &t).await,
             Format::ProtobufFile => ottla_serde::protofile::encode(&s.proto(&c, &name, what == "key")?, &t),
+            Format::Wasm => s.wasm(&c, &name)?.encode(&t, what == "key"),
             _ => f.encode_with(&t, &opts),
         };
         bytes.map(Some).map_err(|e| ApiError::bad_request(format!("{what}: {e}")))

@@ -5,6 +5,8 @@
 //! - `alloc(len: i32) -> i32`: room for the input
 //! - `decode(ptr: i32, len: i32, is_key: i32) -> i64`: `(out_ptr << 32) | out_len` of UTF-8 text
 //!   (JSON to be shown as such), or 0 when the bytes do not fit.
+//! - optionally `encode(ptr: i32, len: i32, is_key: i32) -> i64`: the same the other way, text in and the
+//!   record's bytes out, or 0 when the text does not fit. Without it the serde only reads.
 //!
 //! It imports nothing, so it can only compute. Each call gets a fresh instance, a fuel budget and a memory cap.
 
@@ -41,7 +43,21 @@ impl Plugin {
         self.run(bytes, key).ok().flatten()
     }
 
+    /// The bytes to write for a text.
+    pub fn encode(&self, text: &str, key: bool) -> Result<Vec<u8>, String> {
+        match self.call("encode", text.as_bytes(), key) {
+            Ok(Some(bytes)) => Ok(bytes),
+            Ok(None) => Err("the plugin does not accept this text".into()),
+            Err(e) if e.contains("encode") => Err("the plugin only reads: it exports no encode".into()),
+            Err(e) => Err(e),
+        }
+    }
+
     fn run(&self, bytes: &[u8], key: bool) -> Result<Option<String>, String> {
+        self.call("decode", bytes, key)?.map(String::from_utf8).transpose().map_err(|_| "output is not UTF-8".into())
+    }
+
+    fn call(&self, export: &str, bytes: &[u8], key: bool) -> Result<Option<Vec<u8>>, String> {
         let e = |e: wasmi::Error| e.to_string();
         let limits = StoreLimitsBuilder::new().memory_size(MAX_MEMORY).build();
         let mut store: Store<StoreLimits> = Store::new(&self.engine, limits);
@@ -50,7 +66,7 @@ impl Plugin {
         let instance = Linker::new(&self.engine).instantiate_and_start(&mut store, &self.module).map_err(e)?;
         let memory = instance.get_memory(&store, "memory").ok_or("no exported memory")?;
         let alloc = instance.get_typed_func::<i32, i32>(&store, "alloc").map_err(e)?;
-        let decode = instance.get_typed_func::<(i32, i32, i32), i64>(&store, "decode").map_err(e)?;
+        let decode = instance.get_typed_func::<(i32, i32, i32), i64>(&store, export).map_err(|x| format!("{export}: {x}"))?;
         let len = i32::try_from(bytes.len()).map_err(|_| "input too large")?;
         let ptr = alloc.call(&mut store, len).map_err(e)?;
         memory.write(&mut store, ptr as u32 as usize, bytes).map_err(|e| e.to_string())?;
@@ -64,7 +80,7 @@ impl Plugin {
         }
         let mut text = vec![0; len];
         memory.read(&store, ptr, &mut text).map_err(|e| e.to_string())?;
-        String::from_utf8(text).map(Some).map_err(|_| "output is not UTF-8".into())
+        Ok(Some(text))
     }
 }
 
@@ -98,6 +114,22 @@ mod tests {
         assert!(p.run(b"!", false).unwrap_err().contains("fuel"));
         // Nothing carries over from one record to the next.
         assert_eq!(p.decode(b"ab", false).as_deref(), Some("AB"));
+    }
+
+    #[test]
+    fn encodes_when_the_plugin_exports_it() {
+        // encode hands the text back unchanged, except that it rejects keys.
+        let echo = r#"(module (memory (export "memory") 1)
+            (func (export "alloc") (param i32) (result i32) (i32.const 1024))
+            (func (export "decode") (param i32 i32 i32) (result i64) (i64.const 0))
+            (func (export "encode") (param $p i32) (param $n i32) (param $key i32) (result i64)
+                (if (local.get $key) (then (return (i64.const 0))))
+                (i64.or (i64.shl (i64.extend_i32_u (local.get $p)) (i64.const 32)) (i64.extend_i32_u (local.get $n)))))"#;
+        let p = Plugin::new(&wat::parse_str(echo).unwrap()).unwrap();
+        assert_eq!(p.encode("abc", false).unwrap(), b"abc");
+        assert!(p.encode("abc", true).unwrap_err().contains("does not accept"));
+        let reader = Plugin::new(&wat::parse_str(UPPER).unwrap()).unwrap();
+        assert!(reader.encode("abc", false).unwrap_err().contains("only reads"));
     }
 
     #[test]
