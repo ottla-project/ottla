@@ -148,7 +148,8 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 선언형 적용(apply)·Terraform (Conduktor) — `ottla apply -f file.toml [--dry-run] [--prune-acls]`: 토픽 생성·파티션 증가·설정, ACL. 파일에 없는 것은 건드리지 않음(ACL은 `--prune-acls`). Terraform 프로바이더는 없음
 - [ ] TUI (Kpow, kaskade)
 - [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
-- [ ] 스크린 리더 점검 (Kpow)
+- [x] 접근성 자동 점검 (Kpow) — axe(WCAG 2.1 A·AA)를 e2e로 13개 화면에 실행, 지적 2건 수정
+- [ ] 실제 스크린 리더(VoiceOver·NVDA)로 점검: 사람이 들어야 해서 미수행. 펼치는 표 행은 펼침 상태를 알리지 않음(`tr`에 `aria-expanded` 불가)
 - [ ] UI 안의 AI 도우미: 지금은 MCP만 (Conduktor, Kpow, Redpanda)
 
 #### 범위 밖으로 둔 것

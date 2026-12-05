@@ -136,7 +136,7 @@ export function MultiMessages() {
             <For each={rows()}>
               {(m) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" aria-expanded={open() === id(m) ? 'true' : 'false'} onClick={() => setOpen(open() === id(m) ? undefined : id(m))} onKeyDown={onKey(() => setOpen(open() === id(m) ? undefined : id(m)))}>
+                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" onClick={() => setOpen(open() === id(m) ? undefined : id(m))} onKeyDown={onKey(() => setOpen(open() === id(m) ? undefined : id(m)))}>
                     <td>{m.topic}</td>
                     <td class="num">{m.partition}</td>
                     <td class="num">{num(m.offset)}</td>

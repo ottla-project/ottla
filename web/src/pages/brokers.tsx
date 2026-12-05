@@ -107,7 +107,7 @@ function LogDirs(props: { c: string; broker?: number }) {
             <For each={dirs()}>
               {(d) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(d) }]} tabindex="0" aria-expanded={open() === id(d) ? 'true' : 'false'} onClick={() => toggle(d)} onKeyDown={onKey(() => toggle(d))}>
+                  <tr class={['clickable', { open: open() === id(d) }]} tabindex="0" onClick={() => toggle(d)} onKeyDown={onKey(() => toggle(d))}>
                     <td class="num">{d.broker}</td>
                     <td class="mono">{d.path || '–'} <Show when={d.error}><Mark status="danger">{d.error}</Mark></Show></td>
                     <td class="num">{num(d.replicas.length)}</td>

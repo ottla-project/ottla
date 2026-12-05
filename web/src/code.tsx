@@ -221,6 +221,7 @@ export function CodeInput(props: { label: string; value: string; onInput: (value
       <div
         ref={(e) => (el = e)}
         contenteditable="plaintext-only"
+        tabindex="0"
         role="textbox"
         aria-multiline="true"
         aria-label={props.label}

@@ -569,7 +569,7 @@ function Messages(props: { c: string; t: Data }) {
             <For each={rows().slice(view.win().start, view.win().end)}>
               {(m) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" aria-expanded={open() === id(m) ? 'true' : 'false'} onClick={() => toggle(m)} onKeyDown={onKey(() => toggle(m))}>
+                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" onClick={() => toggle(m)} onKeyDown={onKey(() => toggle(m))}>
                     <Show when={shows('Partition')}><td class="num">{m.partition}</td></Show>
                     <Show when={shows('Offset')}><td class="num">{num(m.offset)}</td></Show>
                     <Show when={shows('Timestamp')}><td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td></Show>
