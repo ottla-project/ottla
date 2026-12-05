@@ -62,6 +62,99 @@
 - [ ] 메시지 본문 색인 검색
 - [ ] SR serde의 JSON Schema 발행은 스키마 검증 없이 프레임만 붙임 (`required` 누락도 통과)
 
+### 다른 Kafka UI에 있고 ottla에 없는 기능 (2026-12-05 조사)
+
+대상: Kafbat UI(API 정의), AKHQ(문서·화면), Redpanda Console(화면·proto), Kpow·Conduktor(문서 목차), Kafdrop·CMAK·StreamsHub Console·Kouncil·Klaw·kaskade·Lenses(README·목차).
+ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·목차 수준이라 세부 동작은 착수 전에 다시 확인. 괄호는 그 기능이 있는 제품.
+
+#### 토픽
+- [ ] 토픽 복제(같은 설정으로 새 토픽)·재생성(삭제 후 다시 생성) (Kafbat)
+- [ ] 복제 계수 변경 전용 동작: 지금은 재할당으로만 가능 (Kafbat)
+- [ ] 재할당 안 자동 생성: 브로커를 고르면 배치 계산, 여러 토픽 일괄 (CMAK, Redpanda 3단계 마법사)
+- [ ] 레플리카를 다른 로그 디렉터리로 이동 (Kafbat `updateBrokerTopicPartitionLogDir`)
+- [ ] 활성 프로듀서 상태 (DescribeProducers) (Kafbat)
+- [ ] 토픽을 쓰는 커넥터 목록 탭 (Kafbat)
+- [ ] 토픽·그룹 상세의 ACL 탭 (AKHQ, Redpanda)
+- [ ] 토픽 문서 탭: Git 저장소의 Markdown (Redpanda)
+- [ ] 목록 일괄 동작: 여러 토픽 삭제·퍼지 (Kafbat, Kpow)
+- [ ] 목록 CSV 내보내기: 토픽·그룹·브로커·ACL·커넥터 (Kafbat)
+- [ ] 토픽 목록에 크기 열 (Kafbat, AKHQ)
+- [ ] 라벨·소유자·설명 같은 토픽 메타데이터, 카탈로그 (Conduktor, Kpow)
+
+#### 메시지
+- [ ] 여러 토픽 동시 검색·라이브 테일 (AKHQ Tail, Kpow streaming search)
+- [ ] 토픽 간 복사·재처리: 조건에 맞는 레코드를 다른 토픽(다른 클러스터)으로 (AKHQ, Conduktor, Kouncil)
+- [ ] 레코드 다시 발행: 조회한 메시지로 발행 폼 채우기 (Kafbat)
+- [ ] 레코드 복사·JSON으로 저장 (Kafbat, Redpanda, kaskade)
+- [ ] 필드 투영: 값의 일부 필드만 열로 (Kpow projections)
+- [ ] 헤더 값으로 토픽을 넘나드는 이벤트 추적 (Kouncil)
+- [ ] 토픽을 색인해 SQL로 조회 (Conduktor, Lenses, Redpanda)
+- [ ] 동시 라이브 조회 수 제한 (Conduktor)
+
+#### Serde
+- [ ] CBOR, Smile, XML (Redpanda; Smile은 Kafbat 플러그인)
+- [ ] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor)
+- [ ] Apicurio Registry (Conduktor, StreamsHub, kaskade)
+- [ ] Buf Schema Registry (Redpanda)
+- [ ] String 인코딩 지정, Hex 구분자·대소문자 (Kafbat)
+- [ ] WASM serde로 발행: 지금은 읽기 전용
+
+#### 컨슈머 그룹
+- [ ] 오프셋 리셋 미리 보기(dry run) (StreamsHub, kaskade)
+- [ ] 멤버 내보내기 (Conduktor "manage group membership" — 범위 확인 필요)
+
+#### 스키마
+- [ ] 스키마 컨텍스트 (Redpanda)
+- [ ] 소프트 삭제 선택: 지금은 항상 영구 삭제 (Redpanda)
+
+#### Kafka Connect·ksqlDB
+- [ ] 커넥터 오프셋 조회·리셋 (Kafbat)
+- [ ] 실패한 태스크만 재시작 (Kafbat)
+- [ ] 커넥터 설정 폼: 플러그인의 설정 정의로 입력란 생성 (Redpanda)
+- [ ] ksqlDB 스트림·테이블·쿼리 목록 화면: 지금은 문장 실행만 (Kafbat, AKHQ)
+
+#### ACL·사용자
+- [ ] ACL 묶음 생성: 컨슈머·프로듀서·Streams 앱용 (Kafbat)
+- [ ] ACL CSV 내보내기·동기화 (Kafbat)
+- [ ] 주체(서비스 계정)별 ACL 보기 (Redpanda, Conduktor)
+
+#### 클러스터·브로커
+- [ ] 브로커별 파티션·리더 쏠림(skew) (Kafbat)
+- [ ] KRaft 쿼럼 상태, finalized feature 보기
+- [ ] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights)
+- [ ] 클라이언트 메트릭 (KIP-714) (Conduktor)
+- [ ] Cruise Control 리밸런스 (StreamsHub, Strimzi 전제)
+- [ ] Prometheus 서버에 PromQL로 묻는 그래프: `plan.md`에 있었으나 자체 표본으로 대체함 (Kafbat)
+- [ ] 화면 자동 새로 고침 주기 (Kafbat)
+
+#### 알림
+- [ ] 알림 규칙(lag·브로커·토픽)과 Slack·Teams·웹훅 전송 (Conduktor, Lenses)
+- [ ] 감사 이벤트 웹훅 (Kpow)
+
+#### 인증·접근
+- [ ] SAML (Kpow)
+- [ ] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor)
+- [ ] 외부 서비스로 역할 조회 (AKHQ external)
+- [ ] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ)
+- [ ] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses)
+- [ ] 기한 있는 임시 권한 (Kpow)
+- [ ] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor)
+- [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat)
+
+#### 운영·배포
+- [ ] 하위 경로(base path)에서 제공 (Kafbat, AKHQ)
+- [ ] 서버 자체 HTTPS: 지금은 프록시 전제
+- [ ] 마법사에서 인증서 파일 업로드 (Kafbat)
+- [ ] 선언형 적용(apply)·Terraform (Conduktor)
+- [ ] TUI (Kpow, kaskade)
+- [ ] 키보드 단축키 안내, 스크린 리더 점검 (Kpow)
+- [ ] UI 안의 AI 도우미: 지금은 MCP만 (Conduktor, Kpow, Redpanda)
+
+#### 범위 밖으로 둔 것
+- Redpanda 전용: 데이터 변환, Redpanda Connect 파이프라인, 시크릿 저장소, shadow link, 디버그 번들, 라이선스
+- 프록시가 필요한 것: Conduktor Gateway의 암호화·가상 클러스터·트래픽 제어·카오스 테스트
+- 거버넌스 제품: 셀프서비스 애플리케이션, 차지백, 파트너 존, 데이터 품질 규칙, Flink, Iceberg
+
 ## 화면 기획
 - [x] 화면 기획 초안 (`screens.md`), 와이어프레임 (`wireframe/index.html`)
 - [x] 디자인 시스템: `DESIGN.md` 채택 (토큰은 `web/src/app.css`)
