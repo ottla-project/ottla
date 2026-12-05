@@ -36,6 +36,18 @@ type = "form"
 name = "${USER}"
 password_hash = '${hash}'
 
+[[auth.users]]
+name = "viewer"
+password_hash = '${hash}'
+
+[[roles]]
+name = "viewer"
+subjects = ["user:viewer"]
+clusters = ["*"]
+[[roles.permissions]]
+resource = "topic"
+actions = ["view"]
+
 [[roles]]
 name = "admin"
 subjects = ["user:${USER}"]

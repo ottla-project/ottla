@@ -136,7 +136,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(실제 IdP 토큰으로는 미검증)
 - [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
 - [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
-- [ ] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses)
+- [x] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses) — 권한이 없어 거부된 변경(403)을 화면에서 요청 → Change requests에서 다른 사람이 승인하면 승인자 권한으로 그 API 호출을 재실행. 본인 요청은 승인 불가. 메모리에만 보관(재시작 시 사라짐), 알림 없음
 - [x] 기한 있는 임시 권한 (Kpow) — `[[roles]] expires = "…Z"`
 - [x] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor) — Audit log: 메모리의 최근 5,000건, 검색·거부만 보기·CSV. 재시작하면 비워짐
 - [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat)

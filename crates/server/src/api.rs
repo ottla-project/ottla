@@ -28,6 +28,7 @@ mod multi;
 pub(crate) mod openapi;
 mod ops;
 pub(crate) mod produce;
+pub(crate) mod requests;
 pub(crate) mod schemas;
 mod search;
 pub(crate) mod settings;
@@ -103,6 +104,9 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/settings/config", get(settings::config).put(settings::apply))
         .route("/settings/config/check", post(settings::check))
         .route("/settings/files", post(settings::upload))
+        .route("/requests", get(requests::list).post(requests::create))
+        .route("/requests/{id}/approve", post(requests::approve))
+        .route("/requests/{id}/reject", post(requests::reject))
         .route("/openapi.json", get(openapi::get))
         .route("/clusters/{c}/history", get(history))
         .route("/clusters/{c}/topics/{name}/history", get(topic_history))

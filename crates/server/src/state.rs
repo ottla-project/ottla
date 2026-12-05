@@ -108,6 +108,7 @@ pub struct AppState {
     pub rbac: Rbac,
     pub audit: Audit,
     pub alerts: crate::alerts::Alerts,
+    pub requests: crate::api::requests::Store,
     /// Zero turns the stats scheduler off.
     pub stats_interval: Duration,
     pub push: crate::push::PushConfig,
@@ -153,6 +154,7 @@ impl AppState {
             rbac: Rbac::new(cfg.roles),
             audit: Audit::new(cfg.audit),
             alerts: crate::alerts::Alerts::new(cfg.alerts),
+            requests: Default::default(),
             stats_interval: Duration::from_secs(cfg.stats.interval_secs),
             push: cfg.metrics,
             odd: cfg.odd,
@@ -167,6 +169,7 @@ impl AppState {
         self.auth.adopt(&old.auth);
         self.audit.adopt(&old.audit);
         self.alerts.adopt(&old.alerts);
+        self.requests.adopt(&old.requests);
         for c in &self.clusters {
             if let Ok(before) = old.entry(&c.config.name) {
                 c.history.adopt(&before.history);
