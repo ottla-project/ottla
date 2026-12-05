@@ -141,7 +141,7 @@ export function Schemas() {
                     <td><a href={`/c/${enc(params.c!)}/schemas/${enc(s.subject)}`}>{s.subject}</a></td>
                     <td><Mark>{s.schemaType}</Mark></td>
                     <td class="num">{s.version}</td>
-                    <td class="num">{s.id}</td>
+                    <td class="num">{s.uuid ?? s.id}</td>
                   </tr>
                 )}
               </For>
@@ -174,7 +174,7 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
       <div class="stats">
         <Stat label="Type" value={latest().schemaType} />
         <Stat label="Latest version" value={latest().version} />
-        <Stat label="Schema ID" value={current().id} />
+        <Stat label="Schema ID" value={current().uuid ?? current().id} />
       </div>
       <Notice error={task.error()} />
       <div class="row">

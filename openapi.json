@@ -11317,6 +11317,13 @@
               "$ref": "#/components/schemas/Reference"
             },
             "default": []
+          },
+          "uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "AWS Glue's id of the version; `id` is then only a number ottla gave it."
           }
         },
         "required": [

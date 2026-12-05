@@ -172,7 +172,7 @@ pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
             .map(|c| ClusterRef {
                 name: c.name.clone(),
                 bootstrap: c.bootstrap.clone(),
-                schema_registry: c.schema_registry.is_some(),
+                schema_registry: c.schema_registry.is_some() || c.glue_schema_registry.is_some(),
                 connect: !c.connect.is_empty(),
                 ksql: c.ksql.is_some(),
                 cruise_control: c.cruise_control.is_some(),

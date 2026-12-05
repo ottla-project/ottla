@@ -93,7 +93,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 #### Serde
 - [x] CBOR, Smile, XML (Redpanda; Smile은 Kafbat 플러그인) — 읽기·발행 모두. XML은 JSON으로 표시(`@속성`, `#text`)
-- [ ] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor) — 미구현: Glue 전용 API·SigV4와 Glue 직렬화 헤더가 필요하고, AWS 계정 없이는 확인할 수 없음
+- [x] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor) — `glue_schema_registry = { region, registry }`: Glue 스키마를 subject로 보고 목록·버전·등록·호환성 수준·삭제, Glue 헤더(3, 압축, UUID)로 Avro·JSON 발행/조회. 서명은 botocore와 대조, 요청·응답 모양은 botocore 서비스 모델로 검사, 등록·조회·발행·삭제는 moto로 확인. 실제 AWS 계정으로는 미확인. Glue의 Protobuf 메시지 색인과 사전 호환성 검사(Glue에 없음)는 미지원
 - [x] Apicurio Registry (Conduktor, StreamsHub, kaskade) — `schema_registry.url`에 Confluent 호환 주소(`/apis/ccompat/v7`). Apicurio 3.0.6으로 목록·등록·호환성·버전 삭제·영구 삭제·SR serde 발행/조회 확인. 그룹·아티팩트 메타데이터 같은 고유 API는 쓰지 않음
 - [ ] Buf Schema Registry (Redpanda) — 미구현: BSR 계정·토큰이 있어야 확인 가능. `.proto` 파일 serde로 우회
 - [x] String 인코딩 지정, Hex 구분자·대소문자 (Kafbat) — Serde options 메뉴, `encoding`·`hexUpper`·`hexSep`

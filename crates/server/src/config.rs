@@ -55,6 +55,8 @@ pub struct ClusterConfig {
     /// Kafka Connect clusters, `[[clusters.connect]]`.
     #[serde(default)]
     pub connect: Vec<ConnectConfig>,
+    /// AWS Glue Schema Registry, in place of `schema_registry`.
+    pub glue_schema_registry: Option<ottla_integr::glue::GlueConfig>,
     pub ksql: Option<ottla_integr::Endpoint>,
     /// Cruise Control, for rebalancing: `cruise_control = { url = "..." }`.
     pub cruise_control: Option<ottla_integr::Endpoint>,

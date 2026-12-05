@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use ottla_integr::connect::Connect;
 use ottla_integr::ksql::Ksql;
+use ottla_integr::schema_registry::SchemaRegistry;
 use ottla_kafka::{Cached, KafkaBackend, KrafkaBackend};
 use ottla_serde::protofile::{self, MessageDescriptor};
 use tokio::sync::OnceCell;
@@ -138,7 +139,7 @@ impl AppState {
             .map(|((config, proto), wasm)| ClusterEntry {
                 proto,
                 wasm,
-                registry: config.schema_registry.as_ref().map(|e| Arc::new(Registry::new(e))),
+                registry: config.schema_registry.as_ref().map(SchemaRegistry::new).or_else(|| config.glue_schema_registry.as_ref().map(SchemaRegistry::glue)).map(|c| Arc::new(Registry::new(c))),
                 connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
                 ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
                 config,

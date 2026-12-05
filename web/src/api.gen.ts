@@ -225,7 +225,7 @@ export type SaslSettings = { mechanism: string; username: string | null; region:
 
 export type SchemaDetail = { subject: string; compatibility: string; versions: SchemaVersion[] };
 
-export type SchemaVersion = { subject: string; version: number; id: number; schemaType: string; schema: string; references: Reference[] };
+export type SchemaVersion = { subject: string; version: number; id: number; schemaType: string; schema: string; references: Reference[]; uuid?: string | null };
 
 export type ScramCredential = { mechanism: string; iterations: number };
 

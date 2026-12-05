@@ -17,8 +17,8 @@ pub struct Registry {
 const MAX_REFERENCES: usize = 200;
 
 impl Registry {
-    pub fn new(endpoint: &ottla_integr::Endpoint) -> Self {
-        Self { client: SchemaRegistry::new(endpoint), parsed: Mutex::default() }
+    pub fn new(client: SchemaRegistry) -> Self {
+        Self { client, parsed: Mutex::default() }
     }
 
     fn cached(&self, id: u32) -> Option<Option<Arc<Parsed>>> {
@@ -69,7 +69,10 @@ impl Registry {
     pub async fn encode(&self, subject: &str, json: &str) -> Result<Vec<u8>, String> {
         let latest = self.client.version(subject, "latest").await.map_err(|e| format!("subject {subject}: {e}"))?;
         let payload = self.parsed(latest.id).await.ok_or_else(|| format!("schema {} of {subject} is not usable", latest.id))?.encode(json)?;
-        Ok(registry::frame(latest.id, &payload))
+        match &latest.uuid {
+            Some(uuid) => ottla_integr::glue::frame(uuid, &payload).ok_or_else(|| format!("schema version id {uuid} is not a UUID")),
+            None => Ok(registry::frame(latest.id, &payload)),
+        }
     }
 
     /// Decodes registry-framed bytes. A schema seen for the first time is fetched in place,
@@ -77,12 +80,21 @@ impl Registry {
     pub fn decoder(self: &Arc<Self>) -> Decoder {
         let this = self.clone();
         Arc::new(move |b: &[u8], _key: Option<&[u8]>| {
-            let (id, payload) = registry::split(b)?;
+            let (id, payload) = match this.client.as_glue() {
+                Some(g) => {
+                    let (uuid, payload) = ottla_integr::glue::split(b)?;
+                    (g.number(&uuid), std::borrow::Cow::Owned(payload))
+                }
+                None => {
+                    let (id, payload) = registry::split(b)?;
+                    (id, std::borrow::Cow::Borrowed(payload))
+                }
+            };
             let parsed = match this.cached(id) {
                 Some(p) => p,
                 None => tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(this.load(id))),
             };
-            parsed?.decode(payload)
+            parsed?.decode(&payload)
         })
     }
 }
