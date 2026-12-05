@@ -73,7 +73,9 @@ impl SchemaRegistry {
 
     /// Context names, `.` being the default; just that one from registries without contexts.
     pub async fn contexts(&self) -> Vec<String> {
-        self.get("/contexts").await.unwrap_or_else(|_| vec![".".into()])
+        // Apicurio's compatibility API writes the default context as `:.:`.
+        let names: Vec<String> = self.get("/contexts").await.unwrap_or_else(|_| vec![".".into()]);
+        names.into_iter().map(|n| if n == ":.:" { ".".into() } else { n }).collect()
     }
 
     pub async fn versions(&self, subject: &str) -> Result<Vec<i32>> {
