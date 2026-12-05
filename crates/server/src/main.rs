@@ -49,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
 
     tracing_subscriber::fmt::init();
     let cfg = config::Config::load()?;
-    let listen = cfg.listen.clone();
+    let (listen, tls) = (cfg.listen.clone(), cfg.tls.clone());
     let state = state::Shared::new(state::AppState::new(cfg)?);
     stats::spawn(state.clone());
     push::spawn(state.clone());
@@ -66,8 +66,16 @@ async fn main() -> anyhow::Result<()> {
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 
-    let listener = tokio::net::TcpListener::bind(&listen).await?;
-    tracing::info!("listening on http://{listen}");
-    axum::serve(listener, app).await?;
+    let Some(tls) = tls else {
+        let listener = tokio::net::TcpListener::bind(&listen).await?;
+        tracing::info!("listening on http://{listen}");
+        axum::serve(listener, app).await?;
+        return Ok(());
+    };
+    use anyhow::Context;
+    let addr = tokio::net::lookup_host(&listen).await?.next().with_context(|| format!("listen = {listen:?} names no address"))?;
+    let pem = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key).await.with_context(|| format!("[tls]: cannot load {} and {}", tls.cert, tls.key))?;
+    tracing::info!("listening on https://{listen}");
+    axum_server::bind_rustls(addr, pem).serve(app.into_make_service()).await?;
     Ok(())
 }

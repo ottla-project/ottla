@@ -7,6 +7,8 @@ use crate::rbac::Role;
 pub struct Config {
     #[serde(default = "default_listen")]
     pub listen: String,
+    /// Serve HTTPS with this certificate, `[tls]`; plain HTTP when absent.
+    pub tls: Option<ServerTls>,
     /// Lets the Settings page edit this file and apply it without a restart.
     #[serde(default)]
     pub dynamic_config: bool,
@@ -68,6 +70,15 @@ pub struct ClusterConfig {
     /// Who owns which topics and what they are for, `[[clusters.catalog]]`.
     #[serde(default)]
     pub catalog: Vec<CatalogConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerTls {
+    /// PEM, the server certificate first and then its chain.
+    pub cert: String,
+    /// PEM private key.
+    pub key: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]

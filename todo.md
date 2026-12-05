@@ -143,9 +143,9 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 #### 운영·배포
 - [ ] 하위 경로(base path)에서 제공 (Kafbat, AKHQ)
-- [ ] 서버 자체 HTTPS: 지금은 프록시 전제
+- [x] 서버 자체 HTTPS: 지금은 프록시 전제 — `[tls] cert/key`(PEM). 시작할 때 한 번 읽음: 갱신하면 재시작
 - [ ] 마법사에서 인증서 파일 업로드 (Kafbat)
-- [ ] 선언형 적용(apply)·Terraform (Conduktor)
+- [x] 선언형 적용(apply)·Terraform (Conduktor) — `ottla apply -f file.toml [--dry-run] [--prune-acls]`: 토픽 생성·파티션 증가·설정, ACL. 파일에 없는 것은 건드리지 않음(ACL은 `--prune-acls`). Terraform 프로바이더는 없음
 - [ ] TUI (Kpow, kaskade)
 - [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
 - [ ] 스크린 리더 점검 (Kpow)
