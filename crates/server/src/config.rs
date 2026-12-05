@@ -133,7 +133,11 @@ pub struct WasmConfig {
 pub struct ProtobufConfig {
     /// Glob of the topics these messages are on; the first matching entry wins.
     pub topics: String,
+    /// `.proto` files; or `bsr` below.
+    #[serde(default)]
     pub files: Vec<String>,
+    /// The descriptors come from a Buf Schema Registry module instead: `bsr = { module = "buf.build/acme/events" }`.
+    pub bsr: Option<ottla_integr::bsr::BsrConfig>,
     /// Import roots; the files' own directories when empty.
     #[serde(default)]
     pub include: Vec<String>,

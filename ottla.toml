@@ -77,6 +77,8 @@ bootstrap = "localhost:9092"
 # include = ["/etc/ottla/proto"]    # import roots; the files' directories when absent
 # value_message = "shop.Order"
 # key_message = "shop.OrderKey"
+# # Or the descriptors from a Buf Schema Registry module, fetched when the configuration is loaded:
+# # bsr = { module = "buf.build/acme/events" }      # version = "main", token = "${BUF_TOKEN}" for a private one
 #
 # A serde of your own, for the "WASM plugin" serde: a WebAssembly module with no imports that exports
 # memory, alloc(len) -> ptr and decode(ptr, len, is_key) -> (out_ptr << 32 | out_len), 0 for bytes that

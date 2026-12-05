@@ -3,5 +3,6 @@ node_modules/
 web/dist/
 .DS_Store
 web/e2e/.tmp/
+web/e2e/.tmp-base/
 test-results/
 playwright-report/

@@ -95,7 +95,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] CBOR, Smile, XML (Redpanda; Smile은 Kafbat 플러그인) — 읽기·발행 모두. XML은 JSON으로 표시(`@속성`, `#text`)
 - [x] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor) — `glue_schema_registry = { region, registry }`: Glue 스키마를 subject로 보고 목록·버전·등록·호환성 수준·삭제, Glue 헤더(3, 압축, UUID)로 Avro·JSON 발행/조회. 서명은 botocore와 대조, 요청·응답 모양은 botocore 서비스 모델로 검사, 등록·조회·발행·삭제는 moto로 확인. 실제 AWS 계정으로는 미확인. Glue의 Protobuf 메시지 색인과 사전 호환성 검사(Glue에 없음)는 미지원
 - [x] Apicurio Registry (Conduktor, StreamsHub, kaskade) — `schema_registry.url`에 Confluent 호환 주소(`/apis/ccompat/v7`). Apicurio 3.0.6으로 목록·등록·호환성·버전 삭제·영구 삭제·SR serde 발행/조회 확인. 그룹·아티팩트 메타데이터 같은 고유 API는 쓰지 않음
-- [ ] Buf Schema Registry (Redpanda) — 미구현: BSR 계정·토큰이 있어야 확인 가능. `.proto` 파일 serde로 우회
+- [x] Buf Schema Registry (Redpanda) — `[[clusters.protobuf]]`에 `bsr = { module = "buf.build/acme/events" }`: 설정을 읽을 때 BSR 리플렉션 API에서 디스크립터를 받아 "Protobuf (files)" serde로 발행/조회. buf.build의 공개 모듈로 실제 확인, 비공개 모듈(토큰)은 흉내 낸 서버로만 확인. 메시지 이름은 설정에서 정함(Redpanda의 `buf.registry.*` 헤더는 읽지 않음)
 - [x] String 인코딩 지정, Hex 구분자·대소문자 (Kafbat) — Serde options 메뉴, `encoding`·`hexUpper`·`hexSep`
 - [x] WASM serde로 발행: 지금은 읽기 전용 — 플러그인이 `encode(ptr, len, is_key)`를 내보내면 발행에도 사용. 예제(`examples/wasm-serde`)에 추가
 

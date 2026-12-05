@@ -14,11 +14,16 @@ pub fn compile(files: &[String], include: &[String]) -> Result<DescriptorPool, S
     Ok(compiler.descriptor_pool())
 }
 
+/// A pool from a serialized `FileDescriptorSet`, as a registry hands one out.
+pub fn pool(set: &[u8]) -> Result<DescriptorPool, String> {
+    DescriptorPool::decode(set).map_err(|e| e.to_string())
+}
+
 /// A message by its full name, e.g. `shop.Order`.
 pub fn message(pool: &DescriptorPool, name: &str) -> Result<MessageDescriptor, String> {
     pool.get_message_by_name(name).ok_or_else(|| {
         let known: Vec<String> = pool.all_messages().map(|m| m.full_name().to_string()).filter(|n| !n.starts_with("google.protobuf.")).collect();
-        format!("no message {name}; the files define: {}", known.join(", "))
+        format!("no message {name}; defined: {}", known.join(", "))
     })
 }
 
