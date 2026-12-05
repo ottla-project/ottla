@@ -1,4 +1,5 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
+import { BASE } from '../base';
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { type ActiveProducer, type ClusterRef, del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicConnector, type TopicGroup } from '../api';
 import type { SqlResult, TopicMeta } from '../api.gen';
@@ -382,7 +383,7 @@ function Messages(props: { c: string; t: Data }) {
     }
     started = performance.now();
     setStreaming(true);
-    es = new EventSource(`/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages?${qs}`);
+    es = new EventSource(`${BASE}/api/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages?${qs}`);
     es.addEventListener('message', (e) => {
       buf.push(JSON.parse(e.data));
       frame ||= requestAnimationFrame(drain);

@@ -49,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
 
     tracing_subscriber::fmt::init();
     let cfg = config::Config::load()?;
-    let (listen, tls) = (cfg.listen.clone(), cfg.tls.clone());
+    let (listen, tls, base) = (cfg.listen.clone(), cfg.tls.clone(), cfg.base_path.clone());
     let state = state::Shared::new(state::AppState::new(cfg)?);
     stats::spawn(state.clone());
     push::spawn(state.clone());
@@ -62,9 +62,16 @@ async fn main() -> anyhow::Result<()> {
         .route("/mcp", axum::routing::post(mcp::post).get(mcp::get))
         .route("/.well-known/oauth-protected-resource", axum::routing::get(oauth::metadata))
         .route("/.well-known/oauth-protected-resource/mcp", axum::routing::get(oauth::metadata))
-        .fallback(web::serve)
-        .layer(TraceLayer::new_for_http())
-        .with_state(state);
+        .fallback(web::serve);
+    // Under a base path the whole server moves there; the root only points at it, and answers health checks.
+    let app = match base {
+        Some(base) => {
+            let home = format!("{base}/");
+            Router::new().nest(&base, app).route(&home, axum::routing::get(web::serve)).route("/healthz", axum::routing::get(|| async { "ok" })).route("/", axum::routing::get(move || async move { axum::response::Redirect::temporary(&home) }))
+        }
+        None => app,
+    };
+    let app = app.layer(TraceLayer::new_for_http()).with_state(state);
 
     let Some(tls) = tls else {
         let listener = tokio::net::TcpListener::bind(&listen).await?;

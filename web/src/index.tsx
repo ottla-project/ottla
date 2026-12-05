@@ -1,5 +1,6 @@
 import './theme';
 import { createRouter } from '@solidjs/router';
+import { history } from './base';
 import { render } from '@solidjs/web';
 import './app.css';
 import { AclPage } from './pages/acls';
@@ -25,6 +26,7 @@ import { Schema, Schemas } from './pages/schemas';
 import { Shell } from './shell';
 
 const Router = createRouter({
+  history: history(),
   routes: [
     { path: '/login', component: Login },
     { path: '/', component: Clusters },

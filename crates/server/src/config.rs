@@ -7,6 +7,8 @@ use crate::rbac::Role;
 pub struct Config {
     #[serde(default = "default_listen")]
     pub listen: String,
+    /// Serve everything under this path, e.g. `/ottla`, for a proxy that forwards a sub-path as it is.
+    pub base_path: Option<String>,
     /// Serve HTTPS with this certificate, `[tls]`; plain HTTP when absent.
     pub tls: Option<ServerTls>,
     /// Lets the Settings page edit this file and apply it without a restart.
@@ -275,6 +277,10 @@ impl Config {
 
     fn parse(text: &str) -> anyhow::Result<Self> {
         let cfg: Self = toml::from_str(text)?;
+        if let Some(b) = &cfg.base_path {
+            let plain = b.starts_with('/') && !b.ends_with('/') && !b.contains("//") && b.bytes().all(|c| c.is_ascii_alphanumeric() || b"/-_.~".contains(&c));
+            anyhow::ensure!(plain, "base_path: {b:?} must start with / and not end with one, e.g. \"/ottla\"");
+        }
         for role in &cfg.roles {
             role.validate()?;
         }

@@ -1,4 +1,5 @@
 listen = "127.0.0.1:8080"
+# base_path = "/ottla"     # serve everything under this path, for a proxy that forwards it unchanged; restart to change
 # [tls] below turns this into https://.
 # max_live_reads = 5       # live tails one user may hold open at once; default no limit
 # dynamic_config = true   # the Settings page may edit this file and apply it without a restart.

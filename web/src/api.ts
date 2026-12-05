@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js';
+import { BASE, strip } from './base';
 // Wire types come from the server's OpenAPI document; regenerate with `pnpm gen:api`.
 export type {
   Acl, Broker, ClusterRef, ConfigEntry, ConnectorDetail, ConnectorRow, ConnectorTask, Group, GroupDetail, GroupLag, GroupMember, GroupOffset, LogDir, Me, MemberTasks, Message,
@@ -16,15 +17,15 @@ export type Denied = { method: string; path: string; body?: unknown };
 export const [denied, setDenied] = createSignal<Denied>();
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch('/api' + path, init);
+  const res = await fetch(BASE + '/api' + path, init);
   if (res.status === 403 && init?.method && init.method !== 'GET' && path.startsWith('/clusters/')) {
     const error: string = (await res.clone().json().catch(() => null))?.error ?? '';
     // A read-only cluster refuses everyone, so there is nobody to ask.
     if (!error.includes('read-only')) setDenied({ method: init.method, path, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined });
   }
-  if (res.status === 401 && location.pathname !== '/login') {
+  if (res.status === 401 && strip(location.pathname) !== '/login') {
     // Session missing or expired: sign in, then come back here.
-    location.assign('/login?next=' + enc(location.pathname + location.search));
+    location.assign(BASE + '/login?next=' + enc(strip(location.pathname) + location.search));
     return new Promise(() => {});
   }
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? res.statusText);

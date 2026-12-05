@@ -142,7 +142,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat) — 미구현: 각 클라우드 계정 없이는 확인 불가. `token_command` 우회 유지
 
 #### 운영·배포
-- [ ] 하위 경로(base path)에서 제공 (Kafbat, AKHQ) — 미구현: 화면의 링크·이동 200여 곳이 `/`로 시작하는 절대 경로이고 라우터가 base 밖 링크를 가로채지 않아, 전체를 바꾸고 e2e를 하위 경로로도 돌려야 함. 별도 작업으로 남김
+- [x] 하위 경로(base path)에서 제공 (Kafbat, AKHQ) — `base_path = "/ottla"`: 서버 전체가 그 아래로 옮겨지고(`/healthz`는 루트에도), 화면은 `<base>`에서 접두사를 읽어 링크·API·이동에 붙임. e2e로 확인. 바꾸려면 재시작
 - [x] 서버 자체 HTTPS: 지금은 프록시 전제 — `[tls] cert/key`(PEM). 시작할 때 한 번 읽음: 갱신하면 재시작
 - [x] 마법사에서 인증서 파일 업로드 (Kafbat) — Add cluster에서 CA·클라이언트 인증서·키(PEM) 업로드 → 설정 파일 옆 `certs/`에 0600으로 저장, 경로 자동 입력. `dynamic_config`와 설정 관리자 권한 필요
 - [x] 선언형 적용(apply)·Terraform (Conduktor) — `ottla apply -f file.toml [--dry-run] [--prune-acls]`: 토픽 생성·파티션 증가·설정, ACL. 파일에 없는 것은 건드리지 않음(ACL은 `--prune-acls`). Terraform 프로바이더는 없음

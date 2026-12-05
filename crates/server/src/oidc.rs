@@ -264,7 +264,7 @@ pub async fn callback(State(s): State<Arc<AppState>>, Query(q): Query<Callback>)
     let (f, o) = oidc(&s)?;
     let failed = |user: &str| {
         s.audit.record(user, "", "Session", "oidc_login", "", false);
-        redirect("/login?error=sso")
+        redirect(&format!("{}/login?error=sso", s.base_path))
     };
     let pending = q.state.and_then(|st| o.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&st)).filter(|p| p.expires > now());
     let (Some(p), Some(code), None) = (pending, q.code, q.error) else { return Ok(failed("")) };
@@ -300,7 +300,7 @@ pub async fn callback(State(s): State<Arc<AppState>>, Query(q): Query<Callback>)
     let groups = f.more_groups(&user, groups).await;
     let cookie = f.sign_in(user, groups, true)?;
     let mut headers = HeaderMap::new();
-    headers.insert(LOCATION, p.next.parse().map_err(|_| ApiError::bad_request("next"))?);
+    headers.insert(LOCATION, format!("{}{}", s.base_path, p.next).parse().map_err(|_| ApiError::bad_request("next"))?);
     headers.insert(SET_COOKIE, cookie.parse().map_err(|_| ApiError::bad_request("cookie"))?);
     Ok((StatusCode::FOUND, headers).into_response())
 }

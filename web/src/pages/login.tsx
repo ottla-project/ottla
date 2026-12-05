@@ -1,4 +1,5 @@
 import { useLocation } from '@solidjs/router';
+import { BASE } from '../base';
 import { createMemo, createSignal, Loading, Show } from 'solid-js';
 import { get, type Me, post } from '../api';
 
@@ -19,7 +20,7 @@ export function Login() {
       await post('/auth/login', { username: form.get('username'), password: form.get('password') });
       // Same-site paths only, so a crafted link cannot bounce the user elsewhere.
       const next = new URLSearchParams(loc.search).get('next') ?? '/';
-      location.assign(next.startsWith('/') && !next.startsWith('//') ? next : '/');
+      location.assign(BASE + (next.startsWith('/') && !next.startsWith('//') ? next : '/'));
     } catch {
       setError('Wrong username or password.');
       setBusy(false);

@@ -1,4 +1,5 @@
 import { useParams } from '@solidjs/router';
+import { BASE } from '../base';
 import { createSignal, For, onSettled, Show } from 'solid-js';
 import { enc, type Message } from '../api';
 import { Json } from '../code';
@@ -65,7 +66,7 @@ export function MultiMessages() {
     if (cel) qs.set('filter', cel);
     setSp({ topics: topics(), mode: mode() === 'backward' ? undefined : mode(), q: text() || undefined, filter: filter() || undefined, header: header() || undefined, headerValue: header() ? headerValue() : undefined, limit: limit() === 50 ? undefined : String(limit()) });
     setStreaming(true);
-    es = new EventSource(`/api/clusters/${enc(params.c!)}/messages?${qs}`);
+    es = new EventSource(`${BASE}/api/clusters/${enc(params.c!)}/messages?${qs}`);
     es.addEventListener('message', (e) => {
       buf.push(JSON.parse(e.data));
       frame ||= requestAnimationFrame(drain);

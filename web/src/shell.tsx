@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from '@solidjs/router';
+import { BASE } from './base';
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type ClusterRef, denied, enc, get, type Me, post, setDenied } from './api';
@@ -56,7 +57,7 @@ export function Shell(props: { children?: JSX.Element }) {
     if (e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
     const then = going;
     going = false;
-    const here = /^\/c\/[^/]+/.exec(location.pathname)?.[0];
+    const here = /^\/c\/[^/]+/.exec(loc.pathname)?.[0];
     if (e.key === '?') setHelp(true);
     else if (e.key === 'Escape') setHelp(false);
     else if (e.key === '/') {
@@ -67,7 +68,7 @@ export function Shell(props: { children?: JSX.Element }) {
   });
   const signOut = async () => {
     await post('/auth/logout');
-    location.assign('/login');
+    location.assign(BASE + '/login');
   };
 
   return (

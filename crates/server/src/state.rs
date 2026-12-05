@@ -101,6 +101,8 @@ impl Drop for LiveRead {
 
 pub struct AppState {
     pub listen: String,
+    /// Empty at the root; otherwise `/prefix`.
+    pub base_path: String,
     pub dynamic_config: bool,
     clusters: Vec<ClusterEntry>,
     index: HashMap<String, usize>,
@@ -147,6 +149,7 @@ impl AppState {
             .collect();
         Ok(Self {
             listen: cfg.listen,
+            base_path: cfg.base_path.unwrap_or_default(),
             dynamic_config: cfg.dynamic_config,
             clusters,
             index,
