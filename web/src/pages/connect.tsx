@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
 import { CodeInput, jsonProblem } from '../code';
 import type { ConfigProblem, ConnectorPlugin } from '../api.gen';
-import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, Stat, type Status, Tabs, useReload, useTask } from '../ui';
+import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, saveCsv, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = { RUNNING: 'success', PAUSED: 'neutral', STOPPED: 'neutral', FAILED: 'danger', UNASSIGNED: 'warning', RESTARTING: 'running' };
 const State = (props: { state: string | null | undefined }) => <Mark status={STATE[props.state ?? ''] ?? 'neutral'}>{props.state ?? 'UNKNOWN'}</Mark>;
@@ -63,6 +63,7 @@ function Connectors(props: { c: string }) {
         <input type="search" placeholder="Search name" aria-label="Search name" style={{ width: '260px' }} value={q()} onInput={(e) => setQ(e.currentTarget.value)} />
         <button onClick={reload}>Refresh</button>
         <span class="grow" />
+        <button onClick={() => saveCsv('connectors-' + props.c, ['name', 'connect', 'type', 'class', 'topics', 'state', 'tasks', 'failed_tasks'], shown().map((r) => [r.name, r.connect, r.kind, r.class, r.topics, r.state, r.tasks, r.failedTasks]))}>Export CSV</button>
         <button class="primary" onClick={() => setCreating(true)}>Create connector</button>
       </div>
       <Show when={creating()}>

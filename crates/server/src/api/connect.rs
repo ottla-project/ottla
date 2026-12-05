@@ -87,6 +87,38 @@ pub async fn list(State(s): S, a: Access, Path(c): Path<String>) -> R<Listing> {
     Ok(Json(out))
 }
 
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct TopicConnector {
+    connect: String,
+    name: String,
+    kind: Option<String>,
+    state: Option<String>,
+}
+
+/// Whether a connector's config names the topic: `topics`, `topic` or `topics.regex`.
+fn configured_for(config: &Value, topic: &str) -> bool {
+    let text = |k: &str| config.get(k).and_then(Value::as_str);
+    let listed = |k: &str| text(k).is_some_and(|l| l.split(',').any(|t| t.trim() == topic));
+    listed("topics") || listed("topic") || text("topics.regex").and_then(|r| regex::Regex::new(&format!("^(?:{r})$")).ok()).is_some_and(|r| r.is_match(topic))
+}
+
+/// The connectors that read or write a topic, by their config or by what the worker saw them use.
+pub async fn for_topic(State(s): S, a: Access, Path((c, topic)): Path<(String, String)>) -> R<Vec<TopicConnector>> {
+    a.check(&c, Resource::Topic, Action::View, &topic)?;
+    let visible = s.connects(&c)?.iter().filter(|(name, _)| a.allowed(&c, Resource::Connect, Action::View, name));
+    let per_cluster = join_all(visible.map(async |(connect, client)| {
+        let Ok(Value::Object(map)) = client.connectors().await else { return vec![] };
+        let rows = map.into_iter().filter(|(name, _)| a.allowed(&c, Resource::Connector, Action::View, name));
+        let rows = join_all(rows.map(async |(name, v)| {
+            let uses = v.pointer("/info/config").is_some_and(|cfg| configured_for(cfg, &topic)) || client.active_topics(&name).await.contains(&topic);
+            let text = |p: &str| v.pointer(p).and_then(Value::as_str).map(str::to_string);
+            uses.then(|| TopicConnector { connect: connect.clone(), kind: text("/status/type").or_else(|| text("/info/type")), state: text("/status/connector/state"), name })
+        }));
+        rows.await.into_iter().flatten().collect()
+    }));
+    Ok(Json(per_cluster.await.into_iter().flatten().collect()))
+}
+
 pub async fn clusters(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<String>> {
     a.cluster(&c)?;
     Ok(Json(s.connects(&c)?.iter().map(|(n, _)| n.clone()).filter(|n| a.allowed(&c, Resource::Connect, Action::View, n)).collect()))

@@ -20,6 +20,7 @@ use crate::state::AppState;
 
 pub(crate) mod admin;
 mod analysis;
+pub(crate) mod cluster;
 mod connect;
 mod export;
 mod ksql;
@@ -48,6 +49,14 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/topics/{name}/partitions/{partition}/elect", post(admin::elect_leader))
         .route("/clusters/{c}/topics/{name}/config", get(admin::topic_config).patch(admin::alter_topic_config))
         .route("/clusters/{c}/topics/{name}/groups", get(admin::topic_groups))
+        .route("/clusters/{c}/topics/{name}/producers", get(cluster::producers))
+        .route("/clusters/{c}/topics/{name}/connectors", get(connect::for_topic))
+        .route("/clusters/{c}/topics/{name}/recreate", post(cluster::recreate))
+        .route("/clusters/{c}/topic-sizes", get(cluster::topic_sizes))
+        .route("/clusters/{c}/broker-load", get(cluster::broker_load))
+        .route("/clusters/{c}/quorum", get(cluster::quorum))
+        .route("/clusters/{c}/features", get(cluster::features))
+        .route("/clusters/{c}/reassignment-plan", post(cluster::reassignment_plan))
         .route("/clusters/{c}/topics/{name}/messages", get(messages).post(produce::produce).delete(admin::delete_records))
         .route("/clusters/{c}/topics/{name}/messages/export", get(export::csv))
         .route("/clusters/{c}/topics/{name}/analysis", get(analysis::run))
@@ -58,8 +67,8 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/groups/{id}/config", get(admin::group_config).patch(admin::alter_group_config))
         .route("/clusters/{c}/group-lags", get(admin::group_lags))
         .route("/clusters/{c}/brokers/{id}/config", get(admin::broker_config).patch(admin::alter_broker_config))
-        .route("/clusters/{c}/log-dirs", get(admin::log_dirs))
-        .route("/clusters/{c}/reassignments", get(admin::reassignments).post(admin::reassign))
+        .route("/clusters/{c}/log-dirs", get(admin::log_dirs).post(cluster::move_replica))
+        .route("/clusters/{c}/reassignments", get(admin::reassignments).post(admin::reassign).put(cluster::reassign_all))
         .route("/clusters/{c}/acls", get(admin::acls).post(admin::create_acl).delete(admin::delete_acl))
         .route("/clusters/{c}/scram", get(admin::scram_users))
         .route("/clusters/{c}/scram/{user}", put(admin::upsert_scram).delete(admin::delete_scram))

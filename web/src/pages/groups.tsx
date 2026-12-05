@@ -3,7 +3,8 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js'
 import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { instant, Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
+import { ResourceAcls } from './acls';
+import { saveCsv, instant, Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
 const STATE: Record<string, Status> = {
   Stable: 'success', Empty: 'neutral', Dead: 'neutral',
   PreparingRebalance: 'running', CompletingRebalance: 'running', Assigning: 'running', Reconciling: 'running',
@@ -45,6 +46,8 @@ export function Groups() {
             <input type="search" placeholder="Search name" aria-label="Search name" style={{ width: '260px' }} value={sp().get('q') ?? ''} onInput={(e) => setSp({ q: e.currentTarget.value || undefined, page: undefined })} />
             {select('type', 'All types', type)}
             {select('state', 'All states', state)}
+            <span class="grow" />
+            <button onClick={() => get<Record<string, GroupLag>>(`/clusters/${enc(params.c!)}/group-lags`).then((l) => saveCsv('groups-' + params.c, ['group', 'type', 'state', 'lag', 'coordinator'], shown().map((g) => [g.id, type(g), state(g), l[g.id]?.lag, g.coordinator])))}>Export CSV</button>
           </div>
           <Show when={shown().length} fallback={<Empty>No groups match.</Empty>}>
           <table>
@@ -243,12 +246,13 @@ export function GroupPage() {
           <Stat label="Total lag" value={num(lag())} />
           <Stat label="Coordinator" value={group().coordinator} />
         </div>
-        <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ...(group().topology ? [['topology', 'Topology'] as [string, string]] : []), ['reset', 'Reset offsets'], ['config', 'Config']]} />
+        <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ...(group().topology ? [['topology', 'Topology'] as [string, string]] : []), ['reset', 'Reset offsets'], ['config', 'Config'], ['acls', 'ACLs']]} />
         <Show when={!params.tab}><SeriesChart path={path() + '/history'} title="Lag" /><Offsets c={params.c!} g={group()} /></Show>
         <Show when={params.tab === 'members'}><Members g={group()} /></Show>
         <Show when={params.tab === 'topology' && group().topology}>{(t) => <TopologyView c={params.c!} t={t()} />}</Show>
         <Show when={params.tab === 'reset'}><Reset path={path()} g={group()} onDone={reload} /></Show>
         <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
+        <Show when={params.tab === 'acls'}><ResourceAcls c={params.c!} type="GROUP" name={params.id!} /></Show>
       </Load>
     </Page>
     </Found>

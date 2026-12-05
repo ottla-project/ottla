@@ -1,8 +1,9 @@
 import { useParams } from '@solidjs/router';
-import { createMemo, createSignal, For, Show } from 'solid-js';
-import { type BrokerMetrics, enc, get, type LogDir, type Overview, post, type Reassignment } from '../api';
+import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
+import { type BrokerLoad, type BrokerMetrics, enc, type Feature, get, type LogDir, type Overview, post, type Quorum, type QuorumMember, type Reassignment } from '../api';
+import { PlanDrawer } from './plan';
 import { ConfigTable } from '../config';
-import { bytes, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, Tabs, useReload, useTask } from '../ui';
+import { bytes, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
   const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
@@ -10,10 +11,30 @@ function List(props: { c: string }) {
   const scraped = createMemo(() => get<BrokerMetrics[]>(`/clusters/${enc(props.c)}/broker-metrics`));
   const of = (id: number) => scraped().find((m) => m.broker === id);
   const rate = (v: number | null | undefined) => (v == null ? '–' : bytes(Math.round(v)) + '/s');
+  // Counts every topic's replicas, so it loads beside the list.
+  const load = createMemo(() => get<BrokerLoad[]>(`/clusters/${enc(props.c)}/broker-load`));
+  const share = (id: number, count: 'replicas' | 'leaders', skew: 'replicaSkew' | 'leaderSkew') => (
+    <td class="num">
+      <Errored fallback={() => '–'}>
+        <Loading fallback="…">
+          <Show when={load().find((l) => l.broker === id)} fallback="–">
+            {(l) => <>{num(l()[count])} <span class="meta">{(l()[skew] > 0 ? '+' : '') + l()[skew]}%</span></>}
+          </Show>
+        </Loading>
+      </Errored>
+    </td>
+  );
+  const exportCsv = () =>
+    get<BrokerLoad[]>(`/clusters/${enc(props.c)}/broker-load`).catch(() => [] as BrokerLoad[]).then((l) => {
+      const of = (id: number) => l.find((x) => x.broker === id);
+      const head = ['id', 'host', 'port', 'rack', 'controller', 'replicas', 'leaders', 'out_of_sync', 'replica_skew_percent', 'leader_skew_percent'];
+      saveCsv('brokers-' + props.c, head, o().brokers.map((b) => [b.id, b.host, b.port, b.rack, b.id === o().controllerId, of(b.id)?.replicas, of(b.id)?.leaders, of(b.id)?.outOfSync, of(b.id)?.replicaSkew, of(b.id)?.leaderSkew]));
+    });
   return (
     <Load>
+      <div class="row"><span class="grow" /><button onClick={exportCsv}>Export CSV</button></div>
       <table>
-        <thead><tr><th class="num">ID</th><th>Host</th><th>Rack</th><th>Role</th><Show when={scraped().length}><th class="num">Bytes in</th><th class="num">Bytes out</th><th>Metrics</th></Show></tr></thead>
+        <thead><tr><th class="num">ID</th><th>Host</th><th>Rack</th><th>Role</th><th class="num" title="Replicas held, and how far that is from an even share">Replicas</th><th class="num" title="Partitions led, and how far that is from an even share">Leaders</th><Show when={scraped().length}><th class="num">Bytes in</th><th class="num">Bytes out</th><th>Metrics</th></Show></tr></thead>
         <tbody>
           <For each={o().brokers}>
             {(b) => (
@@ -22,6 +43,8 @@ function List(props: { c: string }) {
                 <td class="mono">{b.host}:{b.port}</td>
                 <td>{b.rack ?? '–'}</td>
                 <td>{b.id === o().controllerId ? <Mark>controller</Mark> : ''}</td>
+                {share(b.id, 'replicas', 'replicaSkew')}
+                {share(b.id, 'leaders', 'leaderSkew')}
                 <Show when={scraped().length}>
                   <td class="num">{rate(of(b.id)?.bytesInPerSec)}</td>
                   <td class="num">{rate(of(b.id)?.bytesOutPerSec)}</td>
@@ -36,14 +59,47 @@ function List(props: { c: string }) {
   );
 }
 
+type Replica = { broker: number; from: string; topic: string; partition: number };
+
+function MoveReplica(props: { c: string; r: Replica; dirs: string[]; onClose: () => void; onDone: () => void }) {
+  const [path, setPath] = createSignal(props.dirs[0]);
+  const task = useTask();
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    const { broker, topic, partition } = props.r;
+    if (await task.run(() => post(`/clusters/${enc(props.c)}/log-dirs`, { broker, topic, partition, path: path() }))) props.onDone();
+  };
+  return (
+    <Drawer title="Move replica" onClose={props.onClose}>
+      <form onSubmit={submit}>
+        <div class="notice">Copies <span class="mono">{props.r.topic}-{props.r.partition}</span> on broker {props.r.broker} out of <span class="mono">{props.r.from}</span>, then switches over. It shows as "moving in" until done.</div>
+        <Field label="To log directory">
+          <select value={path()} onChange={(e) => setPath(e.currentTarget.value)}>
+            <For each={props.dirs}>{(d) => <option value={d}>{d}</option>}</For>
+          </select>
+        </Field>
+        <Notice error={task.error()} />
+        <div class="row end"><button type="submit" class="primary" disabled={task.busy()}>Move</button></div>
+      </form>
+    </Drawer>
+  );
+}
+
 function LogDirs(props: { c: string; broker?: number }) {
-  const all = createMemo(() => get<LogDir[]>(`/clusters/${enc(props.c)}/log-dirs`));
+  const [version, reload] = useReload();
+  const [moving, setMoving] = createSignal<Replica>();
+  /** The broker's other healthy directories: where a replica could go. */
+  const others = (broker: number, path: string) => all().filter((d) => d.broker === broker && d.path !== path && !d.error).map((d) => d.path);
+  const all = createMemo(() => (version(), get<LogDir[]>(`/clusters/${enc(props.c)}/log-dirs`)));
   const dirs = () => all().filter((d) => props.broker === undefined || d.broker === props.broker);
   const [open, setOpen] = createSignal<string>();
   const id = (d: LogDir) => d.broker + ':' + d.path;
   const toggle = (d: LogDir) => setOpen(open() === id(d) ? undefined : id(d));
   return (
     <Load>
+      <Show when={moving()}>
+        {(r) => <MoveReplica c={props.c} r={r()} dirs={others(r().broker, r().from)} onClose={() => setMoving(undefined)} onDone={() => (setMoving(undefined), reload())} />}
+      </Show>
       <Show when={dirs().length} fallback={<Empty>No log directories reported.</Empty>}>
         <table>
           <thead><tr><th class="num">Broker</th><th>Path</th><th class="num">Replicas</th><th class="num">Used by replicas</th><th class="num">Free</th><th class="num">Total</th></tr></thead>
@@ -63,7 +119,7 @@ function LogDirs(props: { c: string; broker?: number }) {
                     <tr class="detail">
                       <td colspan="6">
                         <table>
-                          <thead><tr><th>Topic</th><th class="num">Partition</th><th class="num">Size</th><th class="num">Offset lag</th></tr></thead>
+                          <thead><tr><th>Topic</th><th class="num">Partition</th><th class="num">Size</th><th class="num">Offset lag</th><th /></tr></thead>
                           <tbody>
                             <For each={[...d.replicas].sort((a, b) => b.size - a.size)}>
                               {(r) => (
@@ -72,6 +128,7 @@ function LogDirs(props: { c: string; broker?: number }) {
                                   <td class="num">{r.partition}</td>
                                   <td class="num">{bytes(r.size)}</td>
                                   <td class="num">{num(r.offsetLag)}</td>
+                                  <td><Show when={others(d.broker, d.path).length}><button onClick={() => setMoving({ broker: d.broker, from: d.path, topic: r.topic, partition: r.partition })}>Move…</button></Show></td>
                                 </tr>
                               )}
                             </For>
@@ -120,14 +177,17 @@ function Reassignments(props: { c: string }) {
   const [version, reload] = useReload();
   const list = createMemo(() => (version(), get<Reassignment[]>(path())));
   const [adding, setAdding] = createSignal(false);
+  const [planning, setPlanning] = createSignal(false);
   const task = useTask();
   const cancel = (r: Reassignment) => task.run(() => post(path(), { topic: r.topic, partition: r.partition, replicas: null }).then(reload));
   return (
     <>
       <div class="row">
+        <button class="primary" onClick={() => setPlanning(true)}>Plan reassignment</button>
         <button onClick={() => setAdding(true)}>Reassign partition</button>
         <button onClick={reload}>Refresh</button>
       </div>
+      <Show when={planning()}><PlanDrawer c={props.c} onClose={() => setPlanning(false)} onDone={() => (setPlanning(false), reload())} /></Show>
       <Show when={adding()}><Reassign path={path()} onClose={() => setAdding(false)} onDone={() => (setAdding(false), reload())} /></Show>
       <Notice error={task.error()} />
       <Load>
@@ -155,15 +215,82 @@ function Reassignments(props: { c: string }) {
   );
 }
 
-/** `/brokers`, `/brokers/~logdirs`, `/brokers/~reassignments` */
+function QuorumView(props: { c: string }) {
+  const q = createMemo(() => get<Quorum>(`/clusters/${enc(props.c)}/quorum`));
+  const members = (title: string, list: QuorumMember[]) => (
+    <Show when={list.length}>
+      <h3>{title}</h3>
+      <table>
+        <thead><tr><th class="num">Node</th><th>Role</th><th class="num">Log end offset</th><th class="num">Lag</th><th>Last fetch</th><th>Last caught up</th><th>Endpoints</th></tr></thead>
+        <tbody>
+          <For each={list}>
+            {(m) => (
+              <tr>
+                <td class="num">{m.id}</td>
+                <td>{m.id === q().leaderId ? <Mark status="success">leader</Mark> : ''}</td>
+                <td class="num">{num(m.logEndOffset)}</td>
+                <td class="num">{m.lag ? <Mark status="warning">{num(m.lag)}</Mark> : num(m.lag)}</td>
+                <td class="mono">{m.lastFetch == null ? '–' : time(m.lastFetch)}</td>
+                <td class="mono">{m.lastCaughtUp == null ? '–' : time(m.lastCaughtUp)}</td>
+                <td class="mono">{m.endpoints.join(' ') || '–'}</td>
+              </tr>
+            )}
+          </For>
+        </tbody>
+      </table>
+    </Show>
+  );
+  return (
+    <Load>
+      <div class="stats">
+        <Stat label="Leader" value={q().leaderId ?? <Mark status="danger">none</Mark>} />
+        <Stat label="Leader epoch" value={num(q().leaderEpoch)} />
+        <Stat label="High watermark" value={num(q().highWatermark)} />
+        <Stat label="Voters" value={q().voters.length} />
+        <Stat label="Observers" value={q().observers.length} />
+      </div>
+      {members('Voters', q().voters)}
+      {members('Observers', q().observers)}
+    </Load>
+  );
+}
+
+function Features(props: { c: string }) {
+  const list = createMemo(() => get<Feature[]>(`/clusters/${enc(props.c)}/features`));
+  return (
+    <Load>
+      <Show when={list().length} fallback={<Empty>The broker reports no features.</Empty>}>
+        <table>
+          <thead><tr><th>Feature</th><th class="num">Finalized level</th><th class="num">Supported</th></tr></thead>
+          <tbody>
+            <For each={list()}>
+              {(f) => (
+                <tr>
+                  <td class="mono">{f.name}</td>
+                  <td class="num">{f.finalized ?? <span class="meta">not finalized</span>}</td>
+                  <td class="num">{f.minSupported == null ? '–' : `${f.minSupported} – ${f.maxSupported}`}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+        <div class="meta">Supported levels are those of the broker that answered; they can differ during a rolling upgrade.</div>
+      </Show>
+    </Load>
+  );
+}
+
+/** `/brokers`, `/brokers/~logdirs`, `/brokers/~reassignments`, `/brokers/~quorum`, `/brokers/~features` */
 export function Brokers() {
   const params = useParams();
   return (
     <Page crumbs={params.c} title="Brokers">
-      <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments']]} />
+      <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments'], ['~quorum', 'KRaft quorum'], ['~features', 'Features']]} />
       <Show when={!params.tab}><List c={params.c!} /></Show>
       <Show when={params.tab === '~logdirs'}><LogDirs c={params.c!} /></Show>
       <Show when={params.tab === '~reassignments'}><Reassignments c={params.c!} /></Show>
+      <Show when={params.tab === '~quorum'}><QuorumView c={params.c!} /></Show>
+      <Show when={params.tab === '~features'}><Features c={params.c!} /></Show>
     </Page>
   );
 }

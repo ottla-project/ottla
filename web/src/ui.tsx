@@ -242,6 +242,31 @@ export function useVerdict(key: () => string | undefined, check: () => Promise<{
   return error;
 }
 
+/** A button that opens a list of less common actions. */
+export function Menu(props: { label: string; children: JSX.Element }) {
+  return (
+    <details class="menu">
+      <summary class="btn">{props.label}</summary>
+      <div onClick={(e) => e.target instanceof HTMLButtonElement && e.currentTarget.parentElement!.removeAttribute('open')}>{props.children}</div>
+    </details>
+  );
+}
+
+type Cell = string | number | boolean | null | undefined;
+
+/** Downloads rows as `<name>.csv`. Text a spreadsheet would run as a formula gets a leading quote. */
+export function saveCsv(name: string, head: string[], rows: Cell[][]) {
+  const cell = (v: Cell) => {
+    const s = typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" + v : String(v ?? '');
+    return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+  };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([[head, ...rows].map((r) => r.map(cell).join(',') + '\r\n').join('')], { type: 'text/csv' }));
+  a.download = name + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 export function Notice(props: { error?: string }) {
   return <Show when={props.error}><div class="notice danger" role="alert">{props.error}</div></Show>;
 }

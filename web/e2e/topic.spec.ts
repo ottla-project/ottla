@@ -80,6 +80,60 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(page.getByText('No topics match.')).toBeVisible();
 });
 
+test('clone a topic, open its tabs, preview a replication change, delete in bulk', async ({ page }) => {
+  const name = 'e2e-src-' + Date.now();
+  await signIn(page, `/c/${CLUSTER}/topics`);
+  await page.getByRole('button', { name: 'Create topic' }).click();
+  const create = page.getByRole('dialog', { name: 'Create topic' });
+  await create.getByLabel('Name', { exact: true }).fill(name);
+  await create.getByLabel('Partitions').fill('2');
+  await create.getByLabel('Retention (ms)').fill('3600000');
+  await create.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  await page.getByText('More').click();
+  await page.getByRole('button', { name: 'Clone…' }).click();
+  await expect(create.getByLabel('Partitions')).toHaveValue('2');
+  await expect(create.getByLabel('Retention (ms)')).toHaveValue('3600000');
+  await create.getByLabel('Name', { exact: true }).fill(name + '-copy');
+  await create.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByRole('heading', { name: name + '-copy' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Producers' }).click();
+  await expect(page.getByText('No active producers.')).toBeVisible();
+  await page.getByRole('link', { name: 'ACLs' }).last().click();
+  await expect(page.getByText('no authorizer')).toBeVisible();
+
+  await page.getByText('More').click();
+  await page.getByRole('button', { name: 'Replication factor…' }).click();
+  const plan = page.getByRole('dialog', { name: 'Change replication factor' });
+  await plan.getByLabel('Replication factor').fill('1');
+  await plan.getByRole('button', { name: 'Preview' }).click();
+  await expect(plan.getByText('Nothing would move.')).toBeVisible();
+  await plan.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('link', { name: 'Topics' }).first().click();
+  await page.getByLabel('Search name').fill(name);
+  await expect(page.getByRole('row', { name: new RegExp(name + '-copy') })).toContainText(/\d+ B/);
+  await expect(page.getByRole('row')).toHaveCount(3);
+  await page.getByLabel('Select all on this page').check();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Delete 2 topics' });
+  await confirm.getByRole('textbox').fill('2 topics');
+  await confirm.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('No topics match.')).toBeVisible();
+});
+
+test('the broker tabs load', async ({ page }) => {
+  await signIn(page, `/c/${CLUSTER}/brokers`);
+  await expect(page.getByRole('row', { name: /controller/ })).toContainText('%');
+  await page.getByRole('link', { name: 'KRaft quorum' }).click();
+  await expect(page.getByRole('heading', { name: 'Voters' })).toBeVisible();
+  await page.getByRole('link', { name: 'Features' }).click();
+  await expect(page.getByRole('cell', { name: 'metadata.version' })).toBeVisible();
+});
+
 test('a topic that does not exist shows the error without its tabs or actions', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/topics/no-such-topic`);
   await expect(page.getByRole('alert')).toContainText('not found');

@@ -7,14 +7,14 @@ use std::collections::{BTreeMap, HashMap};
 
 use axum::Json;
 use ottla_integr::schema_registry::{Compatibility, NewSchema, SchemaVersion};
-use ottla_kafka::admin::{Acl, ConfigEntry, GroupLag, LogDir, NewTopic, Quota, QuotaChange, Reassignment, ScramUser, Transaction, TransactionDetail};
+use ottla_kafka::admin::{Acl, ActiveProducer, ConfigEntry, Feature, GroupLag, LogDir, Move, NewTopic, Quorum, Quota, QuotaChange, Reassignment, ScramUser, Transaction, TransactionDetail};
 use ottla_kafka::model::*;
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
-use super::{admin, analysis, connect, ksql, produce, schemas, search, settings};
+use super::{admin, analysis, cluster, connect, ksql, produce, schemas, search, settings};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -115,6 +115,16 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/log-dirs", "Brokers", "Log directories and the replicas in them").ok(of::<Vec<LogDir>>),
     op("get", "/clusters/{c}/reassignments", "Brokers", "Partition reassignments in progress").ok(of::<Vec<Reassignment>>),
     op("post", "/clusters/{c}/reassignments", "Brokers", "Start or cancel a reassignment").body(of::<admin::Reassign>),
+    op("put", "/clusters/{c}/reassignments", "Brokers", "Start several reassignments at once").body(of::<Vec<Move>>),
+    op("post", "/clusters/{c}/reassignment-plan", "Brokers", "Propose where the partitions of some topics should be").body(of::<cluster::PlanRequest>).ok(of::<Vec<cluster::PlannedMove>>),
+    op("post", "/clusters/{c}/log-dirs", "Brokers", "Move a replica to another log directory of its broker").body(of::<cluster::ReplicaMove>),
+    op("get", "/clusters/{c}/broker-load", "Brokers", "Replicas and leaders per broker, and how far each is from an even share").ok(of::<Vec<cluster::BrokerLoad>>),
+    op("get", "/clusters/{c}/quorum", "Brokers", "The KRaft metadata quorum").ok(of::<Quorum>),
+    op("get", "/clusters/{c}/features", "Brokers", "Supported and finalized feature levels").ok(of::<Vec<Feature>>),
+    op("get", "/clusters/{c}/topic-sizes", "Topics", "Bytes on disk per topic, over every replica").ok(of::<HashMap<String, i64>>),
+    op("get", "/clusters/{c}/topics/{name}/producers", "Topics", "The producers each partition leader remembers").ok(of::<Vec<ActiveProducer>>),
+    op("get", "/clusters/{c}/topics/{name}/connectors", "Topics", "The connectors that read or write a topic").ok(of::<Vec<connect::TopicConnector>>),
+    op("post", "/clusters/{c}/topics/{name}/recreate", "Topics", "Delete a topic and create it again with the same settings"),
     op("get", "/clusters/{c}/acls", "Security", "ACL bindings").ok(of::<Vec<Acl>>),
     op("post", "/clusters/{c}/acls", "Security", "Create an ACL binding").body(of::<Acl>),
     op("delete", "/clusters/{c}/acls", "Security", "Delete an ACL binding").body(of::<Acl>),

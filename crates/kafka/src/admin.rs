@@ -6,7 +6,7 @@ use futures_util::{StreamExt, stream};
 use krafka::KrafkaError;
 use krafka::admin::{
     AclBinding, AclFilter, AclOperation, AclPatternType, AclPermissionType, AclResourceType, AlterPartitionReassignmentsOptions, ClientQuotaAlteration, ClientQuotaEntity, ClientQuotaFilter, ConfigOp,
-    ConfigResource, ElectionType, ScramCredentialDeletion, ScramCredentialUpsertion, TopicPartition,
+    ConfigResource, ElectionType, ScramCredentialDeletion, ScramCredentialUpsertion, TopicPartition, TopicPartitionReplica,
 };
 use krafka::auth::ScramMechanism;
 use serde::{Deserialize, Serialize};
@@ -168,8 +168,74 @@ pub struct GroupLag {
     pub topics: BTreeMap<String, i64>,
 }
 
+/// Where one partition's replicas should be; the first is the preferred leader.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Move {
+    pub topic: String,
+    pub partition: i32,
+    pub replicas: Vec<i32>,
+}
+
+/// A producer the partition leader still remembers.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ActiveProducer {
+    pub partition: i32,
+    pub producer_id: i64,
+    pub producer_epoch: i32,
+    pub last_sequence: i32,
+    /// Epoch milliseconds of the last write, when known.
+    pub last_timestamp: Option<i64>,
+    pub coordinator_epoch: i32,
+    /// Where its open transaction starts, if it has one.
+    pub transaction_start_offset: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Quorum {
+    /// Absent while there is no leader.
+    pub leader_id: Option<i32>,
+    pub leader_epoch: i32,
+    pub high_watermark: i64,
+    pub voters: Vec<QuorumMember>,
+    pub observers: Vec<QuorumMember>,
+}
+
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct QuorumMember {
+    pub id: i32,
+    pub log_end_offset: i64,
+    /// Records behind the leader's log end.
+    pub lag: Option<i64>,
+    /// Epoch milliseconds, by the leader's clock.
+    pub last_fetch: Option<i64>,
+    pub last_caught_up: Option<i64>,
+    /// `NAME://host:port`; empty from brokers that do not report them.
+    pub endpoints: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Feature {
+    pub name: String,
+    /// What the answering broker supports; absent when it only knows the finalized level.
+    pub min_supported: Option<i16>,
+    pub max_supported: Option<i16>,
+    /// The level the cluster runs at; absent when the feature is not finalized.
+    pub finalized: Option<i16>,
+}
+
 #[async_trait::async_trait]
 pub trait Admin: Send + Sync {
+    /// Starts every move in one request.
+    async fn reassign_all(&self, moves: Vec<Move>) -> Result<()>;
+    /// Moves a replica to another log directory of the broker that holds it.
+    async fn move_replica(&self, broker: i32, topic: &str, partition: i32, dir: &str) -> Result<()>;
+    async fn producers(&self, topic: &str) -> Result<Vec<ActiveProducer>>;
+    async fn quorum(&self) -> Result<Quorum>;
+    async fn features(&self) -> Result<Vec<Feature>>;
     async fn create_topic(&self, topic: NewTopic) -> Result<()>;
     async fn delete_topic(&self, name: &str) -> Result<()>;
     /// `total` is the new partition count, not the increase.
@@ -369,6 +435,77 @@ impl Admin for KrafkaBackend {
         let targets = [(TopicPartition::new(topic, partition), replicas)];
         let options = AlterPartitionReassignmentsOptions::default().allow_replication_factor_change(true);
         all(self.admin.alter_partition_reassignments(targets, options).await.map_err(refused)?).map(drop)
+    }
+
+    async fn reassign_all(&self, moves: Vec<Move>) -> Result<()> {
+        let targets: Vec<_> = moves.into_iter().map(|m| (TopicPartition::new(m.topic, m.partition), Some(m.replicas))).collect();
+        let options = AlterPartitionReassignmentsOptions::default().allow_replication_factor_change(true);
+        all(self.admin.alter_partition_reassignments(targets, options).await.map_err(refused)?).map(drop)
+    }
+
+    async fn move_replica(&self, broker: i32, topic: &str, partition: i32, dir: &str) -> Result<()> {
+        let moves = [(TopicPartitionReplica::new(topic, partition, broker), dir.to_string())];
+        all(self.admin.alter_replica_log_dirs(moves, Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn producers(&self, topic: &str) -> Result<Vec<ActiveProducer>> {
+        use crate::KafkaBackend;
+        let t = self.topics(&[topic.to_string()]).await?.pop().ok_or_else(|| Error::NotFound(format!("topic {topic}")))?;
+        let tps = t.partitions.iter().map(|p| TopicPartition::new(topic, p.id));
+        let by_tp = self.admin.describe_producers(tps, Default::default()).await.map_err(refused)?;
+        let mut out: Vec<ActiveProducer> = by_tp
+            .into_iter()
+            .filter_map(|(tp, r)| Some((tp, r.ok()?)))
+            .flat_map(|(tp, states)| {
+                states.into_iter().map(move |s| ActiveProducer {
+                    partition: tp.partition,
+                    producer_id: s.producer_id,
+                    producer_epoch: s.producer_epoch,
+                    last_sequence: s.last_sequence,
+                    last_timestamp: (s.last_timestamp >= 0).then_some(s.last_timestamp),
+                    coordinator_epoch: s.coordinator_epoch,
+                    transaction_start_offset: s.current_transaction_start_offset,
+                })
+            })
+            .collect();
+        out.sort_by_key(|p| (p.partition, p.producer_id));
+        Ok(out)
+    }
+
+    async fn quorum(&self) -> Result<Quorum> {
+        let q = self.admin.describe_metadata_quorum(Default::default()).await.map_err(refused)?;
+        let end = q.voters.iter().find(|v| v.replica_id == q.leader_id).map(|v| v.log_end_offset);
+        let member = |r: &krafka::admin::QuorumReplica| QuorumMember {
+            id: r.replica_id,
+            log_end_offset: r.log_end_offset,
+            lag: end.filter(|_| r.log_end_offset >= 0).map(|e| (e - r.log_end_offset).max(0)),
+            last_fetch: r.last_fetch_timestamp,
+            last_caught_up: r.last_caught_up_timestamp,
+            endpoints: q.nodes.iter().filter(|n| n.node_id == r.replica_id).flat_map(|n| &n.listeners).map(|l| format!("{}://{}:{}", l.name, l.host, l.port)).collect(),
+        };
+        Ok(Quorum {
+            leader_id: (q.leader_id >= 0).then_some(q.leader_id),
+            leader_epoch: q.leader_epoch,
+            high_watermark: q.high_watermark,
+            voters: q.voters.iter().map(member).collect(),
+            observers: q.observers.iter().map(member).collect(),
+        })
+    }
+
+    async fn features(&self) -> Result<Vec<Feature>> {
+        let f = self.admin.describe_features(Default::default()).await.map_err(refused)?;
+        let mut by_name: BTreeMap<String, Feature> = BTreeMap::new();
+        fn slot<'a>(m: &'a mut BTreeMap<String, Feature>, name: &str) -> &'a mut Feature {
+            m.entry(name.to_string()).or_insert_with(|| Feature { name: name.to_string(), min_supported: None, max_supported: None, finalized: None })
+        }
+        for s in &f.supported {
+            let e = slot(&mut by_name, &s.name);
+            (e.min_supported, e.max_supported) = (Some(s.min_version), Some(s.max_version));
+        }
+        for s in &f.finalized {
+            slot(&mut by_name, &s.name).finalized = Some(s.max_version_level);
+        }
+        Ok(by_name.into_values().collect())
     }
 
     async fn elect_preferred_leader(&self, topic: &str, partition: i32) -> Result<()> {

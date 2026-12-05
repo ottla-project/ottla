@@ -68,17 +68,17 @@
 ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·목차 수준이라 세부 동작은 착수 전에 다시 확인. 괄호는 그 기능이 있는 제품.
 
 #### 토픽
-- [ ] 토픽 복제(같은 설정으로 새 토픽)·재생성(삭제 후 다시 생성) (Kafbat)
-- [ ] 복제 계수 변경 전용 동작: 지금은 재할당으로만 가능 (Kafbat)
-- [ ] 재할당 안 자동 생성: 브로커를 고르면 배치 계산, 여러 토픽 일괄 (CMAK, Redpanda 3단계 마법사)
-- [ ] 레플리카를 다른 로그 디렉터리로 이동 (Kafbat `updateBrokerTopicPartitionLogDir`)
-- [ ] 활성 프로듀서 상태 (DescribeProducers) (Kafbat)
-- [ ] 토픽을 쓰는 커넥터 목록 탭 (Kafbat)
-- [ ] 토픽·그룹 상세의 ACL 탭 (AKHQ, Redpanda)
+- [x] 토픽 복제(같은 설정으로 새 토픽)·재생성(삭제 후 다시 생성) (Kafbat) — 토픽 상세의 More 메뉴. 복제는 Create 폼을 원본 설정으로 채움(`?clone=`), 재생성은 `POST .../topics/{name}/recreate`(삭제가 끝날 때까지 생성 재시도)
+- [x] 복제 계수 변경 전용 동작: 지금은 재할당으로만 가능 (Kafbat) — More → Replication factor: 최소 이동으로 안을 만들어 미리 보고 적용
+- [x] 재할당 안 자동 생성: 브로커를 고르면 배치 계산, 여러 토픽 일괄 (CMAK, Redpanda 3단계 마법사) — Brokers → Reassignments → Plan reassignment (`POST .../reassignment-plan`, `PUT .../reassignments`). 토픽 여럿·브로커 선택·RF·균등화. 브로커 1대라 실제 이동은 미확인
+- [x] 레플리카를 다른 로그 디렉터리로 이동 (Kafbat `updateBrokerTopicPartitionLogDir`) — Log dirs의 레플리카 행 Move (`POST .../log-dirs`). 로그 디렉터리가 둘 이상인 브로커가 없어 미확인
+- [x] 활성 프로듀서 상태 (DescribeProducers) (Kafbat) — 토픽의 Producers 탭
+- [x] 토픽을 쓰는 커넥터 목록 탭 (Kafbat) — 설정의 `topics`·`topic`·`topics.regex`와 워커의 active topics로 판정. 실제 Connect로는 미확인
+- [x] 토픽·그룹 상세의 ACL 탭 (AKHQ, Redpanda) — 이름·접두사·`*` 바인딩 표시(읽기 전용)
 - [ ] 토픽 문서 탭: Git 저장소의 Markdown (Redpanda)
-- [ ] 목록 일괄 동작: 여러 토픽 삭제·퍼지 (Kafbat, Kpow)
-- [ ] 목록 CSV 내보내기: 토픽·그룹·브로커·ACL·커넥터 (Kafbat)
-- [ ] 토픽 목록에 크기 열 (Kafbat, AKHQ)
+- [x] 목록 일괄 동작: 여러 토픽 삭제·퍼지 (Kafbat, Kpow) — 토픽 목록 체크박스 → Purge·Delete (보이는 행만 선택 유지)
+- [x] 목록 CSV 내보내기: 토픽·그룹·브로커·ACL·커넥터 (Kafbat) — 브라우저에서 생성. 토픽은 검색 조건 전체, 나머지는 보이는 목록
+- [x] 토픽 목록에 크기 열 (Kafbat, AKHQ) — `GET .../topic-sizes` (로그 디렉터리의 전 레플리카 합)
 - [ ] 라벨·소유자·설명 같은 토픽 메타데이터, 카탈로그 (Conduktor, Kpow)
 
 #### 메시지
@@ -119,8 +119,8 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [ ] 주체(서비스 계정)별 ACL 보기 (Redpanda, Conduktor)
 
 #### 클러스터·브로커
-- [ ] 브로커별 파티션·리더 쏠림(skew) (Kafbat)
-- [ ] KRaft 쿼럼 상태, finalized feature 보기
+- [x] 브로커별 파티션·리더 쏠림(skew) (Kafbat) — Brokers 목록의 Replicas·Leaders 열 (`GET .../broker-load`)
+- [x] KRaft 쿼럼 상태, finalized feature 보기 — Brokers의 KRaft quorum·Features 탭
 - [ ] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights)
 - [ ] 클라이언트 메트릭 (KIP-714) (Conduktor)
 - [ ] Cruise Control 리밸런스 (StreamsHub, Strimzi 전제)

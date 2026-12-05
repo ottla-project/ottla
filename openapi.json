@@ -3063,6 +3063,55 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Move a replica to another log directory of its broker",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplicaMove"
+              }
+            }
+          }
+        }
       }
     },
     "/clusters/{c}/reassignments": {
@@ -3161,6 +3210,488 @@
                 "$ref": "#/components/schemas/Reassign"
               }
             }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Start several reassignments at once",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Move"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/reassignment-plan": {
+      "post": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Propose where the partitions of some topics should be",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedMove"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/broker-load": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Replicas and leaders per broker, and how far each is from an even share",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BrokerLoad"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/quorum": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "The KRaft metadata quorum",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quorum"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/features": {
+      "get": {
+        "tags": [
+          "Brokers"
+        ],
+        "summary": "Supported and finalized feature levels",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Feature"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topic-sizes": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Bytes on disk per topic, over every replica",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/producers": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "The producers each partition leader remembers",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActiveProducer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/connectors": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "The connectors that read or write a topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TopicConnector"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/recreate": {
+      "post": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Delete a topic and create it again with the same settings",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Done"
           }
         }
       }
@@ -5041,6 +5572,57 @@
         ],
         "description": "Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`."
       },
+      "ActiveProducer": {
+        "type": "object",
+        "properties": {
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "producerId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "producerEpoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastSequence": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastTimestamp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Epoch milliseconds of the last write, when known."
+          },
+          "coordinatorEpoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "transactionStartOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Where its open transaction starts, if it has one."
+          }
+        },
+        "required": [
+          "partition",
+          "producerId",
+          "producerEpoch",
+          "lastSequence",
+          "lastTimestamp",
+          "coordinatorEpoch",
+          "transactionStartOffset"
+        ],
+        "description": "A producer the partition leader still remembers."
+      },
       "Applied": {
         "type": "object",
         "properties": {
@@ -5201,6 +5783,48 @@
           "host",
           "port",
           "rack"
+        ]
+      },
+      "BrokerLoad": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "replicas": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "leaders": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0
+          },
+          "outOfSync": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "description": "Replicas this broker holds without being in sync."
+          },
+          "replicaSkew": {
+            "type": "number",
+            "format": "double",
+            "description": "Percent above or below an even share."
+          },
+          "leaderSkew": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "required": [
+          "broker",
+          "replicas",
+          "leaders",
+          "outOfSync",
+          "replicaSkew",
+          "leaderSkew"
         ]
       },
       "BrokerSummary": {
@@ -5773,6 +6397,49 @@
         "required": [
           "url",
           "username"
+        ]
+      },
+      "Feature": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "minSupported": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int16",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "What the answering broker supports; absent when it only knows the finalized level."
+          },
+          "maxSupported": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int16",
+            "minimum": -32768,
+            "maximum": 32767
+          },
+          "finalized": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int16",
+            "minimum": -32768,
+            "maximum": 32767,
+            "description": "The level the cluster runs at; absent when the feature is not finalized."
+          }
+        },
+        "required": [
+          "name",
+          "minSupported",
+          "maxSupported",
+          "finalized"
         ]
       },
       "FilterText": {
@@ -6414,6 +7081,31 @@
           "fallback"
         ]
       },
+      "Move": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "replicas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "topic",
+          "partition",
+          "replicas"
+        ],
+        "description": "Where one partition's replicas should be; the first is the preferred leader."
+      },
       "NewConnector": {
         "type": "object",
         "properties": {
@@ -6823,6 +7515,75 @@
           "pattern"
         ]
       },
+      "PlanRequest": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "brokers": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "The brokers that may hold replicas; every broker when empty.",
+            "default": []
+          },
+          "replicationFactor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint",
+            "minimum": 0,
+            "description": "Keeps each partition's current count when absent."
+          },
+          "rebalance": {
+            "type": "boolean",
+            "description": "Also even out replicas and preferred leaders across the brokers.",
+            "default": false
+          }
+        },
+        "required": [
+          "topics"
+        ]
+      },
+      "PlannedMove": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "replicas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        },
+        "required": [
+          "topic",
+          "partition",
+          "current",
+          "replicas"
+        ]
+      },
       "Point": {
         "type": "object",
         "properties": {
@@ -6968,6 +7729,97 @@
         "required": [
           "url",
           "job"
+        ]
+      },
+      "Quorum": {
+        "type": "object",
+        "properties": {
+          "leaderId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Absent while there is no leader."
+          },
+          "leaderEpoch": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "highWatermark": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuorumMember"
+            }
+          },
+          "observers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuorumMember"
+            }
+          }
+        },
+        "required": [
+          "leaderId",
+          "leaderEpoch",
+          "highWatermark",
+          "voters",
+          "observers"
+        ]
+      },
+      "QuorumMember": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "logEndOffset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lag": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Records behind the leader's log end."
+          },
+          "lastFetch": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Epoch milliseconds, by the leader's clock."
+          },
+          "lastCaughtUp": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "endpoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`NAME://host:port`; empty from brokers that do not report them."
+          }
+        },
+        "required": [
+          "id",
+          "logEndOffset",
+          "lag",
+          "lastFetch",
+          "lastCaughtUp",
+          "endpoints"
         ]
       },
       "Quota": {
@@ -7124,6 +7976,32 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "ReplicaMove": {
+        "type": "object",
+        "properties": {
+          "broker": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "path": {
+            "type": "string",
+            "description": "A log directory of that broker."
+          }
+        },
+        "required": [
+          "broker",
+          "topic",
+          "partition",
+          "path"
         ]
       },
       "RoleSettings": {
@@ -7840,6 +8718,35 @@
           "topKeys",
           "partitions",
           "hourly"
+        ]
+      },
+      "TopicConnector": {
+        "type": "object",
+        "properties": {
+          "connect": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connect",
+          "name",
+          "kind",
+          "state"
         ]
       },
       "TopicGroup": {

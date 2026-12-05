@@ -49,11 +49,16 @@ pub struct Cached<B> {
     topic_names: Ttl<Vec<String>>,
     groups: Ttl<Vec<Group>>,
     group_lags: Ttl<HashMap<String, GroupLag>>,
+    /// Topics deleted a moment ago: the broker still lists them until its own cleanup is through.
+    deleted: std::sync::Mutex<Vec<(Instant, String)>>,
 }
+
+/// How long a deleted topic is kept out of the listing.
+const DELETED_TTL: Duration = Duration::from_secs(10);
 
 impl<B: KafkaBackend> Cached<B> {
     pub fn new(inner: B, ttl: Duration) -> Self {
-        Self { inner, ttl, cluster: Ttl::new(), topic_names: Ttl::new(), groups: Ttl::new(), group_lags: Ttl::new() }
+        Self { inner, ttl, cluster: Ttl::new(), topic_names: Ttl::new(), groups: Ttl::new(), group_lags: Ttl::new(), deleted: Default::default() }
     }
 }
 
@@ -64,7 +69,11 @@ impl<B: KafkaBackend> KafkaBackend for Cached<B> {
     }
 
     async fn topic_names(&self) -> Result<Vec<String>> {
-        self.topic_names.get(self.ttl, || self.inner.topic_names()).await
+        let mut names = self.topic_names.get(self.ttl, || self.inner.topic_names()).await?;
+        let mut deleted = self.deleted.lock().unwrap_or_else(|e| e.into_inner());
+        deleted.retain(|(at, _)| at.elapsed() < DELETED_TTL);
+        names.retain(|n| !deleted.iter().any(|(_, d)| d == n));
+        Ok(names)
     }
 
     async fn topics(&self, names: &[String]) -> Result<Vec<Topic>> {
@@ -95,14 +104,39 @@ impl<B: KafkaBackend> KafkaBackend for Cached<B> {
 /// Changes pass through and drop the listings they make stale.
 #[async_trait::async_trait]
 impl<B: KafkaBackend> Admin for Cached<B> {
+    async fn reassign_all(&self, moves: Vec<Move>) -> Result<()> {
+        self.inner.reassign_all(moves).await
+    }
+
+    async fn move_replica(&self, broker: i32, topic: &str, partition: i32, dir: &str) -> Result<()> {
+        self.inner.move_replica(broker, topic, partition, dir).await
+    }
+
+    async fn producers(&self, topic: &str) -> Result<Vec<ActiveProducer>> {
+        self.inner.producers(topic).await
+    }
+
+    async fn quorum(&self) -> Result<Quorum> {
+        self.inner.quorum().await
+    }
+
+    async fn features(&self) -> Result<Vec<Feature>> {
+        self.inner.features().await
+    }
+
     async fn create_topic(&self, topic: NewTopic) -> Result<()> {
+        let name = topic.name.clone();
         let r = self.inner.create_topic(topic).await;
+        self.deleted.lock().unwrap_or_else(|e| e.into_inner()).retain(|(_, d)| *d != name);
         self.topic_names.clear().await;
         r
     }
 
     async fn delete_topic(&self, name: &str) -> Result<()> {
         let r = self.inner.delete_topic(name).await;
+        if r.is_ok() {
+            self.deleted.lock().unwrap_or_else(|e| e.into_inner()).push((Instant::now(), name.to_string()));
+        }
         self.topic_names.clear().await;
         r
     }

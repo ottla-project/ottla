@@ -1830,6 +1830,7 @@ dependencies = [
  "ottla-integr",
  "ottla-kafka",
  "ottla-serde",
+ "regex",
  "reqwest",
  "rust-embed",
  "schemars",

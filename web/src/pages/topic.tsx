@@ -1,9 +1,11 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
-import { del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicGroup } from '../api';
+import { type ActiveProducer, type ClusterRef, del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicConnector, type TopicGroup } from '../api';
+import { ResourceAcls } from './acls';
+import { PlanDrawer } from './plan';
 import { CodeInput, Json, jsonProblem } from '../code';import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, onKey, Page, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -547,6 +549,58 @@ function Consumers(props: { c: string; topic: string }) {
   );
 }
 
+function Producers(props: { path: string }) {
+  const list = createMemo(() => get<ActiveProducer[]>(props.path + '/producers'));
+  return (
+    <Load>
+      <Show when={list().length} fallback={<Empty>No active producers. A partition forgets an idempotent producer once its records expire.</Empty>}>
+        <table>
+          <thead><tr><th class="num">Partition</th><th class="num">Producer ID</th><th class="num">Epoch</th><th class="num">Last sequence</th><th>Last write</th><th class="num">Open transaction from</th></tr></thead>
+          <tbody>
+            <For each={list()}>
+              {(p) => (
+                <tr>
+                  <td class="num">{p.partition}</td>
+                  <td class="num">{p.producerId}</td>
+                  <td class="num">{p.producerEpoch}</td>
+                  <td class="num">{num(p.lastSequence)}</td>
+                  <td class="mono">{p.lastTimestamp == null ? '–' : time(p.lastTimestamp)}</td>
+                  <td class="num">{num(p.transactionStartOffset)}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </Show>
+    </Load>
+  );
+}
+
+function Connectors(props: { c: string; path: string }) {
+  const list = createMemo(() => get<TopicConnector[]>(props.path + '/connectors'));
+  return (
+    <Load>
+      <Show when={list().length} fallback={<Empty>No connector reads or writes this topic.</Empty>}>
+        <table>
+          <thead><tr><th>Connector</th><th>Connect</th><th>Type</th><th>State</th></tr></thead>
+          <tbody>
+            <For each={list()}>
+              {(r) => (
+                <tr>
+                  <td><a href={`/c/${enc(props.c)}/connect/${enc(r.connect)}/${enc(r.name)}`}>{r.name}</a></td>
+                  <td>{r.connect}</td>
+                  <td>{r.kind ?? '–'}</td>
+                  <td><Mark status={r.state === 'RUNNING' ? 'success' : r.state === 'FAILED' ? 'danger' : 'neutral'}>{r.state ?? 'UNKNOWN'}</Mark></td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </Show>
+    </Load>
+  );
+}
+
 function AddPartitions(props: { path: string; current: number; onClose: () => void; onDone: () => void }) {
   const [total, setTotal] = createSignal(String(props.current + 1));
   const task = useTask();
@@ -653,7 +707,9 @@ export function Topic() {
   const path = () => `/clusters/${enc(params.c!)}/topics/${enc(params.name!)}`;
   const [version, reload] = useReload();
   const topic = createMemo(() => (version(), get<Data>(path())));
-  const [dialog, setDialog] = createSignal<'partitions' | 'purge' | 'delete'>();
+  const [dialog, setDialog] = createSignal<'partitions' | 'purge' | 'delete' | 'replication' | 'recreate'>();
+  // The Connectors tab shows only where a Connect cluster is configured.
+  const connect = createMemo(() => get<ClusterRef[]>('/clusters').then((l) => !!l.find((x) => x.name === params.c)?.connect, () => false));
   const close = () => setDialog(undefined);
   return (
     <Found crumbs={<a href={base()}>Topics</a>} title={params.name} ready={topic}>
@@ -662,13 +718,23 @@ export function Topic() {
       title={params.name}
       actions={
         <div class="row" style={{ margin: 0 }}>
+          <Menu label="More">
+            <button onClick={() => setDialog('replication')}>Replication factor…</button>
+            <button onClick={() => nav(`${base()}?clone=${enc(params.name!)}`)}>Clone…</button>
+            <button onClick={() => setDialog('recreate')}>Recreate…</button>
+          </Menu>
           <button onClick={() => setDialog('partitions')}>Add partitions</button>
           <button onClick={() => setDialog('purge')}>Purge</button>
           <button onClick={() => setDialog('delete')}>Delete</button>
         </div>
       }
     >
-      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['config', 'Config'], ['analysis', 'Analysis']]} />
+      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['producers', 'Producers'], ...(connect() ? [['connectors', 'Connectors'] as [string, string]] : []), ['config', 'Config'], ['acls', 'ACLs'], ['analysis', 'Analysis']]} />
+      <Show when={dialog() === 'recreate'}>
+        <Confirm title="Recreate topic" expect={params.name!} action="Recreate" onClose={close} onConfirm={() => post(path() + '/recreate').then(reload)}>
+          <div>Deletes the topic and creates it again with the same partitions, replication and configs. Its records, and the offsets groups hold for it, are gone.</div>
+        </Confirm>
+      </Show>
       <Show when={dialog() === 'purge'}>
         <Confirm title="Purge topic" expect={params.name!} action="Purge" onClose={close} onConfirm={() => del(path() + '/messages').then(reload)}>
           <div>Deletes every record in every partition. Offsets keep counting from where they were.</div>
@@ -680,11 +746,17 @@ export function Topic() {
         </Confirm>
       </Show>
       <Show when={params.tab === 'consumers'}><Consumers c={params.c!} topic={params.name!} /></Show>
+      <Show when={params.tab === 'producers'}><Producers path={path()} /></Show>
+      <Show when={params.tab === 'connectors'}><Connectors c={params.c!} path={path()} /></Show>
+      <Show when={params.tab === 'acls'}><ResourceAcls c={params.c!} type="TOPIC" name={params.name!} /></Show>
       <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
       <Show when={params.tab === 'analysis'}><Analysis path={path()} /></Show>
       <Load>
         <Show when={dialog() === 'partitions'}>
           <AddPartitions path={path()} current={topic().partitions.length} onClose={close} onDone={() => (close(), reload())} />
+        </Show>
+        <Show when={dialog() === 'replication'}>
+          <PlanDrawer c={params.c!} topic={params.name!} factor={topic().partitions[0]?.replicas.length} onClose={close} onDone={() => (close(), reload())} />
         </Show>
         <Show when={!params.tab}><Partitions t={topic()} path={path()} /></Show>
         <Show when={params.tab === 'messages'}><Messages c={params.c!} t={topic()} /></Show>

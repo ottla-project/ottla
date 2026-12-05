@@ -1,16 +1,21 @@
 import { useNavigate, useParams } from '@solidjs/router';
-import { createMemo, createSignal, For, Show } from 'solid-js';
-import { enc, get, type Page as Paged, post, type TopicSummary } from '../api';
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
+import { type ConfigEntry, del, enc, get, type Page as Paged, post, type Topic, type TopicSummary } from '../api';
 import { BY_OFFSET } from './topic';
-import { Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, unitHint, useReload, useSearch, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, saveCsv, unitHint, useReload, useSearch, useTask } from '../ui';
 
-function Create(props: { c: string; onClose: () => void; onDone: (name: string) => void }) {
+/** What a new topic starts from when it copies another. */
+type Init = { from: string; partitions: number; rf: number; configs: Record<string, string> };
+const POLICIES = ['delete', 'compact', 'compact,delete'];
+
+function Create(props: { c: string; init?: Init; onClose: () => void; onDone: (name: string) => void }) {
+  const { 'cleanup.policy': policy0 = '', 'retention.ms': retention0 = '', ...rest } = props.init?.configs ?? {};
   const [name, setName] = createSignal('');
-  const [partitions, setPartitions] = createSignal('1');
-  const [rf, setRf] = createSignal('1');
-  const [policy, setPolicy] = createSignal('');
-  const [retention, setRetention] = createSignal('');
-  const [extra, setExtra] = createSignal('');
+  const [partitions, setPartitions] = createSignal(String(props.init?.partitions ?? 1));
+  const [rf, setRf] = createSignal(String(props.init?.rf ?? 1));
+  const [policy, setPolicy] = createSignal(POLICIES.includes(policy0) ? policy0 : '');
+  const [retention, setRetention] = createSignal(retention0);
+  const [extra, setExtra] = createSignal(Object.entries(POLICIES.includes(policy0) || !policy0 ? rest : { ...rest, 'cleanup.policy': policy0 }).map(([k, v]) => k + '=' + v).join('\n'));
   const task = useTask();
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -30,6 +35,7 @@ function Create(props: { c: string; onClose: () => void; onDone: (name: string) 
   return (
     <Drawer title="Create topic" onClose={props.onClose}>
       <form onSubmit={submit}>
+        <Show when={props.init}>{(i) => <div class="notice">Starts from the settings of <span class="mono">{i().from}</span>. Records are not copied.</div>}</Show>
         <Field label="Name"><input type="text" class="mono" required autofocus value={name()} onInput={(e) => setName(e.currentTarget.value)} /></Field>
         <Field label="Partitions"><input type="number" min="1" required value={partitions()} onInput={(e) => setPartitions(e.currentTarget.value)} /></Field>
         <Field label="Replication factor"><input type="number" min="1" required value={rf()} onInput={(e) => setRf(e.currentTarget.value)} /></Field>
@@ -59,7 +65,44 @@ export function Topics() {
   const page = () => Number(sp().get('page') ?? 0);
   const internal = () => sp().get('internal') === '1';
   const [version, reload] = useReload();
-  const [creating, setCreating] = createSignal(false);
+  const [creating, setCreating] = createSignal<Init | true>();
+  // `?clone=<topic>` opens the form filled from that topic.
+  createEffect(() => sp().get('clone'), (from) => {
+    if (!from) return;
+    const path = `/clusters/${enc(params.c!)}/topics/${enc(from)}`;
+    Promise.all([get<Topic>(path), get<ConfigEntry[]>(path + '/config')]).then(([t, cfg]) => {
+      const configs = Object.fromEntries(cfg.filter((e) => e.source === 'topic' && e.value != null).map((e) => [e.name, e.value!]));
+      setCreating({ from, partitions: t.partitions.length, rf: t.partitions[0]?.replicas.length ?? 1, configs });
+    }, () => {});
+    setSp({ clone: undefined });
+  });
+  const sizes = createMemo(() => get<Record<string, number>>(`/clusters/${enc(params.c!)}/topic-sizes`));
+  const [marked, setPicked] = createSignal<string[]>([]);
+  // Only what the list shows counts: a topic that a new search or page hid is no longer picked.
+  const picked = () => marked().filter((n) => topics().items.some((x) => x.name === n));
+  const [bulk, setBulk] = createSignal<'Delete' | 'Purge'>();
+  const exporting = useTask();
+  /** Runs on every picked topic and reports the ones that failed. */
+  const each = async (f: (path: string) => Promise<unknown>) => {
+    const failed: string[] = [];
+    for (const n of picked()) await f(`/clusters/${enc(params.c!)}/topics/${enc(n)}`).catch((e) => failed.push(n + ': ' + e.message));
+    setPicked([]);
+    reload();
+    if (failed.length) throw new Error(failed.join(' · '));
+  };
+  const exportCsv = () =>
+    exporting.run(async () => {
+      const rows: TopicSummary[] = [];
+      for (let p = 0, total = 1; rows.length < total; p++) {
+        const r = await get<Paged<TopicSummary>>(`/clusters/${enc(params.c!)}/topics`, { q: sp().get('q') ?? '', page: p, internal: internal(), size: 500 });
+        if (!r.items.length) break;
+        rows.push(...r.items);
+        total = r.total;
+      }
+      const size = await get<Record<string, number>>(`/clusters/${enc(params.c!)}/topic-sizes`).catch(() => ({}) as Record<string, number>);
+      const head = ['name', 'partitions', 'replication_factor', 'out_of_sync_replicas', 'offline_partitions', 'messages', 'size_bytes'];
+      saveCsv('topics-' + params.c, head, rows.map((t) => [t.name, t.partitions, t.replicationFactor, t.outOfSyncReplicas, t.offlinePartitions, t.messages, size[t.name]]));
+    });
   const topics = createMemo(() =>
     (version(), get<Paged<TopicSummary>>(`/clusters/${enc(params.c!)}/topics`, { q: sp().get('q') ?? '', page: page(), internal: internal(), size: SIZE })),
   );
@@ -75,7 +118,15 @@ export function Topics() {
   return (
     <Page crumbs={params.c} title="Topics" actions={<button class="primary" onClick={() => setCreating(true)}>Create topic</button>}>
       <Show when={creating()}>
-        <Create c={params.c!} onClose={() => setCreating(false)} onDone={(name) => (setCreating(false), reload(), nav(`/c/${enc(params.c!)}/topics/${enc(name)}`))} />
+        {(init) => <Create c={params.c!} init={init() === true ? undefined : (init() as Init)} onClose={() => setCreating(undefined)} onDone={(name) => (setCreating(undefined), reload(), nav(`/c/${enc(params.c!)}/topics/${enc(name)}`))} />}
+      </Show>
+      <Show when={bulk()}>
+        {(what) => (
+          <Confirm title={`${what()} ${picked().length} topics`} expect={`${picked().length} topics`} action={what()} onClose={() => setBulk(undefined)} onConfirm={() => each((path) => del(what() === 'Delete' ? path : path + '/messages'))}>
+            <div>{what() === 'Delete' ? 'Deletes these topics and all of their records. This cannot be undone.' : 'Deletes every record of these topics. Offsets keep counting from where they were.'}</div>
+            <div class="mono">{picked().join(', ')}</div>
+          </Confirm>
+        )}
       </Show>
       <div class="row">
         <input type="search" placeholder="Search name" aria-label="Search name" style={{ width: '260px' }} value={draft()} onInput={(e) => search(e.currentTarget.value)} />
@@ -83,17 +134,33 @@ export function Topics() {
           <input type="checkbox" checked={internal()} onChange={(e) => setSp({ internal: e.currentTarget.checked ? '1' : undefined, page: undefined })} />
           Show internal
         </label>
+        <span class="grow" />
+        <Show when={picked().length}>
+          <span class="meta">{picked().length} selected</span>
+          <button onClick={() => setBulk('Purge')}>Purge</button>
+          <button onClick={() => setBulk('Delete')}>Delete</button>
+          <button onClick={() => setPicked([])}>Clear</button>
+        </Show>
+        <button disabled={exporting.busy()} onClick={exportCsv}>Export CSV</button>
       </div>
+      <Notice error={exporting.error()} />
       <Load>
         <Show when={topics().items.length} fallback={<Empty>No topics match.</Empty>}>
           <table>
             <thead>
-              <tr><th>Name</th><th class="num">Partitions</th><th class="num">Replication</th><th class="num">Out of sync</th><th class="num" title={BY_OFFSET}>Messages</th></tr>
+              <tr>
+                <th style={{ width: '1%' }}>
+                  <input type="checkbox" aria-label="Select all on this page" checked={topics().items.every((x) => picked().includes(x.name))} onChange={(e) => setPicked(e.currentTarget.checked ? topics().items.map((x) => x.name) : [])} />
+                </th>
+                <th>Name</th><th class="num">Partitions</th><th class="num">Replication</th><th class="num">Out of sync</th><th class="num" title={BY_OFFSET}>Messages</th>
+                <th class="num" title="On disk, over every replica">Size</th>
+              </tr>
             </thead>
             <tbody>
               <For each={topics().items}>
                 {(x) => (
                   <tr>
+                    <td><input type="checkbox" aria-label={'Select ' + x.name} checked={picked().includes(x.name)} onChange={(e) => setPicked(e.currentTarget.checked ? [...picked(), x.name] : picked().filter((n) => n !== x.name))} /></td>
                     <td>
                       <a href={`/c/${enc(params.c!)}/topics/${enc(x.name)}`}>{x.name}</a>{' '}
                       <Show when={x.internal}><Mark status="neutral">internal</Mark></Show>{' '}
@@ -103,6 +170,7 @@ export function Topics() {
                     <td class="num">{x.replicationFactor}</td>
                     <td class="num">{x.outOfSyncReplicas ? <Mark status="warning">{x.outOfSyncReplicas}</Mark> : 0}</td>
                     <td class="num">{num(x.messages)}</td>
+                    <td class="num"><Errored fallback={() => '–'}><Loading fallback="…">{bytes(sizes()[x.name])}</Loading></Errored></td>
                   </tr>
                 )}
               </For>

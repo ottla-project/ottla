@@ -3,6 +3,9 @@
 /** Enum fields are Kafka's own names in upper snake case: `TOPIC`, `LITERAL`, `DESCRIBE_CONFIGS`, `ALLOW`. */
 export type Acl = { resourceType: string; resourceName: string; patternType: string; principal: string; host: string; operation: string; permission: string };
 
+/** A producer the partition leader still remembers. */
+export type ActiveProducer = { partition: number; producerId: number; producerEpoch: number; lastSequence: number; lastTimestamp: number | null; coordinatorEpoch: number; transactionStartOffset: number | null };
+
 export type Applied = { restartNeeded: boolean };
 
 export type Assignment = { topic: string; partitions: number[] };
@@ -13,6 +16,8 @@ export type AuditSettings = { console: boolean; cluster: string | null; topic: s
 export type AuthSettings = { type: string; users: string[] | null; tokens: string[] | null; sessionTtlHours: number | null; secureCookie: boolean | null; sessionFile: string | null; oidc: OidcSettings | null; ldap: LdapSettings | null };
 
 export type Broker = { id: number; host: string; port: number; rack: string | null };
+
+export type BrokerLoad = { broker: number; replicas: number; leaders: number; outOfSync: number; replicaSkew: number; leaderSkew: number };
 
 export type BrokerSummary = { broker: number; error: string | null; series: number; bytesInPerSec: number | null; bytesOutPerSec: number | null };
 
@@ -56,6 +61,8 @@ export type ConnectorTask = { id: number; state: string; worker_id: string; trac
 export type ConnectorWorker = { state: string; worker_id: string; trace?: string | null };
 
 export type EndpointSettings = { url: string; username: string | null };
+
+export type Feature = { name: string; minSupported: number | null; maxSupported: number | null; finalized: number | null };
 
 export type FilterText = { filter: string };
 
@@ -102,6 +109,9 @@ export type MemberTasks = { active: string[]; standby: string[]; warmup: string[
 
 export type Message = { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; keySize: number; valueSize: number; headers: Header[]; truncated: boolean; fallback: boolean };
 
+/** Where one partition's replicas should be; the first is the preferred leader. */
+export type Move = { topic: string; partition: number; replicas: number[] };
+
 export type NewConnector = { name: string; config: unknown };
 
 export type NewSchema = { schemaType?: string; schema: string; references?: Reference[] };
@@ -128,6 +138,10 @@ export type PartitionStats = { messages: number; bytes: number; minOffset: numbe
 
 export type PermissionSettings = { resource: string; actions: string[]; pattern: string };
 
+export type PlanRequest = { topics: string[]; brokers?: number[]; replicationFactor?: number | null; rebalance?: boolean };
+
+export type PlannedMove = { topic: string; partition: number; current: number[]; replicas: number[] };
+
 export type Point = { ts: number; v: number };
 
 export type ProduceBody = { partition?: number | null; key?: string | null; value?: string | null; headers?: HeaderInput[]; timestamp?: number | null; keySerde?: Serde; valueSerde?: Serde };
@@ -139,6 +153,10 @@ export type Purge = { before?: Record<string, unknown> | null };
 export type PushSettings = { pushgateway: PushgatewaySettings | null; remoteWrite: string | null };
 
 export type PushgatewaySettings = { url: string; job: string };
+
+export type Quorum = { leaderId: number | null; leaderEpoch: number; highWatermark: number; voters: QuorumMember[]; observers: QuorumMember[] };
+
+export type QuorumMember = { id: number; logEndOffset: number; lag: number | null; lastFetch: number | null; lastCaughtUp: number | null; endpoints: string[] };
 
 /** Entity keys are `user`, `client-id`, `ip`; a null name is that type's default entity. */
 export type Quota = { entity: Record<string, string | null>; values: Record<string, number> };
@@ -152,6 +170,8 @@ export type Reassignment = { topic: string; partition: number; replicas: number[
 export type Reference = { name: string; subject: string; version: number };
 
 export type Registered = { id: number };
+
+export type ReplicaMove = { broker: number; topic: string; partition: number; path: string };
 
 export type RoleSettings = { name: string; subjects: string[]; clusters: string[]; permissions: PermissionSettings[] };
 
@@ -188,6 +208,8 @@ export type Subtopology = { id: string; sourceTopics: string[]; repartitionSourc
 export type Topic = { name: string; internal: boolean; partitions: Partition[] };
 
 export type TopicAnalysis = { messages: number; cut: boolean; partial: boolean; minTimestamp: number | null; maxTimestamp: number | null; nullKeys: number; nullValues: number; withHeaders: number; keySize: Sizes; valueSize: Sizes; distinctKeys: number; distinctKeysCapped: boolean; topKeys: ([string, number])[]; partitions: Record<string, unknown>; hourly: Record<string, unknown> };
+
+export type TopicConnector = { connect: string; name: string; kind: string | null; state: string | null };
 
 export type TopicGroup = { id: string; state: string | null; lag: number };
 
