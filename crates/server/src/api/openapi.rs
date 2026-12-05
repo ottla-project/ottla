@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
-use super::{admin, analysis, cluster, connect, ksql, multi, ops, produce, schemas, search, settings};
+use super::{admin, analysis, cluster, connect, ksql, multi, ops, produce, schemas, search, settings, sql};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -95,7 +95,7 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/history", "Clusters", "Cluster totals over time, from the stats scheduler").ok(of::<HistoryReply>),
     op("get", "/clusters/{c}/broker-metrics", "Brokers", "What each broker's metrics endpoint answered last").ok(of::<Vec<crate::scrape::BrokerSummary>>),
     op("get", "/clusters/{c}/search", "Clusters", "Topics, groups, schemas and connectors by name").query(inline::<search::Params>).ok(of::<search::Hits>),
-    op("get", "/clusters/{c}/topics", "Topics", "A page of topics").query(inline::<ListQuery>).ok(of::<Page<TopicSummary>>),
+    op("get", "/clusters/{c}/topics", "Topics", "A page of topics").query(merged::<ListQuery, super::Labelled>).ok(of::<Page<TopicSummary>>),
     op("post", "/clusters/{c}/topics", "Topics", "Create a topic").body(of::<NewTopic>),
     op("get", "/clusters/{c}/topics/{name}", "Topics", "A topic's partitions").ok(of::<Topic>),
     op("delete", "/clusters/{c}/topics/{name}", "Topics", "Delete a topic"),
@@ -158,6 +158,10 @@ const OPS: &[Op] = &[
     op("get", "/audit", "Server", "The newest audit records this server remembers").query(inline::<ops::AuditQuery>).ok(of::<Vec<crate::audit::Entry>>),
     op("get", "/alerts", "Server", "Alert rules and what each has firing").ok(of::<Vec<crate::alerts::RuleState>>),
     op("get", "/clusters/{c}/health", "Clusters", "What looks wrong or risky in the cluster's topics").ok(of::<ops::Health>),
+    op("get", "/clusters/{c}/graphs", "Clusters", "The configured PromQL graphs, read from the cluster's Prometheus").query(inline::<ops::Range>).ok(of::<Vec<ops::Graph>>),
+    op("get", "/clusters/{c}/catalog", "Topics", "Who owns which topics, as the configuration has it").ok(of::<Vec<ops::CatalogEntry>>),
+    op("get", "/clusters/{c}/topics/{name}/meta", "Topics", "What the catalog says about a topic, with its Markdown document").ok(of::<ops::TopicMeta>),
+    op("post", "/clusters/{c}/topics/{name}/sql", "Messages", "Run one SELECT over a bounded read of the topic").query(inline::<MessagesQuery>).body(of::<sql::Body>).ok(of::<sql::Reply>),
     op("get", "/clusters/{c}/schema-contexts", "Schemas", "Context names; . is the default").ok(of::<Vec<String>>),
     op("post", "/clusters/{c}/acl-sync", "Security", "Create the listed ACL bindings that are missing, and optionally delete the rest").body(of::<admin::AclSync>).ok(of::<admin::AclPlan>),
     op("get", "/clusters/{c}/ksql/objects", "ksqlDB", "Streams, tables and running queries").ok(of::<ksql::Objects>),

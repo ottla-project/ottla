@@ -205,6 +205,48 @@ test('health, alerts and the audit log load; auto refresh is remembered', async 
   await page.getByLabel('Auto refresh').selectOption('0');
 });
 
+test('query a topic with SQL, read its document, filter by label, move with the keyboard', async ({ page }) => {
+  const name = 'e2e-doc-orders';
+  const api = `/api/clusters/${CLUSTER}/topics`;
+  await signIn(page, `/c/${CLUSTER}/topics`);
+  await page.request.delete(`${api}/${name}`);
+  await expect.poll(async () => (await page.request.post(api, { data: { name, partitions: 1, replicationFactor: 1 } })).status(), { timeout: 15_000 }).toBe(200);
+  for (const amount of [5, 7, 30]) expect((await page.request.post(`${api}/${name}/messages`, { data: { key: 'k', value: JSON.stringify({ amount }) } })).ok()).toBe(true);
+
+  await page.getByLabel('Label').selectOption('pii');
+  const row = page.getByRole('row', { name: new RegExp(name) });
+  await expect(row).toContainText('payments');
+  await expect(page.locator('tbody tr')).toHaveCount(1);
+  await row.getByRole('link', { name }).click();
+  await expect(page.getByLabel('Catalog')).toContainText('Paid orders');
+
+  await page.getByRole('link', { name: 'SQL' }).click();
+  await page.getByLabel('SQL').fill("SELECT count(*) AS n, sum(value ->> '$.amount') AS total FROM messages");
+  await page.getByRole('button', { name: 'Run' }).click();
+  await expect(page.getByRole('status')).toContainText('1 rows from 3 records');
+  await expect(page.getByRole('row', { name: '3 42' })).toBeVisible();
+  await page.getByLabel('SQL').fill('DELETE FROM messages');
+  await page.getByRole('button', { name: 'Run' }).click();
+  await expect(page.getByRole('alert')).toContainText('only a SELECT');
+
+  await page.getByRole('link', { name: 'Docs' }).click();
+  await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'runbook' })).toHaveAttribute('href', 'https://example.com/runbook');
+  await expect(page.locator('.doc')).toContainText('<script>');
+  expect(await page.evaluate(() => (window as { pwned?: number }).pwned)).toBeUndefined();
+
+  await page.locator('h1').click();
+  await page.keyboard.press('?');
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(help).toContainText('Consumer groups');
+  await page.keyboard.press('Escape');
+  await expect(help).toHaveCount(0);
+  await page.keyboard.press('g');
+  await page.keyboard.press('b');
+  await expect(page).toHaveURL(new RegExp(`/c/${CLUSTER}/brokers`));
+  await page.request.delete(`${api}/${name}`);
+});
+
 test('the broker tabs load', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/brokers`);
   await expect(page.getByRole('row', { name: /controller/ })).toContainText('%');

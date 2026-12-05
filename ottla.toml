@@ -39,6 +39,22 @@ bootstrap = "localhost:9092"
 # path = "/metrics"
 # tls = false                       # true = https; username/password = basic auth
 #
+# Graphs from a Prometheus server, on the Metrics page; each query is run as a range query.
+# [clusters.prometheus]
+# url = "http://prometheus:9090"     # username/password = basic auth
+# [[clusters.prometheus.graphs]]
+# title = "Bytes in"
+# query = "sum(rate(kafka_server_brokertopicmetrics_bytesin_total[5m]))"
+# unit = " B/s"
+#
+# Catalog: who owns which topics. Shown on the topic and in the topic list, which can filter by label.
+# [[clusters.catalog]]
+# topics = "orders*"                 # name glob; the first matching entry wins
+# owner = "payments"
+# description = "Paid orders"
+# labels = ["pii", "tier-1"]
+# docs = "/etc/ottla/docs"           # a Markdown file, or a directory of <topic>.md (a checked-out repository): the Docs tab
+#
 # Protobuf from .proto files, for the "Protobuf (files)" serde; the first entry whose glob matches a topic wins.
 # [[clusters.protobuf]]
 # topics = "orders*"

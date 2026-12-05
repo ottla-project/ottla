@@ -31,6 +31,7 @@ pub(crate) mod produce;
 pub(crate) mod schemas;
 mod search;
 pub(crate) mod settings;
+mod sql;
 
 type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
@@ -92,6 +93,10 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/audit", get(ops::audit))
         .route("/alerts", get(ops::alerts))
         .route("/clusters/{c}/health", get(ops::health))
+        .route("/clusters/{c}/graphs", get(ops::graphs))
+        .route("/clusters/{c}/catalog", get(ops::catalog))
+        .route("/clusters/{c}/topics/{name}/meta", get(ops::topic_meta))
+        .route("/clusters/{c}/topics/{name}/sql", post(sql::run))
         .route("/settings", get(settings::get))
         .route("/settings/config", get(settings::config).put(settings::apply))
         .route("/settings/config/check", post(settings::check))
@@ -241,12 +246,21 @@ pub(crate) struct Page<T> {
 }
 
 /// Filters and pages on names first, then describes only the requested page.
-pub(crate) async fn topics(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<ListQuery>) -> R<Page<TopicSummary>> {
+#[derive(Deserialize, schemars::JsonSchema)]
+pub(crate) struct Labelled {
+    /// Only topics the catalog gives this label.
+    label: Option<String>,
+}
+
+pub(crate) async fn topics(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<ListQuery>, Query(l): Query<Labelled>) -> R<Page<TopicSummary>> {
     a.cluster(&c)?;
     let b = s.backend(&c).await?;
     let needle = q.q.to_lowercase();
     let mut names = b.topic_names().await?;
     names.retain(|n| (q.internal || !n.starts_with("__")) && n.to_lowercase().contains(&needle) && a.allowed(&c, Resource::Topic, Action::View, n));
+    if let Some(label) = &l.label {
+        names.retain(|n| s.catalog(&c, n).is_some_and(|e| e.labels.contains(label)));
+    }
     names.sort();
     let total = names.len();
     let size = q.size.unwrap_or(50).clamp(1, 500);
@@ -400,7 +414,8 @@ impl MessagesQuery {
 }
 
 /// One bounded page, collected: for callers that cannot take a stream.
-pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, name: &str, mut q: MessagesQuery, max: usize) -> Result<(Vec<Message>, Option<Done>), ApiError> {
+/// `full` asks for whole keys and values instead of previews.
+pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, name: &str, mut q: MessagesQuery, max: usize, full: bool) -> Result<(Vec<Message>, Option<Done>), ApiError> {
     a.check(c, Resource::Topic, Action::MessagesRead, name)?;
     if q.mode == Mode::Tailing {
         return Err(ApiError::bad_request("a live tail has no end to collect"));
@@ -409,6 +424,7 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone())).transpose().map_err(ApiError::bad_request)?;
     let registry = registry_for(s, c, name, q.key_serde, q.value_serde)?;
     let mut query = q.parse(masks, max, registry.as_ref())?;
+    query.full = full;
     query.filter = filter.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
     let b = s.backend(c).await?;
     let (tx, mut rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);

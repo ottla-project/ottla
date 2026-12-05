@@ -174,14 +174,14 @@ async fn call(s: &Arc<AppState>, a: &Access, name: &str, args: &Value) -> Result
         "reset_consumer_group_offsets" => value(api::admin::reset_offsets(st(), a.clone(), Path((c()?, text(args, "group")?)), Json(arg(args)?)).await?),
         "list_clusters" => value(api::clusters(st(), a.clone()).await),
         "cluster_overview" => value(api::overview(st(), a.clone(), Path(c()?)).await?),
-        "list_topics" => value(api::topics(st(), a.clone(), Path(c()?), Query(arg(args)?)).await?),
+        "list_topics" => value(api::topics(st(), a.clone(), Path(c()?), Query(arg(args)?), Query(arg(args)?)).await?),
         "describe_topic" => value(api::topic(st(), a.clone(), Path((c()?, text(args, "topic")?))).await?),
         "topic_config" => value(api::admin::topic_config(st(), a.clone(), Path((c()?, text(args, "topic")?))).await?),
         "list_consumer_groups" => value(api::groups(st(), a.clone(), Path(c()?)).await?),
         "describe_consumer_group" => value(api::group(st(), a.clone(), Path((c()?, text(args, "group")?))).await?),
         "read_messages" => {
             let q: MessagesQuery = arg(args)?;
-            let (messages, done) = api::collect_messages(s, a, &c()?, &text(args, "topic")?, q, MAX_MESSAGES).await?;
+            let (messages, done) = api::collect_messages(s, a, &c()?, &text(args, "topic")?, q, MAX_MESSAGES, false).await?;
             let cursor = done.as_ref().map(|d| d.cursor.iter().map(|(p, o)| format!("{p}:{o}")).collect::<Vec<_>>().join(","));
             json!({ "messages": messages, "more": done.as_ref().is_some_and(|d| d.more), "cursor": cursor, "partial": done.is_some_and(|d| d.partial) })
         }

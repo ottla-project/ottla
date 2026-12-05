@@ -1,0 +1,147 @@
+//! SQL over a topic: a bounded read is loaded into an in-memory SQLite table and queried there.
+
+use std::time::{Duration, Instant};
+
+use axum::Json;
+use axum::extract::{Path, Query, State};
+use ottla_kafka::model::Message;
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+use rusqlite::types::ValueRef;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{MessagesQuery, R, S, collect_messages};
+use crate::auth::Access;
+use crate::error::ApiError;
+
+/// The most records one query loads.
+const MAX_RECORDS: usize = 100_000;
+/// The most rows an answer carries.
+const MAX_ROWS: usize = 1000;
+const DEADLINE: Duration = Duration::from_secs(10);
+const DENIED: &str = "only a SELECT over messages is run here";
+/// The longest text a query may build, in bytes.
+const MAX_CELL: i32 = 16 << 20;
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "SqlBody")]
+pub struct Body {
+    /// One SELECT over `messages(partition, offset, timestamp, key, value, headers)`. Key and value are text,
+    /// so JSON is reached with `value ->> '$.field'`; `headers` is a JSON object.
+    sql: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "SqlResult")]
+pub struct Reply {
+    columns: Vec<String>,
+    rows: Vec<Vec<Value>>,
+    /// More rows matched than are returned.
+    cut: bool,
+    /// Records loaded into the table.
+    loaded: usize,
+    /// The topic had more records in the range than were loaded.
+    more: bool,
+}
+
+/// Column names, rows, and whether more rows matched.
+type Table = (Vec<String>, Vec<Vec<Value>>, bool);
+
+fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
+    let e = |e: rusqlite::Error| e.to_string();
+    let mut db = rusqlite::Connection::open_in_memory().map_err(e)?;
+    db.execute_batch("CREATE TABLE messages (partition INTEGER, offset INTEGER, timestamp INTEGER, key TEXT, value TEXT, headers TEXT)").map_err(e)?;
+    {
+        let mut insert = db.prepare("INSERT INTO messages VALUES (?1, ?2, ?3, ?4, ?5, ?6)").map_err(e)?;
+        for m in messages {
+            let headers: serde_json::Map<String, Value> = m.headers.iter().map(|h| (h.key.clone(), h.value.clone().into())).collect();
+            insert.execute(rusqlite::params![m.partition, m.offset, m.timestamp, m.key, m.value, Value::Object(headers).to_string()]).map_err(e)?;
+        }
+    }
+    // The statement comes from the user: it may read the table and call functions, nothing else. ATTACH and
+    // PRAGMA count as read-only to SQLite, so the authorizer is what keeps it off the file system.
+    db.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH, MAX_CELL).map_err(e)?;
+    db.authorizer(Some(|c: AuthContext<'_>| match c.action {
+        AuthAction::Select | AuthAction::Read { .. } | AuthAction::Recursive => Authorization::Allow,
+        AuthAction::Function { function_name } if function_name != "load_extension" => Authorization::Allow,
+        _ => Authorization::Deny,
+    }))
+    .map_err(e)?;
+    let started = Instant::now();
+    db.progress_handler(10_000, Some(move || started.elapsed() > DEADLINE)).map_err(e)?;
+    let mut stmt = db.prepare(sql).map_err(|x| if x.to_string().contains("not authorized") { DENIED.to_string() } else { e(x) })?;
+    if !stmt.readonly() {
+        return Err(DENIED.into());
+    }
+    let columns: Vec<String> = stmt.column_names().map(String::from).collect();
+    let mut found = stmt.query([]).map_err(e)?;
+    let (mut rows, mut cut) = (vec![], false);
+    while let Some(row) = found.next().map_err(e)? {
+        if rows.len() == MAX_ROWS {
+            cut = true;
+            break;
+        }
+        let cell = |i| match row.get_ref(i) {
+            Ok(ValueRef::Integer(n)) => n.into(),
+            Ok(ValueRef::Real(f)) => f.into(),
+            Ok(ValueRef::Text(t)) => String::from_utf8_lossy(t).into_owned().into(),
+            Ok(ValueRef::Blob(b)) => format!("<{} bytes>", b.len()).into(),
+            _ => Value::Null,
+        };
+        rows.push((0..columns.len()).map(cell).collect());
+    }
+    Ok((columns, rows, cut))
+}
+
+/// Reads the records the query string selects, as a message read would (newest first, 10 000 unless `limit` says
+/// otherwise, at most 100 000), and runs one SELECT over them.
+pub async fn run(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Query(mut q): Query<MessagesQuery>, Json(b): Json<Body>) -> R<Reply> {
+    q.limit.get_or_insert(10_000);
+    let (messages, done) = collect_messages(&s, &a, &c, &name, q, MAX_RECORDS, true).await?;
+    let loaded = messages.len();
+    let (columns, rows, cut) = tokio::task::spawn_blocking(move || query(&messages, &b.sql)).await.map_err(|e| ApiError::bad_request(e.to_string()))?.map_err(ApiError::bad_request)?;
+    Ok(Json(Reply { columns, rows, cut, loaded, more: done.is_some_and(|d| d.more) }))
+}
+
+#[cfg(test)]
+mod tests {
+    use ottla_kafka::model::Header;
+    use serde_json::json;
+
+    use super::*;
+
+    fn message(offset: i64, value: &str) -> Message {
+        let headers = vec![Header { key: "source".into(), value: Some("web".into()) }];
+        Message {
+            partition: 0,
+            offset,
+            timestamp: 1000 + offset,
+            key: Some(format!("k{offset}")),
+            value: Some(value.into()),
+            key_size: 2,
+            value_size: value.len(),
+            headers,
+            truncated: false,
+            fallback: false,
+        }
+    }
+
+    #[test]
+    fn selects_over_json_values_and_headers() {
+        let messages = [message(0, r#"{"amount": 5, "user": "amy"}"#), message(1, r#"{"amount": 7, "user": "bob"}"#), message(2, "not json")];
+        let sql = "SELECT value ->> '$.user' AS user, value ->> '$.amount' AS amount, headers ->> '$.source' AS source FROM messages WHERE json_valid(value) AND value ->> '$.amount' > 5";
+        assert_eq!(query(&messages, sql).unwrap(), (vec!["user".to_string(), "amount".into(), "source".into()], vec![vec![json!("bob"), json!(7), json!("web")]], false));
+        assert_eq!(query(&messages, "SELECT count(*), max(offset) FROM messages").unwrap().1, [[json!(3), json!(2)]]);
+    }
+
+    #[test]
+    fn runs_nothing_that_writes_and_reports_bad_sql() {
+        let messages = [message(0, "{}")];
+        assert_eq!(query(&messages, "DELETE FROM messages").unwrap_err(), DENIED);
+        assert!(query(&messages, "SELEC 1").unwrap_err().contains("syntax error"));
+        for sql in ["ATTACH DATABASE '/tmp/ottla-sql-test.db' AS x", "PRAGMA database_list", "SELECT load_extension('x')"] {
+            assert_eq!(query(&messages, sql).unwrap_err(), DENIED, "{sql}");
+        }
+        assert!(query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 5) SELECT sum(x) FROM c").is_ok());
+    }
+}

@@ -63,6 +63,42 @@ pub struct ClusterConfig {
     /// See [`crate::masking`].
     #[serde(default)]
     pub masking: Vec<Rule>,
+    /// A Prometheus server to draw graphs from, `[clusters.prometheus]`.
+    pub prometheus: Option<PrometheusConfig>,
+    /// Who owns which topics and what they are for, `[[clusters.catalog]]`.
+    #[serde(default)]
+    pub catalog: Vec<CatalogConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct PrometheusConfig {
+    #[serde(flatten)]
+    pub endpoint: ottla_integr::Endpoint,
+    /// `[[clusters.prometheus.graphs]]`
+    #[serde(default)]
+    pub graphs: Vec<GraphConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GraphConfig {
+    pub title: String,
+    /// PromQL, run as a range query.
+    pub query: String,
+    pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogConfig {
+    /// Glob of topic names; the first matching entry wins.
+    pub topics: String,
+    pub owner: Option<String>,
+    pub description: Option<String>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// A Markdown file, or a directory that holds `<topic>.md`, such as a checked-out repository.
+    pub docs: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

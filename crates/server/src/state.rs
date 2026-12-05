@@ -185,6 +185,11 @@ impl AppState {
         Ok(LiveRead { live: self.live.clone(), user: user.to_string() })
     }
 
+    /// What the catalog says about a topic.
+    pub fn catalog(&self, cluster: &str, topic: &str) -> Option<&crate::config::CatalogConfig> {
+        self.entry(cluster).ok()?.config.catalog.iter().find(|e| crate::rbac::glob(&e.topics, topic))
+    }
+
     pub fn read_only(&self, cluster: &str) -> bool {
         self.entry(cluster).is_ok_and(|c| c.config.read_only)
     }

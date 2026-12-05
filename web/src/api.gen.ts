@@ -31,6 +31,8 @@ export type BrokerLoad = { broker: number; replicas: number; leaders: number; ou
 
 export type BrokerSummary = { broker: number; error: string | null; series: number; bytesInPerSec: number | null; bytesOutPerSec: number | null };
 
+export type CatalogEntry = { topics: string; owner: string | null; description: string | null; labels: string[] };
+
 export type ClusterCheck = { name: string; error: string | null };
 
 export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; readOnly: boolean };
@@ -87,6 +89,12 @@ export type FilterText = { filter: string };
 export type Finding = { severity: string; check: string; topic: string; detail: string };
 
 export type Firing = { subject: string; value: number; since: number };
+
+export type Graph = { title: string; unit: string | null; query: string; series: GraphSeries[]; error: string | null };
+
+export type GraphPoint = { ts: number; v: number };
+
+export type GraphSeries = { labels: string; points: GraphPoint[] };
 
 export type Group = { id: string; groupType: string | null; state: string | null; coordinator: number };
 
@@ -229,6 +237,10 @@ export type Settings = { listen: string; dynamicConfig: boolean; auth: AuthSetti
 
 export type Sizes = { min: number; max: number; sum: number };
 
+export type SqlBody = { sql: string };
+
+export type SqlResult = { columns: string[]; rows: unknown[][]; cut: boolean; loaded: number; more: boolean };
+
 export type StatsSettings = { intervalSecs: number };
 
 export type Subtopology = { id: string; sourceTopics: string[]; repartitionSourceTopics: string[]; repartitionSinkTopics: string[]; changelogTopics: string[] };
@@ -240,6 +252,8 @@ export type TopicAnalysis = { messages: number; cut: boolean; partial: boolean; 
 export type TopicConnector = { connect: string; name: string; kind: string | null; state: string | null };
 
 export type TopicGroup = { id: string; state: string | null; lag: number };
+
+export type TopicMeta = { owner: string | null; description: string | null; labels: string[]; docs: string | null };
 
 export type TopicSummary = { name: string; internal: boolean; partitions: number; replicationFactor: number; outOfSyncReplicas: number; offlinePartitions: number; messages: number | null };
 

@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
+import type { CatalogEntry } from '../api.gen';
 import { type ConfigEntry, del, enc, get, type Page as Paged, post, type Topic, type TopicSummary } from '../api';
 import { BY_OFFSET } from './topic';
 import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, saveCsv, unitHint, useReload, useSearch, useTask } from '../ui';
@@ -104,8 +105,12 @@ export function Topics() {
       saveCsv('topics-' + params.c, head, rows.map((t) => [t.name, t.partitions, t.replicationFactor, t.outOfSyncReplicas, t.offlinePartitions, t.messages, size[t.name]]));
     });
   const topics = createMemo(() =>
-    (version(), get<Paged<TopicSummary>>(`/clusters/${enc(params.c!)}/topics`, { q: sp().get('q') ?? '', page: page(), internal: internal(), size: SIZE })),
+    (version(), get<Paged<TopicSummary>>(`/clusters/${enc(params.c!)}/topics`, { q: sp().get('q') ?? '', page: page(), internal: internal(), size: SIZE, ...(sp().get('label') ? { label: sp().get('label')! } : {}) })),
   );
+  // The catalog's entries are globs; the first that matches a topic describes it.
+  const catalog = createMemo(() => get<CatalogEntry[]>(`/clusters/${enc(params.c!)}/catalog`).catch((): CatalogEntry[] => []));
+  const described = (name: string) => catalog().find((e) => new RegExp('^' + e.topics.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(name));
+  const labels = () => [...new Set(catalog().flatMap((e) => e.labels))].sort();
 
   const [draft, setDraft] = createSignal(() => sp().get('q') ?? '');
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -134,6 +139,14 @@ export function Topics() {
           <input type="checkbox" checked={internal()} onChange={(e) => setSp({ internal: e.currentTarget.checked ? '1' : undefined, page: undefined })} />
           Show internal
         </label>
+        <Loading>
+          <Show when={labels().length}>
+            <select aria-label="Label" value={sp().get('label') ?? ''} onChange={(e) => setSp({ label: e.currentTarget.value || undefined, page: undefined })}>
+              <option value="">All labels</option>
+              <For each={labels()}>{(l) => <option value={l}>{l}</option>}</For>
+            </select>
+          </Show>
+        </Loading>
         <span class="grow" />
         <Show when={picked().length}>
           <span class="meta">{picked().length} selected</span>
@@ -165,6 +178,11 @@ export function Topics() {
                       <a href={`/c/${enc(params.c!)}/topics/${enc(x.name)}`}>{x.name}</a>{' '}
                       <Show when={x.internal}><Mark status="neutral">internal</Mark></Show>{' '}
                       <Show when={x.offlinePartitions}><Mark status="danger">{x.offlinePartitions} offline</Mark></Show>
+                      <Loading>
+                        <Show when={described(x.name)}>
+                          {(e) => <span title={e().description ?? undefined}><For each={e().labels}>{(l) => <><Mark status="neutral">{l}</Mark>{' '}</>}</For><Show when={e().owner}><span class="meta">{e().owner}</span></Show></span>}
+                        </Show>
+                      </Loading>
                     </td>
                     <td class="num">{num(x.partitions)}</td>
                     <td class="num">{x.replicationFactor}</td>

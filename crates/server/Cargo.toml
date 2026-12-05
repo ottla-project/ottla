@@ -37,6 +37,7 @@ regex = "1"
 ldap3 = { version = "0.12.1", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
 schemars = "1"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "hooks", "limits"] }
 
 [dev-dependencies]
 aws-lc-rs = "1.19.0"

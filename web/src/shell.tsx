@@ -1,8 +1,8 @@
 import { useLocation, useNavigate } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import { createMemo, Errored, For, Loading, Show } from 'solid-js';
+import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type ClusterRef, enc, get, type Me, post } from './api';
-import { Link, Mark, refreshEvery, setRefreshEvery } from './ui';
+import { Drawer, Link, Mark, refreshEvery, setRefreshEvery } from './ui';
 import { nextTheme, theme } from './theme';
 /** `needs` names the integration a cluster must have configured for the entry to show. */
 const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
@@ -18,6 +18,12 @@ const THEME_ICON = {
   dark: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
 };
 
+/** After `g`: where each key goes within the cluster. */
+const GO: Record<string, [path: string, label: string]> = {
+  o: ['', 'Overview'], h: ['health', 'Health'], b: ['brokers', 'Brokers'], t: ['topics', 'Topics'], m: ['messages', 'Message search'], g: ['groups', 'Consumer groups'],
+  s: ['schemas', 'Schemas'], c: ['connect', 'Kafka Connect'], a: ['acls', 'ACLs'],
+};
+
 export function Shell(props: { children?: JSX.Element }) {
   const loc = useLocation();
   const nav = useNavigate();
@@ -28,6 +34,23 @@ export function Shell(props: { children?: JSX.Element }) {
   const clusters = createMemo(() => get<ClusterRef[]>('/clusters'));
   const known = () => clusters().some((x) => x.name === cluster());
   const me = createMemo(() => get<Me>('/auth/me'));
+  const [help, setHelp] = createSignal(false);
+  let going = false;
+  // Keys typed into a field belong to the field.
+  window.addEventListener('keydown', (e) => {
+    const t = e.target as HTMLElement;
+    if (e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+    const then = going;
+    going = false;
+    const here = /^\/c\/[^/]+/.exec(location.pathname)?.[0];
+    if (e.key === '?') setHelp(true);
+    else if (e.key === 'Escape') setHelp(false);
+    else if (e.key === '/') {
+      e.preventDefault();
+      document.querySelector<HTMLInputElement>('main input[type=search]')?.focus();
+    } else if (then && here && GO[e.key]) nav(here + (GO[e.key][0] && '/' + GO[e.key][0]));
+    else going = e.key === 'g';
+  });
   const signOut = async () => {
     await post('/auth/logout');
     location.assign('/login');
@@ -58,6 +81,7 @@ export function Shell(props: { children?: JSX.Element }) {
           <option value="0">Auto refresh off</option>
           <For each={[5, 10, 30, 60]}>{(s) => <option value={String(s * 1000)}>Refresh every {s} s</option>}</For>
         </select>
+        <button class="icon" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
         <button class="icon" onClick={nextTheme} aria-label={'Theme: ' + theme()} title={`Theme: ${theme()} (click to switch)`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d={THEME_ICON[theme()]} />
@@ -89,6 +113,19 @@ export function Shell(props: { children?: JSX.Element }) {
         </Show>
       </nav>
       <main class="work">{props.children}</main>
+      <Show when={help()}>
+        <Drawer title="Keyboard shortcuts" onClose={() => setHelp(false)}>
+          <table>
+            <tbody>
+              <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+              <tr><td><kbd>/</kbd></td><td>Go to the page's search box</td></tr>
+              <tr><td><kbd>Esc</kbd></td><td>Close a drawer or dialog</td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Run the statement in the SQL editor</td></tr>
+              <For each={Object.entries(GO)}>{([k, [, label]]) => <tr><td><kbd>g</kbd> then <kbd>{k}</kbd></td><td>{label}, in the cluster on screen</td></tr>}</For>
+            </tbody>
+          </table>
+        </Drawer>
+      </Show>
     </div>
     </Show>
   );

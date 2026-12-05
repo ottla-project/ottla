@@ -75,11 +75,11 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 활성 프로듀서 상태 (DescribeProducers) (Kafbat) — 토픽의 Producers 탭
 - [x] 토픽을 쓰는 커넥터 목록 탭 (Kafbat) — 설정의 `topics`·`topic`·`topics.regex`와 워커의 active topics로 판정. 실제 Connect로는 미확인
 - [x] 토픽·그룹 상세의 ACL 탭 (AKHQ, Redpanda) — 이름·접두사·`*` 바인딩 표시(읽기 전용)
-- [ ] 토픽 문서 탭: Git 저장소의 Markdown (Redpanda)
+- [x] 토픽 문서 탭: Git 저장소의 Markdown (Redpanda) — `[[clusters.catalog]] docs`: Markdown 파일 또는 `<topic>.md` 디렉터리(체크아웃한 저장소). Git에서 직접 가져오지는 않음. HTML은 렌더하지 않음
 - [x] 목록 일괄 동작: 여러 토픽 삭제·퍼지 (Kafbat, Kpow) — 토픽 목록 체크박스 → Purge·Delete (보이는 행만 선택 유지)
 - [x] 목록 CSV 내보내기: 토픽·그룹·브로커·ACL·커넥터 (Kafbat) — 브라우저에서 생성. 토픽은 검색 조건 전체, 나머지는 보이는 목록
 - [x] 토픽 목록에 크기 열 (Kafbat, AKHQ) — `GET .../topic-sizes` (로그 디렉터리의 전 레플리카 합)
-- [ ] 라벨·소유자·설명 같은 토픽 메타데이터, 카탈로그 (Conduktor, Kpow)
+- [x] 라벨·소유자·설명 같은 토픽 메타데이터, 카탈로그 (Conduktor, Kpow) — `[[clusters.catalog]]`(글롭별 owner·description·labels), 토픽 목록 라벨 필터. 설정 파일로만 정의
 
 #### 메시지
 - [x] 여러 토픽 동시 검색·라이브 테일 (AKHQ Tail, Kpow streaming search) — 사이드바 Message search: 이름·`*` 패턴(최대 50개), 시간순 병합. `GET /clusters/{c}/messages?topics=`
@@ -88,7 +88,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 레코드 복사·JSON으로 저장 (Kafbat, Redpanda, kaskade) — 상세의 Copy value/key/JSON·Save JSON, 툴바의 Save JSON(불러온 행)
 - [x] 필드 투영: 값의 일부 필드만 열로 (Kpow projections) — Columns 메뉴에 값 필드 경로(`user.id, amount`), URL `fields=`. 화면에서만 뽑음(전송량은 그대로)
 - [x] 헤더 값으로 토픽을 넘나드는 이벤트 추적 (Kouncil) — Message search의 Header·Header value
-- [ ] 토픽을 색인해 SQL로 조회 (Conduktor, Lenses, Redpanda)
+- [x] 토픽을 색인해 SQL로 조회 (Conduktor, Lenses, Redpanda) — 토픽 SQL 탭: 최근 N건(최대 10만)을 메모리 SQLite에 올려 SELECT 1개 실행(10초·1,000행 제한, 읽기 전용). 상시 색인은 아님
 - [x] 동시 라이브 조회 수 제한 (Conduktor) — 설정 `max_live_reads`(사용자당, 0=무제한)
 
 #### Serde
@@ -124,7 +124,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights) — 사이드바 Health: 오프라인·ISR 부족·RF 1·min.insync.replicas·unclean election·빈 토픽·멈춘 토픽(6시간 이상, 서버가 본 범위). 설정 검사는 내부 토픽 제외 200개까지
 - [ ] 클라이언트 메트릭 (KIP-714) (Conduktor)
 - [ ] Cruise Control 리밸런스 (StreamsHub, Strimzi 전제)
-- [ ] Prometheus 서버에 PromQL로 묻는 그래프: `plan.md`에 있었으나 자체 표본으로 대체함 (Kafbat)
+- [x] Prometheus 서버에 PromQL로 묻는 그래프: `plan.md`에 있었으나 자체 표본으로 대체함 (Kafbat) — `[clusters.prometheus]` + `graphs`, Metrics 화면 아래. 그래프당 8개 시리즈까지
 - [x] 화면 자동 새로 고침 주기 (Kafbat) — 상단 Auto refresh(5·10·30·60초, 탭이 보일 때만). `useReload`를 쓰는 화면만 따라감
 
 #### 알림
@@ -147,7 +147,8 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [ ] 마법사에서 인증서 파일 업로드 (Kafbat)
 - [ ] 선언형 적용(apply)·Terraform (Conduktor)
 - [ ] TUI (Kpow, kaskade)
-- [ ] 키보드 단축키 안내, 스크린 리더 점검 (Kpow)
+- [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
+- [ ] 스크린 리더 점검 (Kpow)
 - [ ] UI 안의 AI 도우미: 지금은 MCP만 (Conduktor, Kpow, Redpanda)
 
 #### 범위 밖으로 둔 것

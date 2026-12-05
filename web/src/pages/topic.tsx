@@ -1,11 +1,13 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { type ActiveProducer, type ClusterRef, del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicConnector, type TopicGroup } from '../api';
+import type { SqlResult, TopicMeta } from '../api.gen';
+import { Markdown } from '../markdown';
 import { ResourceAcls } from './acls';
 import { PlanDrawer } from './plan';
 import { CodeInput, Json, jsonProblem } from '../code';import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, onKey, Page, recordJson, saveFile, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, onKey, Page, recordJson, saveCsv, saveFile, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -844,6 +846,57 @@ function Analysis(props: { path: string }) {
   );
 }
 
+const cellText = (v: unknown) => (v == null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/** One SELECT over the newest records of the topic, loaded into a table for the query. */
+function Sql(props: { path: string; topic: string }) {
+  const [sql, setSql] = createSignal('SELECT partition, offset, key, value\nFROM messages\nORDER BY timestamp DESC\nLIMIT 50');
+  const [records, setRecords] = createSignal('10000');
+  const [serde, setSerde] = createSignal('');
+  const [result, setResult] = createSignal<SqlResult>();
+  const task = useTask();
+  const run = () => {
+    setResult(undefined);
+    const qs = new URLSearchParams({ limit: records(), ...(serde() ? { valueSerde: serde() } : {}) });
+    return task.run(async () => void setResult(await post<SqlResult>(`${props.path}/sql?${qs}`, { sql: sql() })));
+  };
+  return (
+    <>
+      <form onSubmit={(e) => (e.preventDefault(), run())}>
+        <CodeInput label="SQL" rows={7} required value={sql()} onInput={setSql} onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && run()} />
+        <div class="row" style={{ 'margin-top': '8px' }}>
+          <button type="submit" class="primary" disabled={task.busy()}>{task.busy() ? 'Running…' : 'Run'}</button>
+          <select aria-label="Records to load" value={records()} onChange={(e) => setRecords(e.currentTarget.value)}>
+            <For each={['1000', '10000', '100000']}>{(n) => <option value={n}>Newest {num(Number(n))} records</option>}</For>
+          </select>
+          <select aria-label="Value serde" value={serde()} onChange={(e) => setSerde(e.currentTarget.value)}>
+            <For each={SERDES}>{([v, l]) => <option value={v}>Value: {l}</option>}</For>
+          </select>
+          <span class="meta">Table <span class="mono">messages(partition, offset, timestamp, key, value, headers)</span>. JSON fields: <span class="mono">value -&gt;&gt; '$.user.id'</span>.</span>
+        </div>
+      </form>
+      <Notice error={task.error()} />
+      <Show when={result()}>
+        {(r) => (
+          <>
+            <div class="row meta" role="status">
+              <span>{num(r().rows.length)} rows from {num(r().loaded)} records{r().cut ? ' · more rows matched than are shown' : ''}{r().more ? ' · the topic has older records that were not loaded' : ''}</span>
+              <span class="grow" />
+              <Show when={r().rows.length}><button onClick={() => saveCsv(props.topic + '-query', r().columns, r().rows.map((row) => row.map((v) => (v == null ? '' : cellText(v)))))}>Export CSV</button></Show>
+            </div>
+            <Show when={r().rows.length} fallback={<Empty>No rows.</Empty>}>
+              <table>
+                <thead><tr><For each={r().columns}>{(c) => <th>{c}</th>}</For></tr></thead>
+                <tbody><For each={r().rows}>{(row) => <tr><For each={row}>{(v) => <td class="mono clip" style={{ 'max-width': '480px' }}>{cellText(v)}</td>}</For></tr>}</For></tbody>
+              </table>
+            </Show>
+          </>
+        )}
+      </Show>
+    </>
+  );
+}
+
 export function Topic() {
   const params = useParams();
   const nav = useNavigate();
@@ -855,6 +908,8 @@ export function Topic() {
   // The Connectors tab shows only where a Connect cluster is configured.
   const connect = createMemo(() => get<ClusterRef[]>('/clusters').then((l) => !!l.find((x) => x.name === params.c)?.connect, () => false));
   const close = () => setDialog(undefined);
+  // What the catalog says; a topic it does not know has nothing to show.
+  const meta = createMemo(() => get<TopicMeta>(path() + '/meta').catch((): TopicMeta => ({ owner: null, description: null, labels: [], docs: null })));
   return (
     <Found crumbs={<a href={base()}>Topics</a>} title={params.name} ready={topic}>
     <Page
@@ -873,7 +928,16 @@ export function Topic() {
         </div>
       }
     >
-      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['producers', 'Producers'], ...(connect() ? [['connectors', 'Connectors'] as [string, string]] : []), ['config', 'Config'], ['acls', 'ACLs'], ['analysis', 'Analysis']]} />
+      <Tabs base={base() + '/' + enc(params.name!)} items={[['', 'Overview'], ['messages', 'Messages'], ['consumers', 'Consumers'], ['producers', 'Producers'], ...(connect() ? [['connectors', 'Connectors'] as [string, string]] : []), ['config', 'Config'], ['acls', 'ACLs'], ['analysis', 'Analysis'], ['sql', 'SQL'], ...(meta().docs ? [['docs', 'Docs'] as [string, string]] : [])]} />
+      <Show when={meta().description || meta().owner || meta().labels.length}>
+        <div class="row meta" aria-label="Catalog">
+          <Show when={meta().owner}><span>Owner <span class="mono">{meta().owner}</span></span></Show>
+          <For each={meta().labels}>{(l) => <a href={`${base()}?label=${encodeURIComponent(l)}`}><Mark status="neutral">{l}</Mark></a>}</For>
+          <Show when={meta().description}><span>{meta().description}</span></Show>
+        </div>
+      </Show>
+      <Show when={params.tab === 'docs' && meta().docs}>{(d) => <Markdown text={d()} />}</Show>
+      <Show when={params.tab === 'sql'}><Sql path={path()} topic={params.name!} /></Show>
       <Show when={dialog() === 'recreate'}>
         <Confirm title="Recreate topic" expect={params.name!} action="Recreate" onClose={close} onConfirm={() => post(path() + '/recreate').then(reload)}>
           <div>Deletes the topic and creates it again with the same partitions, replication and configs. Its records, and the offsets groups hold for it, are gone.</div>

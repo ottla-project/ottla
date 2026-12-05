@@ -40,6 +40,13 @@ button.icon { display: inline-flex; align-items: center; justify-content: center
 .sidebar a:hover { background: var(--block-2); }
 .sidebar a.active { background: var(--canvas); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary); }
 .work { overflow: auto; padding: 16px 20px 40px; }
+.doc { max-width: 80ch; line-height: 1.55; }
+.doc h2, .doc h3, .doc h4 { margin: 18px 0 6px; }
+.doc p, .doc ul, .doc ol, .doc blockquote, .doc pre, .doc table { margin: 0 0 10px; }
+.doc ul, .doc ol { padding-left: 22px; }
+.doc blockquote { padding-left: 10px; border-left: 3px solid var(--line-strong); color: var(--ink-3); }
+.doc code { font-family: var(--mono); background: var(--block); padding: 0 3px; }
+kbd { font: 11px/1.45 var(--mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--block); }
 
 .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .crumbs { font: 11px/1.45 var(--mono); color: var(--ink-3); }

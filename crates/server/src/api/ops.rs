@@ -150,8 +150,143 @@ pub async fn audit(State(s): S, a: Access, Query(q): Query<AuditQuery>) -> R<Vec
     Ok(Json(s.audit.recent().into_iter().filter(|e| seen(e) && (!q.denied || !e.allowed) && hit(e)).take(q.limit.unwrap_or(200).min(5000)).collect()))
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct Range {
+    /// How far back; an hour when absent, at most a week.
+    minutes: Option<u64>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GraphPoint {
+    /// Epoch milliseconds.
+    ts: u64,
+    v: f64,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct GraphSeries {
+    /// The series' labels, as PromQL writes them.
+    labels: String,
+    points: Vec<GraphPoint>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Graph {
+    title: String,
+    unit: Option<String>,
+    query: String,
+    /// At most 8.
+    series: Vec<GraphSeries>,
+    /// Why Prometheus did not answer this one.
+    error: Option<String>,
+}
+
+/// What a range query answered, as series.
+fn matrix(v: &serde_json::Value) -> Vec<GraphSeries> {
+    let series = |r: &serde_json::Value| {
+        let labels = r["metric"].as_object()?.iter().filter(|(k, _)| *k != "__name__").map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
+        let point = |p: &serde_json::Value| Some(GraphPoint { ts: (p.get(0)?.as_f64()? * 1000.0) as u64, v: p.get(1)?.as_str()?.parse().ok().filter(|v: &f64| v.is_finite())? });
+        Some(GraphSeries { labels, points: r["values"].as_array()?.iter().filter_map(point).collect() })
+    };
+    v["data"]["result"].as_array().into_iter().flatten().filter_map(series).take(8).collect()
+}
+
+/// The configured PromQL graphs, read from the cluster's Prometheus now.
+pub async fn graphs(State(s): S, a: Access, Path(c): Path<String>, Query(r): Query<Range>) -> R<Vec<Graph>> {
+    a.cluster(&c)?;
+    let Some(p) = s.configs().find(|x| x.name == c).and_then(|x| x.prometheus.clone()) else { return Ok(Json(vec![])) };
+    let minutes = r.minutes.unwrap_or(60).clamp(1, 7 * 24 * 60);
+    let end = crate::auth::now();
+    let (start, step) = (end - minutes * 60, (minutes * 60 / 240).max(15));
+    let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| ApiError::bad_gateway(e.to_string()))?;
+    let url = format!("{}/api/v1/query_range", p.endpoint.url.trim_end_matches('/'));
+    let ask = async |g: &crate::config::GraphConfig| {
+        let mut req = http.get(&url).query(&[("query", g.query.as_str())]).query(&[("start", start), ("end", end), ("step", step)]);
+        if let Some(user) = &p.endpoint.username {
+            req = req.basic_auth(user, p.endpoint.password.as_ref());
+        }
+        let answer = async { req.send().await?.json::<serde_json::Value>().await }.await;
+        let (series, error) = match answer {
+            Ok(v) if v["status"] == "success" => (matrix(&v), None),
+            Ok(v) => (vec![], Some(v["error"].as_str().unwrap_or("the query failed").to_string())),
+            Err(e) => (vec![], Some(e.to_string())),
+        };
+        Graph { title: g.title.clone(), unit: g.unit.clone(), query: g.query.clone(), series, error }
+    };
+    Ok(Json(futures_util::future::join_all(p.graphs.iter().map(ask)).await))
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct CatalogEntry {
+    /// Glob of topic names; the first matching entry describes a topic.
+    topics: String,
+    owner: Option<String>,
+    description: Option<String>,
+    labels: Vec<String>,
+}
+
+/// Who owns which topics, as the configuration has it.
+pub async fn catalog(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<CatalogEntry>> {
+    a.cluster(&c)?;
+    let entries = s.configs().find(|x| x.name == c).map(|x| x.catalog.as_slice()).unwrap_or_default();
+    Ok(Json(entries.iter().map(|e| CatalogEntry { topics: e.topics.clone(), owner: e.owner.clone(), description: e.description.clone(), labels: e.labels.clone() }).collect()))
+}
+
+#[derive(Serialize, Default, schemars::JsonSchema)]
+pub struct TopicMeta {
+    owner: Option<String>,
+    description: Option<String>,
+    labels: Vec<String>,
+    /// Markdown.
+    docs: Option<String>,
+}
+
+/// The largest document shown.
+const DOC_BYTES: u64 = 512 * 1024;
+
+/// A file as it is; in a directory, the topic's own `<topic>.md`.
+fn doc_path(configured: &str, topic: &str) -> Option<std::path::PathBuf> {
+    let path = std::path::Path::new(configured);
+    if !path.is_dir() {
+        return Some(path.into());
+    }
+    // A name is one path component, never a way out of the directory.
+    (!topic.contains(['/', '\\']) && topic != "." && topic != "..").then(|| path.join(format!("{topic}.md")))
+}
+
+/// What the catalog says about a topic, with its document when there is one.
+pub async fn topic_meta(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) -> R<TopicMeta> {
+    a.check(&c, Resource::Topic, Action::View, &name)?;
+    let Some(e) = s.catalog(&c, &name) else { return Ok(Json(TopicMeta::default())) };
+    let docs = match e.docs.as_deref().and_then(|d| doc_path(d, &name)) {
+        Some(path) => tokio::fs::metadata(&path).await.ok().filter(|m| m.is_file() && m.len() <= DOC_BYTES).map(|_| path),
+        None => None,
+    };
+    let docs = match docs {
+        Some(path) => tokio::fs::read_to_string(path).await.ok(),
+        None => None,
+    };
+    Ok(Json(TopicMeta { owner: e.owner.clone(), description: e.description.clone(), labels: e.labels.clone(), docs }))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_range_answer_becomes_series() {
+        let v = serde_json::json!({ "status": "success", "data": { "result": [{ "metric": { "__name__": "up", "job": "kafka" }, "values": [[10.5, "1"], [25, "NaN"], [40, "2.5"]] }] } });
+        let s = matrix(&v);
+        assert_eq!((s.len(), s[0].labels.as_str(), s[0].points.len(), s[0].points[1].ts, s[0].points[1].v), (1, "job=\"kafka\"", 2, 40_000, 2.5));
+    }
+
+    #[test]
+    fn a_document_stays_inside_its_directory() {
+        let dir = std::env::temp_dir();
+        let dir = dir.to_str().unwrap();
+        assert_eq!(doc_path(dir, "orders").unwrap(), std::path::Path::new(dir).join("orders.md"));
+        assert_eq!(doc_path(dir, ".."), None);
+        assert_eq!(doc_path("/etc/ottla/one.md", "anything").unwrap(), std::path::Path::new("/etc/ottla/one.md"));
+    }
+
     use ottla_kafka::model::Partition;
 
     use super::*;

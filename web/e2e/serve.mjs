@@ -11,13 +11,21 @@ const hash = execFileSync(bin, ['hash-password'], { input: PASSWORD + '\n' }).to
 const resources = ['application_config', 'cluster_config', 'topic', 'consumer', 'schema', 'connect', 'connector', 'ksql', 'acl', 'audit', 'client_quota'];
 
 rmSync(dirname(CONFIG), { recursive: true, force: true });
-mkdirSync(dirname(CONFIG), { recursive: true });
+mkdirSync(dirname(CONFIG) + '/docs', { recursive: true });
+writeFileSync(dirname(CONFIG) + '/docs/e2e-doc-orders.md', '# Orders\n\nEvery **paid** order. See the [runbook](https://example.com/runbook).\n\n- keyed by `orderId`\n\n<script>window.pwned = 1</script>\n');
 writeFileSync(CONFIG, `listen = "127.0.0.1:${PORT}"
 dynamic_config = true
 
 [[clusters]]
 name = "${CLUSTER}"
 bootstrap = "${process.env.E2E_BOOTSTRAP ?? 'localhost:9092'}"
+
+[[clusters.catalog]]
+topics = "e2e-doc-*"
+owner = "payments"
+description = "Paid orders"
+labels = ["pii"]
+docs = "${dirname(CONFIG)}/docs"
 
 [stats]
 interval_secs = 1

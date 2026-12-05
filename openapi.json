@@ -679,6 +679,18 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Only topics the catalog gives this label."
           }
         ],
         "responses": {
@@ -5150,6 +5162,596 @@
         }
       }
     },
+    "/clusters/{c}/graphs": {
+      "get": {
+        "tags": [
+          "Clusters"
+        ],
+        "summary": "The configured PromQL graphs, read from the cluster's Prometheus",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "description": "How far back; an hour when absent, at most a week."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Graph"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/catalog": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "Who owns which topics, as the configuration has it",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogEntry"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/meta": {
+      "get": {
+        "tags": [
+          "Topics"
+        ],
+        "summary": "What the catalog says about a topic, with its Markdown document",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicMeta"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/clusters/{c}/topics/{name}/sql": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Run one SELECT over a bounded read of the topic",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "forward",
+                  "description": "Oldest first, from the seek point up to the end as of the request."
+                },
+                {
+                  "type": "string",
+                  "const": "backward",
+                  "description": "Newest first, from the seek point down."
+                },
+                {
+                  "type": "string",
+                  "const": "tailing",
+                  "description": "New records as they arrive, until the receiver goes away."
+                }
+              ]
+            }
+          },
+          {
+            "name": "partitions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Comma-separated ids; all when absent."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "timestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Epoch milliseconds."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "`partition:offset,...` from a previous `done` event."
+          },
+          {
+            "name": "toOffset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Last offset to read, inclusive."
+          },
+          {
+            "name": "toTimestamp",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "description": "Epoch milliseconds; see [`Until::Timestamp`]."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "keySerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "cbor",
+                  "description": "One CBOR value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "smile",
+                  "description": "Jackson's binary JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "xml",
+                  "description": "An XML document, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
+                }
+              ]
+            }
+          },
+          {
+            "name": "valueSerde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "base64",
+                    "hex",
+                    "int64",
+                    "uint32",
+                    "uint64",
+                    "uuid",
+                    "mm2-checkpoint",
+                    "mm2-offset-sync"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "string",
+                  "description": "UTF-8, invalid bytes replaced."
+                },
+                {
+                  "type": "string",
+                  "const": "int32",
+                  "description": "Integers are big-endian, as Kafka's own serializers write them."
+                },
+                {
+                  "type": "string",
+                  "const": "consumer-offsets",
+                  "description": "Group coordinator records of `__consumer_offsets`."
+                },
+                {
+                  "type": "string",
+                  "const": "transaction-state",
+                  "description": "Transaction coordinator records of `__transaction_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "share-group-state",
+                  "description": "Share coordinator records of `__share_group_state`."
+                },
+                {
+                  "type": "string",
+                  "const": "avro-embedded",
+                  "description": "An Avro object container file, which carries its own schema."
+                },
+                {
+                  "type": "string",
+                  "const": "msgpack",
+                  "description": "One MessagePack value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "cbor",
+                  "description": "One CBOR value, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "smile",
+                  "description": "Jackson's binary JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "xml",
+                  "description": "An XML document, shown as JSON."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-raw",
+                  "description": "Protobuf without a schema: field numbers for names, types guessed from the wire format."
+                },
+                {
+                  "type": "string",
+                  "const": "mm2-heartbeat",
+                  "description": "MirrorMaker 2 internal topics."
+                },
+                {
+                  "type": "string",
+                  "const": "schema-registry",
+                  "description": "Framed with a schema id; decoding needs the registry, which the caller holds (see [`registry`])."
+                },
+                {
+                  "type": "string",
+                  "const": "protobuf-file",
+                  "description": "Protobuf by `.proto` files the server is configured with; decoded by the server, like the registry."
+                },
+                {
+                  "type": "string",
+                  "const": "wasm",
+                  "description": "A WebAssembly plugin the server is configured with (see [`wasm`])."
+                }
+              ]
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "CEL expression; see [`crate::filter`]."
+          },
+          {
+            "name": "encoding",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Character encoding the string serde reads, as a WHATWG label (`utf-16le`, `euc-kr`, ...); UTF-8 when absent."
+          },
+          {
+            "name": "hexUpper",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "The hex serde writes `A-F` instead of `a-f`."
+          },
+          {
+            "name": "hexSep",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Put between the bytes the hex serde writes, e.g. `:` or a space."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SqlResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SqlBody"
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/schema-contexts": {
       "get": {
         "tags": [
@@ -7209,6 +7811,39 @@
           "bytesOutPerSec"
         ]
       },
+      "CatalogEntry": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "string",
+            "description": "Glob of topic names; the first matching entry describes a topic."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "topics",
+          "owner",
+          "description",
+          "labels"
+        ]
+      },
       "ClusterCheck": {
         "type": "object",
         "properties": {
@@ -7994,6 +8629,82 @@
           "subject",
           "value",
           "since"
+        ]
+      },
+      "Graph": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "type": "string"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphSeries"
+            },
+            "description": "At most 8."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why Prometheus did not answer this one."
+          }
+        },
+        "required": [
+          "title",
+          "unit",
+          "query",
+          "series",
+          "error"
+        ]
+      },
+      "GraphPoint": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Epoch milliseconds."
+          },
+          "v": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "required": [
+          "ts",
+          "v"
+        ]
+      },
+      "GraphSeries": {
+        "type": "object",
+        "properties": {
+          "labels": {
+            "type": "string",
+            "description": "The series' labels, as PromQL writes them."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphPoint"
+            }
+          }
+        },
+        "required": [
+          "labels",
+          "points"
         ]
       },
       "Group": {
@@ -10227,6 +10938,57 @@
           "sum"
         ]
       },
+      "SqlBody": {
+        "type": "object",
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": "One SELECT over `messages(partition, offset, timestamp, key, value, headers)`. Key and value are text,\nso JSON is reached with `value ->> '$.field'`; `headers` is a JSON object."
+          }
+        },
+        "required": [
+          "sql"
+        ]
+      },
+      "SqlResult": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": true
+            }
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "More rows matched than are returned."
+          },
+          "loaded": {
+            "type": "integer",
+            "format": "uint",
+            "minimum": 0,
+            "description": "Records loaded into the table."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "The topic had more records in the range than were loaded."
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "cut",
+          "loaded",
+          "more"
+        ]
+      },
       "StatsSettings": {
         "type": "object",
         "properties": {
@@ -10471,6 +11233,42 @@
           "id",
           "state",
           "lag"
+        ]
+      },
+      "TopicMeta": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "docs": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Markdown."
+          }
+        },
+        "required": [
+          "owner",
+          "description",
+          "labels",
+          "docs"
         ]
       },
       "TopicSummary": {
