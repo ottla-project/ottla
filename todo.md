@@ -93,9 +93,9 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 #### Serde
 - [x] CBOR, Smile, XML (Redpanda; Smile은 Kafbat 플러그인) — 읽기·발행 모두. XML은 JSON으로 표시(`@속성`, `#text`)
-- [ ] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor)
-- [ ] Apicurio Registry (Conduktor, StreamsHub, kaskade)
-- [ ] Buf Schema Registry (Redpanda)
+- [ ] AWS Glue Schema Registry (Kafbat, AKHQ, Conduktor) — 미구현: Glue 전용 API·SigV4와 Glue 직렬화 헤더가 필요하고, AWS 계정 없이는 확인할 수 없음
+- [ ] Apicurio Registry (Conduktor, StreamsHub, kaskade) — 미확인: Confluent 호환 API(`/apis/ccompat/v7`)를 `schema_registry.url`에 넣으면 기존 클라이언트로 될 것으로 보이나, 로컬 Docker 디스크가 가득 차 이미지를 받지 못해 확인하지 못함. 그룹·아티팩트 같은 고유 API는 없음
+- [ ] Buf Schema Registry (Redpanda) — 미구현: BSR 계정·토큰이 있어야 확인 가능. `.proto` 파일 serde로 우회
 - [x] String 인코딩 지정, Hex 구분자·대소문자 (Kafbat) — Serde options 메뉴, `encoding`·`hexUpper`·`hexSep`
 - [x] WASM serde로 발행: 지금은 읽기 전용 — 플러그인이 `encode(ptr, len, is_key)`를 내보내면 발행에도 사용. 예제(`examples/wasm-serde`)에 추가
 
@@ -123,7 +123,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] KRaft 쿼럼 상태, finalized feature 보기 — Brokers의 KRaft quorum·Features 탭
 - [x] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights) — 사이드바 Health: 오프라인·ISR 부족·RF 1·min.insync.replicas·unclean election·빈 토픽·멈춘 토픽(6시간 이상, 서버가 본 범위). 설정 검사는 내부 토픽 제외 200개까지
 - [x] 클라이언트 메트릭 (KIP-714) (Conduktor) — Brokers → Client metrics: 구독 목록·생성·설정·삭제(Kafka 4.1에서 확인). 수집된 메트릭 자체는 브로커의 ClientTelemetry 리포터 몫이라 보여 주지 않음
-- [ ] Cruise Control 리밸런스 (StreamsHub, Strimzi 전제)
+- [ ] Cruise Control 리밸런스 (StreamsHub, Strimzi 전제) — 미구현: Cruise Control이 붙은 클러스터(Strimzi)가 있어야 확인 가능. 수동 재배치 계획은 있음
 - [x] Prometheus 서버에 PromQL로 묻는 그래프: `plan.md`에 있었으나 자체 표본으로 대체함 (Kafbat) — `[clusters.prometheus]` + `graphs`, Metrics 화면 아래. 그래프당 8개 시리즈까지
 - [x] 화면 자동 새로 고침 주기 (Kafbat) — 상단 Auto refresh(5·10·30·60초, 탭이 보일 때만). `useReload`를 쓰는 화면만 따라감
 
@@ -132,25 +132,25 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 감사 이벤트 웹훅 (Kpow) — `[audit] webhook`
 
 #### 인증·접근
-- [ ] SAML (Kpow)
+- [ ] SAML (Kpow) — 미구현: XML 서명 검증을 맡길 만한 순수 Rust 구현이 없음(xmlsec C 라이브러리 의존). SAML IdP는 리버스 프록시(`[auth] type = "proxy"`) 뒤에 두는 방식으로 우회
 - [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(실제 IdP 토큰으로는 미검증)
 - [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
 - [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
 - [x] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses) — 권한이 없어 거부된 변경(403)을 화면에서 요청 → Change requests에서 다른 사람이 승인하면 승인자 권한으로 그 API 호출을 재실행. 본인 요청은 승인 불가. 메모리에만 보관(재시작 시 사라짐), 알림 없음
 - [x] 기한 있는 임시 권한 (Kpow) — `[[roles]] expires = "…Z"`
 - [x] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor) — Audit log: 메모리의 최근 5,000건, 검색·거부만 보기·CSV. 재시작하면 비워짐
-- [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat)
+- [ ] GCP·Azure IAM 전용 설정: 지금은 OAUTHBEARER `token_command`로 우회 (Kafbat) — 미구현: 각 클라우드 계정 없이는 확인 불가. `token_command` 우회 유지
 
 #### 운영·배포
-- [ ] 하위 경로(base path)에서 제공 (Kafbat, AKHQ)
+- [ ] 하위 경로(base path)에서 제공 (Kafbat, AKHQ) — 미구현: 화면의 링크·이동 200여 곳이 `/`로 시작하는 절대 경로이고 라우터가 base 밖 링크를 가로채지 않아, 전체를 바꾸고 e2e를 하위 경로로도 돌려야 함. 별도 작업으로 남김
 - [x] 서버 자체 HTTPS: 지금은 프록시 전제 — `[tls] cert/key`(PEM). 시작할 때 한 번 읽음: 갱신하면 재시작
 - [x] 마법사에서 인증서 파일 업로드 (Kafbat) — Add cluster에서 CA·클라이언트 인증서·키(PEM) 업로드 → 설정 파일 옆 `certs/`에 0600으로 저장, 경로 자동 입력. `dynamic_config`와 설정 관리자 권한 필요
 - [x] 선언형 적용(apply)·Terraform (Conduktor) — `ottla apply -f file.toml [--dry-run] [--prune-acls]`: 토픽 생성·파티션 증가·설정, ACL. 파일에 없는 것은 건드리지 않음(ACL은 `--prune-acls`). Terraform 프로바이더는 없음
-- [ ] TUI (Kpow, kaskade)
+- [ ] TUI (Kpow, kaskade) — 미구현: 웹과 별개의 화면 전체를 새로 만드는 일. 터미널에서는 `ottla` CLI(목록·consume·produce·apply)로 대신
 - [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
 - [x] 접근성 자동 점검 (Kpow) — axe(WCAG 2.1 A·AA)를 e2e로 13개 화면에 실행, 지적 2건 수정
 - [ ] 실제 스크린 리더(VoiceOver·NVDA)로 점검: 사람이 들어야 해서 미수행. 펼치는 표 행은 펼침 상태를 알리지 않음(`tr`에 `aria-expanded` 불가)
-- [ ] UI 안의 AI 도우미: 지금은 MCP만 (Conduktor, Kpow, Redpanda)
+- [ ] UI 안의 AI 도우미: 지금은 MCP만 (Conduktor, Kpow, Redpanda) — 미구현: 어느 LLM 제공자를 쓸지와 클러스터 데이터를 외부로 보내도 되는지는 결정이 필요하고, 키 없이는 확인 불가. MCP 서버로 대신
 
 #### 범위 밖으로 둔 것
 - Redpanda 전용: 데이터 변환, Redpanda Connect 파이프라인, 시크릿 저장소, shadow link, 디버그 번들, 라이선스
