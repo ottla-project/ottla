@@ -16,6 +16,7 @@ mod oidc;
 mod push;
 mod rbac;
 mod registry;
+mod saml;
 mod scrape;
 mod state;
 mod stats;

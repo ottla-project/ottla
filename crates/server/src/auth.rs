@@ -61,6 +61,7 @@ pub struct FormAuth {
     /// By token hash, so neither memory dumps nor the session file hold a usable token. Value: user, expiry in epoch seconds.
     sessions: Mutex<HashMap<String, Session>>,
     pub oidc: Option<crate::oidc::Oidc>,
+    pub saml: Option<crate::saml::Saml>,
     /// Takes the issuer's access tokens on /mcp.
     pub mcp_oauth: Option<crate::oauth::Verifier>,
     ldap: Option<crate::ldap::LdapConfig>,
@@ -107,12 +108,12 @@ impl Auth {
         Ok(match cfg {
             AuthConfig::Disabled => Self::Disabled,
             AuthConfig::Proxy { user_header, groups_header } => Self::Proxy(user_header.to_ascii_lowercase(), groups_header.map(|h| h.to_ascii_lowercase())),
-            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, ldap, groups_url } => {
+            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, saml, ldap, groups_url } => {
                 let session_file = session_file.map(PathBuf::from);
                 // An unreadable or damaged file only costs the sessions in it.
                 let saved = session_file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<HashMap<String, Session>>(&b).ok());
                 let mut sessions = saved.unwrap_or_default();
-                sessions.retain(|_, s| s.expires > now() && if s.sso { oidc.is_some() || ldap.is_some() } else { users.iter().any(|u| u.name == s.user) });
+                sessions.retain(|_, s| s.expires > now() && if s.sso { oidc.is_some() || saml.is_some() || ldap.is_some() } else { users.iter().any(|u| u.name == s.user) });
                 Self::Form(FormAuth {
                     users: users.into_iter().map(|u| (u.name, u.password_hash)).collect(),
                     dummy_hash: hash_password(&token()?)?,
@@ -121,6 +122,7 @@ impl Auth {
                     sessions: Mutex::new(sessions),
                     mcp_oauth: mcp_oauth.zip(oidc.clone()).map(|(m, o)| crate::oauth::Verifier::new(m, o)),
                     oidc: oidc.map(crate::oidc::Oidc::new),
+                    saml: saml.map(crate::saml::Saml::new).transpose()?,
                     ldap,
                     session_file,
                     tokens: tokens.into_iter().map(|t| (t.hash.to_ascii_lowercase(), t.name)).collect(),
@@ -136,7 +138,7 @@ impl Auth {
     pub fn adopt(&self, old: &Auth) {
         let (Self::Form(new), Self::Form(old)) = (self, old) else { return };
         let before = old.sessions.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let sso = new.oidc.is_some() || new.ldap.is_some();
+        let sso = new.oidc.is_some() || new.saml.is_some() || new.ldap.is_some();
         new.update(|s| s.extend(before.into_iter().filter(|(_, v)| if v.sso { sso } else { new.users.contains_key(&v.user) })));
     }
 }
@@ -213,8 +215,8 @@ impl FormAuth {
 
     fn cookie(&self, value: &str, max_age: u64) -> String {
         let secure = if self.secure_cookie { "; Secure" } else { "" };
-        // Lax when OIDC is on: the provider's redirect back is a cross-site navigation that must carry the cookie on.
-        let same_site = if self.oidc.is_some() { "Lax" } else { "Strict" };
+        // Lax with single sign-on: the provider's redirect back is a cross-site navigation that must carry the cookie on.
+        let same_site = if self.oidc.is_some() || self.saml.is_some() { "Lax" } else { "Strict" };
         format!("{COOKIE_NAME}={value}; HttpOnly; SameSite={same_site}; Path=/; Max-Age={max_age}{secure}")
     }
 }
@@ -336,6 +338,7 @@ pub struct Me {
     user: Option<String>,
     /// Single sign-on is offered.
     oidc: bool,
+    saml: bool,
     /// A proxy signs users in and out; there is no session here to end.
     proxy: bool,
 }
@@ -362,7 +365,7 @@ pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Re
     }
     let groups = f.more_groups(&req.username, groups.unwrap_or_default()).await;
     let cookie = f.sign_in(req.username.clone(), groups, !local)?;
-    let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some(), proxy: false };
+    let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some(), saml: f.saml.is_some(), proxy: false };
     Ok(([(SET_COOKIE, cookie)], Json(me)).into_response())
 }
 
@@ -377,9 +380,9 @@ pub async fn logout(State(s): State<Arc<AppState>>, parts: Parts) -> Response {
 /// Never 401s, so the frontend can ask who is signed in before deciding to show the login page.
 pub async fn me(State(s): State<Arc<AppState>>, parts: Parts) -> Json<Me> {
     Json(match &s.auth {
-        Auth::Disabled => Me { auth_enabled: false, user: None, oidc: false, proxy: false },
-        Auth::Proxy(user, _) => Me { auth_enabled: true, user: proxied(&parts, user, None).map(|(u, _)| u), oidc: false, proxy: true },
-        Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session(t)).map(|s| s.user), oidc: f.oidc.is_some(), proxy: false },
+        Auth::Disabled => Me { auth_enabled: false, user: None, oidc: false, saml: false, proxy: false },
+        Auth::Proxy(user, _) => Me { auth_enabled: true, user: proxied(&parts, user, None).map(|(u, _)| u), oidc: false, saml: false, proxy: true },
+        Auth::Form(f) => Me { auth_enabled: true, user: session_token(&parts).and_then(|t| f.session(t)).map(|s| s.user), oidc: f.oidc.is_some(), saml: f.saml.is_some(), proxy: false },
     })
 }
 
@@ -401,6 +404,7 @@ mod tests {
             session_file: Some(path.to_string_lossy().into_owned()),
             tokens: vec![],
             oidc: None,
+            saml: None,
             ldap: None,
             groups_url: None,
         };

@@ -143,7 +143,7 @@ fn bad_gateway(what: &str, e: impl std::fmt::Display) -> ApiError {
 }
 
 /// Same-site paths only, so a crafted link cannot bounce the user elsewhere.
-fn safe_next(next: Option<String>) -> String {
+pub(crate) fn safe_next(next: Option<String>) -> String {
     next.filter(|n| n.starts_with('/') && !n.starts_with("//") && !n.contains('\\')).unwrap_or_else(|| "/".into())
 }
 

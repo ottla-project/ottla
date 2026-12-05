@@ -1996,6 +1996,7 @@ dependencies = [
  "base64 0.22.1",
  "cel",
  "clap",
+ "flate2",
  "futures-util",
  "getrandom 0.4.3",
  "jsonwebtoken",
@@ -2006,6 +2007,7 @@ dependencies = [
  "ottla-serde",
  "regex",
  "reqwest",
+ "roxmltree",
  "rusqlite",
  "rust-embed",
  "schemars",
@@ -2020,6 +2022,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "x509-parser",
 ]
 
 [[package]]
@@ -2581,6 +2584,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a4e1d4b9b938a26d2996af33229f0ca0956c652c1375067f0b45291c1df8417"
 dependencies = [
  "rmp",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

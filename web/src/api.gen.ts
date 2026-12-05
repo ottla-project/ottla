@@ -140,7 +140,7 @@ export type LogDirReplica = { topic: string; partition: number; size: number; of
 
 export type Login = { username: string; password: string };
 
-export type Me = { authEnabled: boolean; user: string | null; oidc: boolean; proxy: boolean };
+export type Me = { authEnabled: boolean; user: string | null; oidc: boolean; saml: boolean; proxy: boolean };
 
 /** A streams member's tasks, each named `<subtopology>_<partition>`. */
 export type MemberTasks = { active: string[]; standby: string[]; warmup: string[]; reconciled: boolean; topologyEpoch: number };

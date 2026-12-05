@@ -169,6 +169,8 @@ pub enum AuthConfig {
         tokens: Vec<TokenConfig>,
         /// Single sign-on next to, or instead of, the password users.
         oidc: Option<crate::oidc::OidcConfig>,
+        /// SAML 2.0 single sign-on, the same way.
+        saml: Option<crate::saml::SamlConfig>,
         /// Passwords of users not listed above are checked against a directory.
         ldap: Option<crate::ldap::LdapConfig>,
         /// Asked at sign-in for more groups of the user: `GET <url>?user=<name>` answering `{"groups": [...]}`.

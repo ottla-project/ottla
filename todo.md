@@ -132,7 +132,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 감사 이벤트 웹훅 (Kpow) — `[audit] webhook`
 
 #### 인증·접근
-- [ ] SAML (Kpow) — 미구현: XML 서명 검증을 맡길 만한 순수 Rust 구현이 없음(xmlsec C 라이브러리 의존). SAML IdP는 리버스 프록시(`[auth] type = "proxy"`) 뒤에 두는 방식으로 우회
+- [x] SAML (Kpow) — `[auth.saml]`: SP 시작 로그인(Redirect로 요청, POST로 응답), `/api/auth/saml/metadata`. 서명은 xmlsec 없이 직접 검증(배타적 C14N, RSA-SHA256, 설정한 인증서만, 서명된 요소만 신뢰; 래핑·변조·만료·다른 수신자 거부 테스트). signxml·lxml(libxml2)이 서명한 응답과 Keycloak 26 실제 로그인으로 확인. 암호화된 assertion·SLO·IdP 시작 로그인은 미지원
 - [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(실제 IdP 토큰으로는 미검증)
 - [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
 - [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
