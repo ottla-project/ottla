@@ -305,6 +305,51 @@ pub async fn config(State(s): S, a: Access) -> R<ConfigFile> {
     Ok(Json(ConfigFile { path: path.display().to_string(), text }))
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct Upload {
+    /// File name only, e.g. `ca.pem`.
+    name: String,
+    /// PEM text.
+    text: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Uploaded {
+    /// Where the file is on the server, for `ca_cert`, `client_cert` or `client_key`.
+    path: String,
+}
+
+const MAX_PEM: usize = 256 * 1024;
+
+/// A name that stays in the directory it is given to.
+fn pem_name(name: &str) -> Result<(), &'static str> {
+    let plain = !name.is_empty() && name.len() <= 100 && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+    let known = [".pem", ".crt", ".cer", ".key"].iter().any(|e| name.ends_with(e));
+    if !plain {
+        Err("the file name may hold letters, digits, dots, dashes and underscores only")
+    } else if !known {
+        Err("the file name must end in .pem, .crt, .cer or .key")
+    } else {
+        Ok(())
+    }
+}
+
+/// Stores a certificate or key next to the configuration file, in `certs/`, readable by the server's user only.
+pub async fn upload(State(s): S, a: Access, Json(b): Json<Upload>) -> R<Uploaded> {
+    editor(&s, &a, "upload")?;
+    pem_name(&b.name).map_err(ApiError::bad_request)?;
+    if b.text.len() > MAX_PEM || !b.text.contains("-----BEGIN ") {
+        return Err(ApiError::bad_request("not a PEM file: expected -----BEGIN ...----- text of at most 256 KiB"));
+    }
+    let dir = Config::path().parent().map(|p| p.join("certs")).ok_or_else(|| ApiError::bad_request("the configuration file has no directory"))?;
+    let io = |e: std::io::Error| ApiError::bad_request(format!("{}: {e}", dir.display()));
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    let path = dir.join(&b.name);
+    crate::auth::write_private(&path, b.text.as_bytes()).map_err(|e| ApiError::bad_request(format!("{}: {e}", path.display())))?;
+    let path = path.canonicalize().unwrap_or(path);
+    Ok(Json(Uploaded { path: path.display().to_string() }))
+}
+
 /// How long a cluster gets to answer a check.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -357,4 +402,19 @@ pub async fn apply(State(shared): State<Shared>, a: Access, Json(b): Json<Config
     let restart_needed = next.listen != current.listen;
     shared.replace(next);
     Ok(Json(Applied { restart_needed }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pem_name;
+
+    #[test]
+    fn an_uploaded_name_cannot_leave_its_directory() {
+        for ok in ["ca.pem", "client-1.crt", "broker_key.key"] {
+            assert!(pem_name(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "../ca.pem", "a/b.pem", ".pem", "ca.pem.sh", "ca pem.pem", "ottla.toml"] {
+            assert!(pem_name(bad).is_err(), "{bad}");
+        }
+    }
 }

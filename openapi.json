@@ -328,6 +328,55 @@
         }
       }
     },
+    "/settings/files": {
+      "post": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Store a PEM certificate or key next to the configuration file",
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Uploaded"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Upload"
+              }
+            }
+          }
+        }
+      }
+    },
     "/settings/config/check": {
       "post": {
         "tags": [
@@ -11601,6 +11650,35 @@
         "required": [
           "topic",
           "partition"
+        ]
+      },
+      "Upload": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "File name only, e.g. `ca.pem`."
+          },
+          "text": {
+            "type": "string",
+            "description": "PEM text."
+          }
+        },
+        "required": [
+          "name",
+          "text"
+        ]
+      },
+      "Uploaded": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where the file is on the server, for `ca_cert`, `client_cert` or `client_key`."
+          }
+        },
+        "required": [
+          "path"
         ]
       },
       "Verdict": {

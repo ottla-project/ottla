@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { get, post, put } from '../api';
-import type { Applied, ConfigCheck, ConfigFile, Settings as Data } from '../api.gen';
+import type { Applied, ConfigCheck, ConfigFile, Settings as Data, Uploaded } from '../api.gen';
 import { CodeInput } from '../code';
 import { Confirm, Drawer, Field, Load, Mark, Notice, Page, useReload, useTask } from '../ui';
 
@@ -10,6 +10,24 @@ const str = (v: string) => JSON.stringify(v);
 /** The wizard: a form that writes one `[[clusters]]` block. */
 function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void }) {
   const [sasl, setSasl] = createSignal('');
+  const task = useTask();
+  // Uploads a PEM file and puts where the server stored it into the path field beside it.
+  const upload = (field: string) => (e: Event & { currentTarget: HTMLInputElement }) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    task.run(async () => {
+      const { path } = await post<Uploaded>('/settings/files', { name: file.name, text: await file.text() });
+      (input.form!.elements.namedItem(field) as HTMLInputElement).value = path;
+      input.value = '';
+    });
+  };
+  const pem = (label: string, field: string, hint: string) => (
+    <Field label={label} hint={hint}>
+      <input type="text" class="mono" name={field} />
+      <input type="file" accept=".pem,.crt,.cer,.key" aria-label={'Upload ' + label.toLowerCase()} onChange={upload(field)} />
+    </Field>
+  );
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget as HTMLFormElement);
@@ -23,7 +41,7 @@ function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void 
       else if (sasl() === 'oauthbearer') lines.push('token_file = ' + str(v('tokenFile')));
       else lines.push('username = ' + str(v('username')), 'password = ' + str(v('password')));
     }
-    if (f.get('tls')) lines.push('[clusters.tls]', ...(v('ca') ? ['ca_cert = ' + str(v('ca'))] : []));
+    if (f.get('tls')) lines.push('[clusters.tls]', ...[['ca_cert', 'ca'], ['client_cert', 'clientCert'], ['client_key', 'clientKey']].filter(([, k]) => v(k)).map(([key, k]) => key + ' = ' + str(v(k))));
     if (v('connect')) lines.push('[[clusters.connect]]', 'name = "main"', 'url = ' + str(v('connect')));
     if (v('metricsPort')) lines.push('[clusters.metrics]', 'port = ' + Number(v('metricsPort')));
     props.onAdd(lines.join('\n') + '\n');
@@ -51,7 +69,10 @@ function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void 
         <Show when={sasl() === 'oauthbearer'}><Field label="Token file"><input type="text" class="mono" name="tokenFile" required /></Field></Show>
         <Show when={sasl() === 'aws-msk-iam'}><Field label="Region" hint="Credentials come from the AWS_* environment variables"><input type="text" name="region" required /></Field></Show>
         <label class="row"><input type="checkbox" name="tls" /> TLS</label>
-        <Field label="CA certificate" hint="Path on the server; system roots when empty"><input type="text" class="mono" name="ca" /></Field>
+        {pem('CA certificate', 'ca', 'Path on the server, or upload a PEM file; system roots when empty')}
+        {pem('Client certificate', 'clientCert', 'With the client key, mutual TLS')}
+        {pem('Client key', 'clientKey', 'Stored readable by the server only')}
+        <Notice error={task.error()} />
         <Field label="Schema Registry URL"><input type="url" class="mono" name="registry" /></Field>
         <Field label="Kafka Connect URL"><input type="url" class="mono" name="connect" /></Field>
         <Field label="ksqlDB URL"><input type="url" class="mono" name="ksql" /></Field>

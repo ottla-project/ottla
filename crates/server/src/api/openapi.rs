@@ -89,6 +89,7 @@ const OPS: &[Op] = &[
     op("get", "/settings", "Settings", "The configuration in effect, without secrets").ok(of::<settings::Settings>),
     op("get", "/settings/config", "Settings", "The configuration file as text; needs dynamic_config").ok(of::<settings::ConfigFile>),
     op("put", "/settings/config", "Settings", "Replace the configuration file and put it in effect").body(of::<settings::ConfigText>).ok(of::<settings::Applied>),
+    op("post", "/settings/files", "Settings", "Store a PEM certificate or key next to the configuration file").body(of::<settings::Upload>).ok(of::<settings::Uploaded>),
     op("post", "/settings/config/check", "Settings", "Parse a configuration and try to reach its clusters").body(of::<settings::ConfigText>).ok(of::<settings::ConfigCheck>),
     op("get", "/clusters", "Clusters", "The clusters the caller may see").ok(of::<Vec<ClusterRef>>),
     op("get", "/clusters/{c}", "Clusters", "Brokers, controller and counts").ok(of::<Overview>),

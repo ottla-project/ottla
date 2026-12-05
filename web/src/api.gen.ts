@@ -265,5 +265,9 @@ export type TransactionDetail = { id: string; state: string; producerId: number;
 
 export type TransactionPartition = { topic: string; partition: number };
 
+export type Upload = { name: string; text: string };
+
+export type Uploaded = { path: string };
+
 /** The answer to a check. */
 export type Verdict = { error: string | null };
