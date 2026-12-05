@@ -92,6 +92,7 @@ ottla login https://ottla.example.com --token <token> --cluster prod
 ottla topics -q orders
 ottla consume orders -n 50 --filter 'value.amount > 100'
 ottla consume orders --follow
+ottla tui                     # topics, groups and brokers in the terminal
 echo '{"id":1}' | ottla produce orders -k 1
 ottla api GET /clusters/prod/acls
 ```

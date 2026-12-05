@@ -146,7 +146,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 서버 자체 HTTPS: 지금은 프록시 전제 — `[tls] cert/key`(PEM). 시작할 때 한 번 읽음: 갱신하면 재시작
 - [x] 마법사에서 인증서 파일 업로드 (Kafbat) — Add cluster에서 CA·클라이언트 인증서·키(PEM) 업로드 → 설정 파일 옆 `certs/`에 0600으로 저장, 경로 자동 입력. `dynamic_config`와 설정 관리자 권한 필요
 - [x] 선언형 적용(apply)·Terraform (Conduktor) — `ottla apply -f file.toml [--dry-run] [--prune-acls]`: 토픽 생성·파티션 증가·설정, ACL. 파일에 없는 것은 건드리지 않음(ACL은 `--prune-acls`). Terraform 프로바이더는 없음
-- [ ] TUI (Kpow, kaskade) — 미구현: 웹과 별개의 화면 전체를 새로 만드는 일. 터미널에서는 `ottla` CLI(목록·consume·produce·apply)로 대신
+- [x] TUI (Kpow, kaskade) — `ottla tui`: 실행 중인 서버의 토픽·컨슈머 그룹·브로커를 터미널에서. 필터(/), 토픽의 최근 레코드·파티션, 그룹 오프셋·lag, 클러스터 전환, 5초 자동 새로고침. 화면 그리기·키 처리 테스트와 pty에서 실제 실행으로 확인. 읽기 전용(변경은 CLI·웹에서)
 - [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
 - [x] 접근성 자동 점검 (Kpow) — axe(WCAG 2.1 A·AA)를 e2e로 13개 화면에 실행, 지적 2건 수정
 - [ ] 실제 스크린 리더(VoiceOver·NVDA)로 점검: 사람이 들어야 해서 미수행. 펼치는 표 행은 펼침 상태를 알리지 않음(`tr`에 `aria-expanded` 불가)

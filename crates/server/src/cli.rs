@@ -9,6 +9,8 @@ use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod tui;
+
 #[derive(Parser)]
 #[command(name = "ottla", version, about = "A web UI for Apache Kafka, and a client for it")]
 pub struct Cli {
@@ -112,6 +114,11 @@ pub enum Command {
         /// Also delete the ACLs the file does not list.
         #[arg(long)]
         prune_acls: bool,
+    },
+    /// Browse topics, consumer groups and brokers in the terminal.
+    Tui {
+        #[arg(short, long, env = "OTTLA_CLUSTER")]
+        cluster: Option<String>,
     },
     /// Call any API path, e.g. `ottla api GET /clusters/local/acls`.
     Api {
@@ -496,6 +503,7 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
                 }
             }
         }
+        Command::Tui { cluster } => tui::run(Client::current()?, cluster).await?,
         Command::Produce { topic, value, target, key, value_serde } => {
             let c = Client::current()?;
             let value = match value {
