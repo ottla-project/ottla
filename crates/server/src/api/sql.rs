@@ -20,8 +20,14 @@ const MAX_RECORDS: usize = 100_000;
 const MAX_ROWS: usize = 1000;
 const DEADLINE: Duration = Duration::from_secs(10);
 const DENIED: &str = "only a SELECT over messages is run here";
-/// The longest text a query may build, in bytes.
-const MAX_CELL: i32 = 4 << 20;
+/// SQLite looks at the deadline where a query loops, not inside an expression, so what one expression can
+/// cost is bounded instead: by the length of the statement, of a text it reads or builds, and of a LIKE or
+/// GLOB pattern, with [`linear`] in place of the functions whose time was the product of two lengths.
+const MAX_SQL: usize = 4 << 10;
+const MAX_CELL: i32 = 256 << 10;
+const MAX_PATTERN: i32 = 64;
+/// The deadline is looked at every this many steps of the query.
+const CHECKED: i32 = 100;
 /// What SQLite may allocate, for every query running at once.
 const MAX_HEAP: usize = 512 << 20;
 /// How long the records of a query may take to read.
@@ -56,7 +62,55 @@ pub struct Reply {
 /// Column names, rows, and whether more rows matched.
 type Table = (Vec<String>, Vec<Vec<Value>>, bool);
 
+/// instr, replace and two-argument trim as SQLite has them for text, in time linear in their arguments.
+fn linear(db: &rusqlite::Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::{Context, FunctionFlags};
+    fn text(c: &Context<'_>, i: usize) -> Option<String> {
+        match c.get_raw(i) {
+            ValueRef::Null => None,
+            ValueRef::Integer(n) => Some(n.to_string()),
+            ValueRef::Real(f) => Some(f.to_string()),
+            ValueRef::Text(t) | ValueRef::Blob(t) => Some(String::from_utf8_lossy(t).into_owned()),
+        }
+    }
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    db.create_scalar_function("instr", 2, flags, |c| {
+        let (Some(x), Some(y)) = (text(c, 0), text(c, 1)) else { return Ok(None) };
+        Ok(Some(x.find(&y).map_or(0, |at| x[..at].chars().count() as i64 + 1)))
+    })?;
+    db.create_scalar_function("replace", 3, flags, |c| {
+        let (Some(x), Some(y), Some(z)) = (text(c, 0), text(c, 1), text(c, 2)) else { return Ok(None) };
+        if y.is_empty() {
+            return Ok(Some(x));
+        }
+        // Sized before it is built: each match may grow the text.
+        let size = x.len() + x.matches(&y).count() * z.len().saturating_sub(y.len());
+        if size > MAX_CELL as usize {
+            return Err(rusqlite::Error::UserFunctionError("string or blob too big".into()));
+        }
+        Ok(Some(x.replace(&y, &z)))
+    })?;
+    for (name, start, end) in [("trim", true, true), ("ltrim", true, false), ("rtrim", false, true)] {
+        db.create_scalar_function(name, 2, flags, move |c| {
+            let (Some(x), Some(y)) = (text(c, 0), text(c, 1)) else { return Ok(None) };
+            let set: std::collections::HashSet<char> = y.chars().collect();
+            let mut out = x.as_str();
+            if start {
+                out = out.trim_start_matches(|ch| set.contains(&ch));
+            }
+            if end {
+                out = out.trim_end_matches(|ch| set.contains(&ch));
+            }
+            Ok(Some(out.to_string()))
+        })?;
+    }
+    Ok(())
+}
+
 fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
+    if sql.len() > MAX_SQL {
+        return Err(format!("the statement is over {} KiB", MAX_SQL >> 10));
+    }
     let e = |e: rusqlite::Error| e.to_string();
     let mut db = rusqlite::Connection::open_in_memory().map_err(e)?;
     // Sorting and grouping would otherwise spill to files with no bound; the heap limit is the process's, hence [`RUNNING`].
@@ -71,7 +125,9 @@ fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
     }
     // The statement comes from the user: it may read the table and call functions, nothing else. ATTACH and
     // PRAGMA count as read-only to SQLite, so the authorizer is what keeps it off the file system.
+    linear(&db).map_err(e)?;
     db.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH, MAX_CELL).map_err(e)?;
+    db.set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_LIKE_PATTERN_LENGTH, MAX_PATTERN).map_err(e)?;
     db.authorizer(Some(|c: AuthContext<'_>| match c.action {
         AuthAction::Select | AuthAction::Read { .. } | AuthAction::Recursive => Authorization::Allow,
         AuthAction::Function { function_name } if function_name != "load_extension" => Authorization::Allow,
@@ -79,12 +135,13 @@ fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
     }))
     .map_err(e)?;
     let started = Instant::now();
-    db.progress_handler(10_000, Some(move || started.elapsed() > DEADLINE)).map_err(e)?;
+    db.progress_handler(CHECKED, Some(move || started.elapsed() > DEADLINE)).map_err(e)?;
     let mut stmt = db.prepare(sql).map_err(|x| if x.to_string().contains("not authorized") { DENIED.to_string() } else { e(x) })?;
     if !stmt.readonly() {
         return Err(DENIED.into());
     }
     let columns: Vec<String> = stmt.column_names().map(String::from).collect();
+    let e = |x: rusqlite::Error| if x.to_string().contains("too big") { format!("a text of more than {} KiB is read or built", MAX_CELL >> 10) } else { e(x) };
     let mut found = stmt.query([]).map_err(e)?;
     let (mut rows, mut cut, mut weight) = (vec![], false, 0);
     while let Some(row) = found.next().map_err(e)? {
@@ -158,6 +215,9 @@ mod tests {
         let sql = "SELECT value ->> '$.user' AS user, value ->> '$.amount' AS amount, headers ->> '$.source' AS source FROM messages WHERE json_valid(value) AND value ->> '$.amount' > 5";
         assert_eq!(query(&messages, sql).unwrap(), (vec!["user".to_string(), "amount".into(), "source".into()], vec![vec![json!("bob"), json!(7), json!("web")]], false));
         assert_eq!(query(&messages, "SELECT count(*), max(offset) FROM messages").unwrap().1, [[json!(3), json!(2)]]);
+        // The functions of [`linear`] answer as SQLite's own do.
+        let sql = "SELECT instr('héllo', 'l'), instr('abc', 'x'), instr('abc', ''), instr(NULL, 'a'), replace('a-b-c', '-', '+'), replace('abc', '', 'x'), replace(120, 2, 'x'), trim('xxhixyx', 'yx'), ltrim('xxhix', 'x'), rtrim('xxhix', 'x'), trim('  hi ')";
+        assert_eq!(query(&messages, sql).unwrap().1, [[json!(3), json!(0), json!(1), Value::Null, json!("a+b+c"), json!("abc"), json!("1x0"), json!("hi"), json!("hix"), json!("xxhi"), json!("hi")]]);
     }
 
     #[test]
@@ -170,10 +230,14 @@ mod tests {
         }
         assert!(query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 5) SELECT sum(x) FROM c").is_ok());
         // Few rows of huge values are cut by weight, and no single value passes the cell limit.
-        let (_, rows, cut) = query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100) SELECT printf('%.*c', 1000000, 'x') FROM c").unwrap();
-        assert!(cut && rows.len() == MAX_ANSWER / 1_000_000);
-        assert!(query(&messages, "SELECT printf('%.*c', 5000000, 'x')").is_err());
+        let (_, rows, cut) = query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100) SELECT printf('%.*c', 200000, 'x') FROM c").unwrap();
+        assert!(cut && rows.len() == MAX_ANSWER / 200_000);
+        assert!(query(&messages, "SELECT printf('%.*c', 300000, 'x')").unwrap_err().contains("256 KiB"));
+        assert!(query(&messages, "SELECT replace(printf('%.*c', 1000, 'x'), 'x', printf('%.*c', 1000, 'y'))").unwrap_err().contains("256 KiB"));
+        assert!(query(&messages, &format!("SELECT 1 -- {}", "x".repeat(MAX_SQL))).is_err() && query(&messages, &format!("SELECT 'a' LIKE '{}'", "%a".repeat(40))).is_err());
         // A sort of more than memory holds fails; it does not go to disk.
-        assert!(query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM (SELECT x, randomblob(4000000) b FROM c ORDER BY b)").is_err());
+        assert!(
+            query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM (SELECT x, randomblob(200000) b FROM c ORDER BY b)").unwrap_err().contains("memory")
+        );
     }
 }
