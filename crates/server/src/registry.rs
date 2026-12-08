@@ -18,8 +18,11 @@ pub struct Registry {
     /// read waits on each one and records can name any number of them.
     slow: Mutex<Option<Instant>>,
     /// The subjects each id is under, for readers who may not view every schema; asked again after [`RETRY`].
-    subjects: Mutex<HashMap<u32, (Arc<Vec<String>>, Instant)>>,
+    subjects: Mutex<HashMap<u32, Under>>,
 }
+
+/// The subjects of an id, and when they were asked for.
+type Under = (Arc<Vec<String>>, Instant);
 
 /// Whether the reader may view a subject.
 pub type May = Arc<dyn Fn(&str) -> bool + Send + Sync>;
@@ -110,7 +113,7 @@ impl Registry {
 
     /// The subjects the id is under; none when the registry does not say.
     async fn subjects_of(&self, id: u32) -> Arc<Vec<String>> {
-        let fresh = |(s, at): &(Arc<Vec<String>>, Instant)| (at.elapsed() < RETRY).then(|| s.clone());
+        let fresh = |(s, at): &Under| (at.elapsed() < RETRY).then(|| s.clone());
         if let Some(s) = self.subjects.lock().unwrap_or_else(|e| e.into_inner()).get(&id).and_then(fresh) {
             return s;
         }
