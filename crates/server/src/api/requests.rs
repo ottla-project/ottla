@@ -57,8 +57,15 @@ pub struct ChangeRequest {
     note: Option<String>,
 }
 
-#[derive(Default)]
 pub struct Store(Mutex<(u64, VecDeque<ChangeRequest>)>);
+
+/// Numbers start at the time: after a restart a number seen before it does not come to mean another request.
+impl Default for Store {
+    fn default() -> Self {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        Self(Mutex::new((now, VecDeque::new())))
+    }
+}
 
 impl Store {
     fn lock(&self) -> std::sync::MutexGuard<'_, (u64, VecDeque<ChangeRequest>)> {
@@ -166,7 +173,11 @@ pub async fn create(State(shared): State<Shared>, a: Access, Json(b): Json<NewRe
     }
     let cluster = cluster_of(&b.path).ok_or_else(|| ApiError::bad_request("path must start with /clusters/<name>/"))?;
     a.cluster(&cluster)?;
-    if format!("/api{}", b.path).parse::<axum::http::Uri>().is_err() || disguised(&b.path) || b.body.as_ref().is_some_and(|v| v.to_string().len() > MAX_BODY) {
+    // What is replayed is what the URL parser keeps: a path that loses something there (a #fragment) would
+    // show the reviewer more than is run.
+    let whole = format!("/api{}", b.path);
+    let kept = whole.parse::<axum::http::Uri>().ok().is_some_and(|u| u.path_and_query().is_some_and(|p| p.as_str() == whole));
+    if !kept || disguised(&b.path) || b.body.as_ref().is_some_and(|v| v.to_string().len() > MAX_BODY) {
         return Err(ApiError::bad_request("the path is not a plain URL path, or the body is over 256 KiB"));
     }
     if b.reason.chars().count() > MAX_TEXT {

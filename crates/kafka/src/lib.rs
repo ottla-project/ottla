@@ -10,6 +10,7 @@ pub mod security;
 mod streams;
 
 pub use cache::Cached;
+pub use emit::heavy;
 pub use krafka_backend::KrafkaBackend;
 use model::*;
 pub use security::Security;

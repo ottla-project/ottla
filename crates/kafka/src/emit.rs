@@ -101,7 +101,7 @@ pub(crate) async fn one(consumer: &Consumer, topic: &str, partition: i32, offset
     let mut scan = Scan::start(consumer, topic, Ranges::from([(partition, (offset, offset.saturating_add(1)))]), None).await?;
     while let Some(records) = scan.next().await? {
         if let Some(r) = records.into_iter().next() {
-            return Ok(Some(message(r, usize::MAX, decode)));
+            return Ok(Some(heavy(|| message(r, usize::MAX, decode)).await));
         }
     }
     Ok(None)
@@ -176,7 +176,7 @@ impl<'a> Scan<'a> {
 static HEAVY: std::sync::LazyLock<tokio::sync::Semaphore> =
     std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).max(1))));
 
-async fn heavy<T>(work: impl FnOnce() -> T) -> T {
+pub async fn heavy<T>(work: impl FnOnce() -> T) -> T {
     let _one = HEAVY.acquire().await;
     work()
 }
@@ -327,6 +327,12 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_text_keeps_no_room_for_what_was_cut() {
+        let (s, was) = cut("é".repeat(1 << 20), 2047);
+        assert!(was && s.len() == 2046 && s.capacity() < 4096);
+    }
 
     fn spans(v: &[(i32, i64, i64)]) -> (BTreeMap<i32, i64>, BTreeMap<i32, Span>) {
         let s: BTreeMap<i32, Span> = v.iter().map(|(p, start, end)| (*p, Span { start: *start, end: *end, at: *end })).collect();
