@@ -68,7 +68,6 @@ fn lists(ksql: &str) -> bool {
 pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Body>) -> R<Reply> {
     a.check(&c, Resource::Ksql, Action::Execute, "")?;
     let client = s.ksql(&c)?;
-    // ksqlDB answers with records as they are; where topics are masked that would get around the masks.
     // ksqlDB answers with records as they are, and a persistent query copies them to another topic: where
     // topics are masked that would get around the masks.
     if !lists(&b.ksql) && s.masked(&c) {

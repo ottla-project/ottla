@@ -219,8 +219,13 @@ pub async fn approve(State(shared): State<Shared>, a: Access, Path(id): Path<u64
             call = call.header(name, v);
         }
     }
-    for (name, v) in headers.iter().filter(|(n, _)| n.as_str().starts_with("x-")) {
-        call = call.header(name, v);
+    // Behind a proxy the credentials are the headers it sets, whatever their names.
+    if let crate::auth::Auth::Proxy(user, groups) = &state.auth {
+        for name in std::iter::once(user).chain(groups) {
+            for v in headers.get_all(name.as_str()) {
+                call = call.header(name.as_str(), v);
+            }
+        }
     }
     let body = match &r.body {
         Some(v) => Body::from(v.to_string()),

@@ -82,6 +82,7 @@ pub struct PlanRequest {
 
 /// A proposal only; nothing changes until it is sent to `PUT .../reassignments`.
 pub async fn reassignment_plan(State(s): S, a: Access, Path(c): Path<String>, Json(p): Json<PlanRequest>) -> R<Vec<PlannedMove>> {
+    a.cluster(&c)?;
     for t in &p.topics {
         a.check(&c, Resource::Topic, Action::View, t)?;
     }
@@ -92,6 +93,7 @@ pub async fn reassignment_plan(State(s): S, a: Access, Path(c): Path<String>, Js
 }
 
 pub async fn reassign_all(State(s): S, a: Access, Path(c): Path<String>, Json(moves): Json<Vec<Move>>) -> Done {
+    a.cluster(&c)?;
     for m in &moves {
         a.check(&c, Resource::Topic, Action::Edit, &m.topic)?;
     }
