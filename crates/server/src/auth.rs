@@ -159,7 +159,10 @@ impl Auth {
                 // An unreadable or damaged file only costs the sessions in it.
                 let saved = session_file.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<HashMap<String, Session>>(&b).ok());
                 let mut sessions = saved.unwrap_or_default();
-                sessions.retain(|_, s| s.expires > now() && if s.sso { oidc.is_some() || saml.is_some() || ldap.is_some() } else { users.iter().any(|u| u.name == s.user) });
+                // A sign-on session under a name the configuration now gives to a user or a token is not that user's.
+                let named = |name: &str| users.iter().any(|u| u.name == name);
+                let reserved = |name: &str| named(name) || tokens.iter().any(|t| t.name == name);
+                sessions.retain(|_, s| s.expires > now() && if s.sso { (oidc.is_some() || saml.is_some() || ldap.is_some()) && !reserved(&s.user) } else { named(&s.user) });
                 Self::Form(FormAuth {
                     users: users.into_iter().map(|u| (u.name, u.password_hash)).collect(),
                     dummy_hash: hash_password(&token()?)?,
@@ -185,7 +188,7 @@ impl Auth {
         let (Self::Form(new), Self::Form(old)) = (self, old) else { return };
         let before = old.sessions.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let sso = new.oidc.is_some() || new.saml.is_some() || new.ldap.is_some();
-        new.update(|s| s.extend(before.into_iter().filter(|(_, v)| if v.sso { sso } else { new.users.contains_key(&v.user) })));
+        new.update(|s| s.extend(before.into_iter().filter(|(_, v)| if v.sso { sso && !new.reserved(&v.user) } else { new.users.contains_key(&v.user) })));
     }
 }
 
@@ -546,6 +549,31 @@ mod tests {
         assert_eq!(user("stale"), None);
         assert_eq!(user("gone"), None, "a user removed from the config loses the session");
         assert_eq!(user("sso"), None, "single sign-on sessions end when OIDC is turned off");
+
+        // With sign-on kept, a sign-on session stays unless its name has since been given to a user or a token.
+        let ldap: crate::ldap::LdapConfig = toml::from_str("url = \"ldap://127.0.0.1:1\"\nbind_dn = \"cn=a\"\nbind_password = \"p\"\nuser_base = \"ou=p\"").unwrap();
+        let with = |tokens| match cfg() {
+            AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, oidc, saml, groups_url, .. } => {
+                AuthConfig::Form { users, session_ttl_hours, secure_cookie, session_file, tokens, oidc, saml, ldap: Some(ldap.clone()), groups_url }
+            }
+            other => other,
+        };
+        let Auth::Form(third) = Auth::new(with(vec![]), None).unwrap() else { panic!() };
+        third.update(|s| {
+            for name in ["eve", "amy", "ci"] {
+                s.insert(token_hash(name), Session { user: name.into(), expires: now() + 60, groups: vec![], sso: true });
+            }
+        });
+        let token = || crate::config::TokenConfig { name: "ci".into(), hash: "00".into() };
+        for fourth in [Auth::new(with(vec![token()]), None).unwrap(), {
+            let fresh = Auth::new(with(vec![token()]), None).unwrap();
+            fresh.adopt(&Auth::Form(third));
+            fresh
+        }] {
+            let Auth::Form(fourth) = fourth else { panic!() };
+            let user = |t| fourth.session(t).map(|s| s.user);
+            assert_eq!((user("eve").as_deref(), user("amy"), user("ci")), (Some("eve"), None, None));
+        }
         let _ = std::fs::remove_file(&path);
     }
 
