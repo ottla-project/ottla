@@ -354,10 +354,18 @@ mod tests {
 }
 
 /// The cluster's registry when either side asks for it; an error when it does and none is configured.
-fn registry_for(s: &AppState, cluster: &str, topic: &str, key: Format, value: Format) -> Result<Option<Ext>, ApiError> {
+fn registry_for(s: &AppState, a: &Access, cluster: &str, topic: &str, key: Format, value: Format) -> Result<Option<Ext>, ApiError> {
+    // The topic's own subjects come with reading it; any other schema is for those who may view its subject.
+    let may = || -> Option<crate::registry::May> {
+        if a.all(cluster, Resource::Schema, Action::View) {
+            return None;
+        }
+        let (a, cluster, own) = (a.clone(), cluster.to_string(), format!("{topic}-"));
+        Some(Arc::new(move |subject: &str| subject.starts_with(&own) || a.allowed(&cluster, Resource::Schema, Action::View, subject)))
+    };
     let pick = |f: Format, is_key: bool| -> Result<Option<Decoder>, ApiError> {
         Ok(match f {
-            Format::SchemaRegistry => Some(s.registry(cluster)?.decoder()),
+            Format::SchemaRegistry => Some(s.registry(cluster)?.decoder(may())),
             Format::ProtobufFile => {
                 let desc = s.proto(cluster, topic, is_key)?;
                 Some(Arc::new(move |b: &[u8], _key: Option<&[u8]>| ottla_serde::protofile::decode(&desc, b)))
@@ -473,7 +481,7 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
     }
     let masks = s.masks(c, name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone())).transpose().map_err(ApiError::bad_request)?;
-    let registry = registry_for(s, c, name, q.key_serde, q.value_serde)?;
+    let registry = registry_for(s, a, c, name, q.key_serde, q.value_serde)?;
     let mut query = q.parse(masks, max, registry.as_ref())?;
     query.full = full;
     query.filter = filter.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
@@ -514,7 +522,7 @@ async fn messages(
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
-    let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
+    let registry = registry_for(&s, &a, &c, &name, q.key_serde, q.value_serde)?;
     let mut query = q.parse(masks, 1000, registry.as_ref())?;
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
@@ -562,7 +570,7 @@ struct SerdeQuery {
 
 async fn message(State(s): S, a: Access, Path((c, name, partition, offset)): Path<(String, String, i32, i64)>, Query(q): Query<SerdeQuery>) -> R<Message> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
-    let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
+    let registry = registry_for(&s, &a, &c, &name, q.key_serde, q.value_serde)?;
     let opts = ottla_serde::Options::new(q.encoding.as_deref(), q.hex_upper, q.hex_sep.as_deref()).map_err(ApiError::bad_request)?;
     let decode = decoders(q.key_serde, q.value_serde, s.masks(&c, &name), registry.as_ref(), &opts);
     Ok(Json(s.backend(&c).await?.message(&name, partition, offset, &decode).await?))

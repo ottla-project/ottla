@@ -36,6 +36,8 @@ bootstrap = "localhost:9092"
 # Integrations; a menu entry shows only when its service is configured. username/password = basic auth.
 #
 # schema_registry = { url = "http://localhost:8081" }   # records are read by schema id in the registry's default context
+# # A reader who may not view every schema gets a record decoded only when its schema is under a subject of
+# # the topic (<topic>-...) or one the reader may view; other records show as text.
 # # Google Cloud Managed Kafka: the machine's identity, or a service account key
 # sasl = { mechanism = "gcp-iam" }                                   # credentials_file = "/etc/ottla/sa.json"
 # # Azure Event Hubs: a managed identity, workload identity (AZURE_* variables), or an app registration

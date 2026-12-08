@@ -73,7 +73,7 @@ pub async fn stream(
         let masks = s.masks(&c, &name);
         let mut q = q.clone();
         let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone())).transpose().map_err(ApiError::bad_request)?;
-        let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
+        let registry = registry_for(&s, &a, &c, &name, q.key_serde, q.value_serde)?;
         let mut query = q.parse(masks, 1000, registry.as_ref())?;
         query.filter = filter.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
         let ended = (query.mode == Mode::Tailing).then(|| super::lapsed(shared.clone(), s.clone(), sent.uri.clone(), sent.headers.clone(), c.clone(), name.clone()));

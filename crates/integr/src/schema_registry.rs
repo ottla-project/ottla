@@ -119,6 +119,16 @@ impl SchemaRegistry {
         self.get(&format!("/schemas/ids/{id}")).await
     }
 
+    /// The subjects a schema id is registered under.
+    pub async fn subjects_of(&self, id: u32) -> Result<Vec<String>> {
+        #[derive(Deserialize)]
+        struct Of {
+            subject: String,
+        }
+        let of: Vec<Of> = self.get(&format!("/schemas/ids/{id}/versions")).await?;
+        Ok(of.into_iter().map(|o| o.subject).collect())
+    }
+
     /// Returns the schema id; registering an identical schema again returns the existing one.
     pub async fn register(&self, subject: &str, schema: &NewSchema) -> Result<u32> {
         if let Some(g) = &self.1 {

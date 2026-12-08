@@ -41,7 +41,7 @@ pub async fn csv(State(s): S, a: Access, Path((c, name)): Path<(String, String)>
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone())).transpose().map_err(ApiError::bad_request)?;
     q.limit.get_or_insert(MAX_ROWS);
-    let registry = super::registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
+    let registry = super::registry_for(&s, &a, &c, &name, q.key_serde, q.value_serde)?;
     let mut query = q.parse(masks, MAX_ROWS, registry.as_ref())?;
     query.full = true;
     query.filter = filter.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());

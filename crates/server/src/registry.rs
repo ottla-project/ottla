@@ -17,7 +17,12 @@ pub struct Registry {
     /// Set when the registry did not answer in time: until then an unknown id is not asked about, since a
     /// read waits on each one and records can name any number of them.
     slow: Mutex<Option<Instant>>,
+    /// The subjects each id is under, for readers who may not view every schema; asked again after [`RETRY`].
+    subjects: Mutex<HashMap<u32, (Arc<Vec<String>>, Instant)>>,
 }
+
+/// Whether the reader may view a subject.
+pub type May = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// How long one schema may take to fetch, and how long the registry is left alone after it took longer.
 const LOAD: Duration = Duration::from_secs(5);
@@ -34,7 +39,7 @@ const MAX_REFERENCES: usize = 200;
 
 impl Registry {
     pub fn new(client: SchemaRegistry) -> Self {
-        Self { client, parsed: Mutex::default(), slow: Mutex::default() }
+        Self { client, parsed: Mutex::default(), slow: Mutex::default(), subjects: Mutex::default() }
     }
 
     fn cached(&self, id: u32) -> Option<Option<Arc<Parsed>>> {
@@ -103,6 +108,30 @@ impl Registry {
         parsed
     }
 
+    /// The subjects the id is under; none when the registry does not say.
+    async fn subjects_of(&self, id: u32) -> Arc<Vec<String>> {
+        let fresh = |(s, at): &(Arc<Vec<String>>, Instant)| (at.elapsed() < RETRY).then(|| s.clone());
+        if let Some(s) = self.subjects.lock().unwrap_or_else(|e| e.into_inner()).get(&id).and_then(fresh) {
+            return s;
+        }
+        if self.slow.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|until| until > Instant::now()) {
+            return Arc::default();
+        }
+        let found = match tokio::time::timeout(LOAD, self.client.subjects_of(id)).await {
+            Err(_) => {
+                *self.slow.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + BACK_OFF);
+                return Arc::default();
+            }
+            Ok(s) => Arc::new(s.unwrap_or_default()),
+        };
+        let mut all = self.subjects.lock().unwrap_or_else(|e| e.into_inner());
+        if all.len() >= MAX_CACHED {
+            all.clear();
+        }
+        all.insert(id, (found.clone(), Instant::now()));
+        found
+    }
+
     /// The parsed schema with this id; `None` when it cannot be fetched or parsed.
     pub async fn parsed(&self, id: u32) -> Option<Arc<Parsed>> {
         match self.cached(id) {
@@ -123,13 +152,20 @@ impl Registry {
 
     /// Decodes registry-framed bytes. A schema seen for the first time is fetched in place,
     /// blocking this worker thread for the round trip; after that it is a map lookup.
-    pub fn decoder(self: &Arc<Self>) -> Decoder {
+    /// `may`: for a reader who may not view every schema. A record names its schema by a number anyone can
+    /// write, and decoding shows the schema's fields, so it is decoded only with a schema of a subject the
+    /// reader may view. Glue names schemas by UUIDs that cannot be guessed, and is not asked.
+    pub fn decoder(self: &Arc<Self>, may: Option<May>) -> Decoder {
         let this = self.clone();
         Arc::new(move |b: &[u8], _key: Option<&[u8]>| {
             let (id, glue) = match this.client.as_glue() {
                 Some(g) => (g.number(&ottla_integr::glue::split(b)?.0), true),
                 None => (registry::split(b)?.0, false),
             };
+            if let Some(may) = may.as_ref().filter(|_| !glue) {
+                let subjects = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(this.subjects_of(id)));
+                subjects.iter().any(|s| may(s)).then_some(())?;
+            }
             let parsed = match this.cached(id) {
                 Some(p) => p,
                 None => tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(this.load(id))),
@@ -141,5 +177,32 @@ impl Registry {
                 false => parsed.decode(registry::split(b)?.1),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Json, Router, routing::get};
+    use serde_json::json;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_schema_decodes_only_for_who_may_view_one_of_its_subjects() {
+        let schema = r#"{"type":"record","name":"Pay","fields":[{"name":"salary","type":"long"}]}"#;
+        let app = Router::new()
+            .route("/schemas/ids/7", get(move || async move { Json(json!({"schema": schema})) }))
+            .route("/schemas/ids/7/versions", get(|| async { Json(json!([{"subject": "hr-value", "version": 1}])) }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let registry = Arc::new(Registry::new(SchemaRegistry::new(&ottla_integr::Endpoint { url, username: None, password: None })));
+        // Schema 7, salary 0: bytes anyone who may produce can write.
+        let record = [0, 0, 0, 0, 7, 0];
+        let as_who = |subject: &'static str| registry.decoder(Some(Arc::new(move |s: &str| s == subject)))(&record, None);
+        assert_eq!(as_who("orders-value"), None);
+        assert_eq!(as_who("hr-value").as_deref(), Some(r#"{"salary":0}"#));
+        assert_eq!(registry.decoder(None)(&record, None).as_deref(), Some(r#"{"salary":0}"#));
+        // An id the registry does not place is nobody's.
+        assert_eq!(registry.decoder(Some(Arc::new(|_: &str| true)))(&[0, 0, 0, 0, 9, 0], None), None);
     }
 }
