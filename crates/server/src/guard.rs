@@ -10,6 +10,8 @@ use crate::auth::Auth;
 use crate::error::ApiError;
 use crate::state::Shared;
 
+/// No page frames this one, and it runs no script but its own files (and the WebAssembly they load).
+const POLICY: &str = "frame-ancestors 'none'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'";
 const CROSS_SITE: &str = "requests from another site are not taken";
 
 /// The host of `host:port`.
@@ -63,7 +65,7 @@ pub async fn guard(State(shared): State<Shared>, req: Request, next: Next) -> Re
     let h = res.headers_mut();
     h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     h.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    h.entry(CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static("frame-ancestors 'none'"));
+    h.entry(CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static(POLICY));
     res
 }
 

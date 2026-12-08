@@ -64,6 +64,10 @@ pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Bo
     if is_query(&b.ksql) && s.masked(&c) {
         return Err(ApiError::denied("queries are off for a cluster with masking rules: ksqlDB would return the records unmasked"));
     }
+    // A query reads whatever topics its streams are over, which is not told from its text.
+    if is_query(&b.ksql) && !a.all(&c, Resource::Topic, Action::MessagesRead) {
+        return Err(ApiError::denied("a query can read any topic, so it is for those who may read the messages of every topic"));
+    }
     Ok(Json(if is_query(&b.ksql) {
         Reply { query: Some(client.query(&b.ksql, MAX_ROWS, DEADLINE).await?), ..Default::default() }
     } else {

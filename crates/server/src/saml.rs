@@ -392,10 +392,13 @@ pub struct Posted {
 /// that says which browser asked; one from this page is not.
 fn again(response: &str) -> Response {
     let value: String = response.chars().filter(|c| c.is_ascii_alphanumeric() || "+/=".contains(*c)).collect();
+    const SUBMIT: &str = "document.forms[0].submit()";
     let page = format!(
-        r#"<!doctype html><meta charset="utf-8"><title>Signing in</title><form method="post"><input type="hidden" name="SAMLResponse" value="{value}"><input type="hidden" name="again" value="1"><noscript><button>Continue</button></noscript></form><script>document.forms[0].submit()</script>"#
+        r#"<!doctype html><meta charset="utf-8"><title>Signing in</title><form method="post"><input type="hidden" name="SAMLResponse" value="{value}"><input type="hidden" name="again" value="1"><noscript><button>Continue</button></noscript></form><script>{SUBMIT}</script>"#
     );
-    ([(CONTENT_TYPE, "text/html; charset=utf-8")], page).into_response()
+    // The one inline script of this server, allowed by its hash.
+    let policy = format!("frame-ancestors 'none'; script-src 'sha256-{}'; form-action 'self'", STANDARD.encode(Sha256::digest(SUBMIT)));
+    ([(CONTENT_TYPE, "text/html; charset=utf-8".to_string()), (axum::http::header::CONTENT_SECURITY_POLICY, policy)], page).into_response()
 }
 
 /// The assertion consumer service: where the provider has the browser post its answer.

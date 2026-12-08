@@ -32,6 +32,16 @@ fn place(key: &str) -> bool {
     !secret(key) && ["url", "uri", "host", "endpoint", "server", "address", "port", "broker", "bootstrap", "contact", "bundle", "seed", "dsn"].iter().any(|w| k.contains(w))
 }
 
+/// A value that reads as somewhere to connect, whatever its key is called: a URL, an IP address, `host:port`, a path.
+fn address(v: &Value) -> bool {
+    let one = |s: &str| {
+        let s = s.trim();
+        let port = s.rsplit_once(':').is_some_and(|(h, p)| !h.is_empty() && (2..=5).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_digit()));
+        s.contains("://") || s.starts_with('/') || s.parse::<std::net::IpAddr>().is_ok() || port
+    };
+    v.as_str().is_some_and(|s| s.split(',').any(one))
+}
+
 fn mask(config: &mut Value) {
     for (k, v) in config.as_object_mut().into_iter().flatten() {
         if (secret(k) || userinfo(v)) && !v.is_null() {
@@ -274,7 +284,8 @@ pub async fn set_config(State(s): S, a: Access, Path((c, connect, name)): Path<(
         let stored = client.config(&name).await?;
         // A kept secret goes where it was stored for, nowhere new.
         let keys = config.as_object().into_iter().chain(stored.as_object()).flat_map(|m| m.keys());
-        if let Some(k) = keys.filter(|k| place(k)).find(|k| config.get(*k).is_none_or(|v| v != MASKED) && config.get(*k) != stored.get(*k)) {
+        let to = |k: &String| place(k) || [config.get(k), stored.get(k)].into_iter().flatten().any(address);
+        if let Some(k) = keys.filter(|k| !secret(k) && to(k)).find(|k| config.get(*k).is_none_or(|v| v != MASKED) && config.get(*k) != stored.get(*k)) {
             return Err(ApiError::bad_request(format!("{k} changes where the connector connects: enter the masked values again")));
         }
         for (k, v) in config.as_object_mut().into_iter().flatten() {
@@ -355,5 +366,7 @@ mod tests {
         mask(&mut c);
         assert_eq!(c, json!({ "schema.registry.basic.auth.user.info": MASKED, "connection.uri": MASKED, "datadog.api_key": MASKED, "apikey": MASKED, "connection.url": "jdbc:postgresql://h/db" }));
         assert!(place("connection.url") && place("hosts") && !place("connection.password") && !place("topics"));
+        assert!(address(&json!("10.0.0.1, 10.0.0.2")) && address(&json!("cassandra:9042")) && address(&json!("/opt/bundle.zip")) && address(&json!("jdbc:x://h/db")));
+        assert!(!address(&json!("orders.v1,payments")) && !address(&json!("3")) && !address(&json!("io.confluent.connect.jdbc.JdbcSinkConnector")));
     }
 }

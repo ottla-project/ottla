@@ -35,7 +35,7 @@ bootstrap = "localhost:9092"
 #
 # Integrations; a menu entry shows only when its service is configured. username/password = basic auth.
 #
-# schema_registry = { url = "http://localhost:8081" }
+# schema_registry = { url = "http://localhost:8081" }   # records are read by schema id in the registry's default context
 # # Google Cloud Managed Kafka: the machine's identity, or a service account key
 # sasl = { mechanism = "gcp-iam" }                                   # credentials_file = "/etc/ottla/sa.json"
 # # Azure Event Hubs: a managed identity, workload identity (AZURE_* variables), or an app registration
@@ -92,7 +92,8 @@ bootstrap = "localhost:9092"
 # file = "/etc/ottla/telemetry.wasm"
 #
 # Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
-# ksqlDB returns records as they are, so SELECT and PRINT are refused on a cluster that has masking rules.
+# ksqlDB returns records as they are, so SELECT and PRINT are refused on a cluster that has masking rules,
+# and elsewhere are for those who may read the messages of every topic.
 # type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
 #         mask (keep the shape: X for upper case, x lower, n digit, - other)
 # fields: names matched at any depth of JSON; every field when left out.
