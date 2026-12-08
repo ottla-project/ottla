@@ -1,0 +1,96 @@
+//! What every request passes first: a browser sent here by another site is turned away, and no page may frame this one.
+
+use axum::extract::{Request, State};
+use axum::http::header::{CONTENT_SECURITY_POLICY, HOST, ORIGIN, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS};
+use axum::http::{HeaderMap, HeaderValue, Method};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use crate::auth::Auth;
+use crate::error::ApiError;
+use crate::state::Shared;
+
+const CROSS_SITE: &str = "requests from another site are not taken";
+
+/// The host of `host:port`.
+fn host(authority: &str) -> &str {
+    match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => authority.rsplit_once(':').map_or(authority, |(h, _)| h),
+    }
+}
+
+fn loopback(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Why a request is refused, if it is. `local_only`: no sign-in, on a loopback address.
+fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, local_only: bool) -> Option<&'static str> {
+    let text = |name: &str| h.get(name).and_then(|v| v.to_str().ok());
+    let authority = text(HOST.as_str()).or(authority);
+    // A name made to resolve here (DNS rebinding) would otherwise reach everything.
+    if local_only && !authority.is_some_and(|a| loopback(host(a))) {
+        return Some("without sign-in this server answers to localhost only");
+    }
+    // The identity provider posts the SAML answer from its own site.
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) || path.ends_with("/api/auth/saml/acs") {
+        return None;
+    }
+    // The browser's own word comes first; a proxy may have rewritten Host.
+    let same = match (text("sec-fetch-site"), text(ORIGIN.as_str())) {
+        (Some(site), _) => matches!(site, "same-origin" | "none"),
+        (None, Some(origin)) => {
+            let from = origin.split_once("://").map_or(origin, |(_, a)| a);
+            authority.into_iter().chain(text("x-forwarded-host")).any(|a| a.eq_ignore_ascii_case(from))
+        }
+        // Not a browser.
+        (None, None) => true,
+    };
+    (!same).then_some(CROSS_SITE)
+}
+
+pub async fn guard(State(shared): State<Shared>, req: Request, next: Next) -> Response {
+    let state = shared.get();
+    let local_only = matches!(state.auth, Auth::Disabled) && loopback(host(&state.listen));
+    let mut res = match refused(req.method(), req.uri().path(), req.uri().authority().map(|a| a.as_str()), req.headers(), local_only) {
+        Some(why) => ApiError::denied(why).into_response(),
+        None => next.run(req).await,
+    };
+    let h = res.headers_mut();
+    h.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.entry(CONTENT_SECURITY_POLICY).or_insert(HeaderValue::from_static("frame-ancestors 'none'"));
+    res
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(method: Method, path: &str, headers: &[(&'static str, &'static str)], local_only: bool) -> bool {
+        let h: HeaderMap = headers.iter().map(|(k, v)| (axum::http::HeaderName::from_static(k), HeaderValue::from_static(v))).collect();
+        refused(&method, path, None, &h, local_only).is_none()
+    }
+
+    #[test]
+    fn changes_are_taken_from_this_site_only() {
+        let post = |h: &[(&'static str, &'static str)]| ask(Method::POST, "/api/requests/1/approve", h, false);
+        assert!(post(&[("host", "ottla.corp")]), "a script sends neither header");
+        assert!(post(&[("host", "ottla.corp"), ("origin", "https://ottla.corp")]));
+        assert!(post(&[("host", "backend:8080"), ("x-forwarded-host", "ottla.corp"), ("origin", "https://ottla.corp")]));
+        assert!(post(&[("host", "backend:8080"), ("origin", "https://ottla.corp"), ("sec-fetch-site", "same-origin")]));
+        assert!(!post(&[("host", "ottla.corp"), ("origin", "https://evil.corp")]));
+        assert!(!post(&[("host", "ottla.corp"), ("origin", "https://ottla.corp"), ("sec-fetch-site", "same-site")]));
+        assert!(!post(&[("host", "ottla.corp"), ("sec-fetch-site", "cross-site")]));
+        assert!(ask(Method::GET, "/api/clusters", &[("host", "ottla.corp"), ("sec-fetch-site", "cross-site")], false));
+        assert!(ask(Method::POST, "/ottla/api/auth/saml/acs", &[("host", "ottla.corp"), ("origin", "https://idp.corp"), ("sec-fetch-site", "cross-site")], false));
+    }
+
+    #[test]
+    fn without_sign_in_a_loopback_server_answers_to_its_own_name_only() {
+        let get = |host: &'static str| ask(Method::GET, "/api/clusters", &[("host", host)], true);
+        assert!(get("localhost:8080") && get("127.0.0.1:8080") && get("[::1]:8080"));
+        assert!(!get("rebound.evil.example:8080") && !ask(Method::GET, "/", &[], true));
+        assert!(ask(Method::GET, "/", &[("host", "anything")], false));
+    }
+}

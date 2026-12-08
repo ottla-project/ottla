@@ -18,9 +18,11 @@ export function Login() {
     setError(undefined);
     try {
       await post('/auth/login', { username: form.get('username'), password: form.get('password') });
-      // Same-site paths only, so a crafted link cannot bounce the user elsewhere.
+      // Same-site paths only, so a crafted link cannot bounce the user elsewhere. Browsers read \ as /
+      // and drop tabs and line breaks, so the URL is resolved before it is believed.
       const next = new URLSearchParams(loc.search).get('next') ?? '/';
-      location.assign(BASE + (next.startsWith('/') && !next.startsWith('//') ? next : '/'));
+      const plain = next.startsWith('/') && !next.startsWith('//') && !/[\\\x00-\x1f\x7f]/.test(next);
+      location.assign(BASE + (plain && new URL(next, location.origin).origin === location.origin ? next : '/'));
     } catch {
       setError('Wrong username or password.');
       setBusy(false);

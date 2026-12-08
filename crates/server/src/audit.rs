@@ -17,6 +17,20 @@ const BACKLOG: usize = 1024;
 /// Records kept in memory for the audit page.
 const KEEP: usize = 5000;
 
+/// Of those, refused sign-ins: anyone can cause them, and they must not push the rest out.
+const KEEP_REFUSED_SIGN_INS: usize = 500;
+
+/// Characters kept of a user or resource name.
+const NAME: usize = 256;
+
+fn clip(s: &str) -> String {
+    s.chars().take(NAME).collect()
+}
+
+fn refused_sign_in(e: &Entry) -> bool {
+    e.resource == "Session" && !e.allowed
+}
+
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "AuditEntry")]
 pub struct Entry {
@@ -51,15 +65,18 @@ impl Audit {
             tracing::info!(target: "audit", user, cluster, resource, action, name, allowed);
         }
         let ts = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        let entry = Entry { ts, user: user.into(), cluster: cluster.into(), resource: resource.into(), action: action.into(), name: name.into(), allowed };
+        let entry = Entry { ts, user: clip(user), cluster: cluster.into(), resource: resource.into(), action: action.into(), name: clip(name), allowed };
         for (sink, tx) in [("topic", self.tx.get()), ("webhook", self.hook.get())] {
             if tx.is_some_and(|tx| tx.try_send(serde_json::to_string(&entry).unwrap_or_default()).is_err()) {
                 tracing::warn!(target: "audit", "audit {sink} backlog full; record dropped");
             }
         }
         let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
-        if recent.len() == KEEP {
-            recent.pop_front();
+        let crowded = refused_sign_in(&entry) && recent.iter().filter(|e| refused_sign_in(e)).count() >= KEEP_REFUSED_SIGN_INS;
+        match recent.iter().position(refused_sign_in).filter(|_| crowded) {
+            Some(oldest) => drop(recent.remove(oldest)),
+            None if recent.len() == KEEP => drop(recent.pop_front()),
+            None => {}
         }
         recent.push_back(entry);
     }
@@ -106,4 +123,21 @@ pub fn spawn(state: &Arc<AppState>) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refused_sign_ins_do_not_push_other_records_out() {
+        let a = Audit::new(AuditConfig::default());
+        a.record("amy", "prod", "Topic", "delete", "orders", true);
+        for i in 0..KEEP * 2 {
+            a.record(&format!("{i}{}", "x".repeat(1000)), "", "Session", "login", "", false);
+        }
+        let recent = a.recent();
+        assert_eq!(recent.len(), KEEP_REFUSED_SIGN_INS + 1);
+        assert!(recent.iter().any(|e| e.user == "amy") && recent[0].user.len() == NAME);
+    }
 }

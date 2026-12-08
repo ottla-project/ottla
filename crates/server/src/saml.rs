@@ -36,6 +36,11 @@ const SUCCESS: &str = "urn:oasis:names:tc:SAML:2.0:status:Success";
 const SKEW: u64 = 60;
 const PENDING_SECS: u64 = 600;
 const MAX_PENDING: usize = 10_000;
+/// Bounds on a response, which is read before anything vouches for it.
+const MAX_XML: usize = 512 * 1024;
+const MAX_NODES: u32 = 20_000;
+const MAX_DEPTH: usize = 64;
+const MAX_NAMESPACES: usize = 32;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +64,8 @@ pub struct SamlConfig {
 struct Pending {
     next: String,
     expires: u64,
+    /// Hash of the cookie the browser that started this holds, where one could be set.
+    browser: Option<String>,
 }
 
 pub struct Saml {
@@ -104,8 +111,8 @@ fn prefix(qname: &str) -> &str {
 }
 
 /// Exclusive XML canonicalization (without comments) of the subtree at `n`, leaving out `skip`.
-/// `rendered` is what the output ancestors have declared: prefix to URI.
-fn canonical(n: Node, skip: Option<Node>, inclusive: &[&str], rendered: &HashMap<String, String>, out: &mut String) -> Result<(), String> {
+/// `rendered` is what the output ancestors have declared: prefix to URI. `depth` is how far down the document may still go.
+fn canonical(n: Node, skip: Option<Node>, inclusive: &[&str], rendered: &HashMap<String, String>, depth: usize, out: &mut String) -> Result<(), String> {
     if n.is_text() {
         out.push_str(&escape(n.text().unwrap_or_default(), false));
         return Ok(());
@@ -115,6 +122,9 @@ fn canonical(n: Node, skip: Option<Node>, inclusive: &[&str], rendered: &HashMap
     }
     if !n.is_element() {
         return Err("a processing instruction in signed XML".into());
+    }
+    if depth == 0 || n.namespaces().nth(MAX_NAMESPACES).is_some() || inclusive.len() > MAX_NAMESPACES {
+        return Err("the XML is nested too deep or declares too many namespaces".into());
     }
     let src = n.document().input_text();
     let name = qname(n);
@@ -151,7 +161,7 @@ fn canonical(n: Node, skip: Option<Node>, inclusive: &[&str], rendered: &HashMap
     }
     out.push('>');
     for c in n.children() {
-        canonical(c, skip, inclusive, &mine, out)?;
+        canonical(c, skip, inclusive, &mine, depth - 1, out)?;
     }
     out.push_str(&format!("</{name}>"));
     Ok(())
@@ -165,8 +175,9 @@ fn need<'a>(n: Node<'a, 'a>, ns: &str, name: &str) -> Result<Node<'a, 'a>, Strin
     child(n, ns, name).ok_or_else(|| format!("no {name} in {}", n.tag_name().name()))
 }
 
+/// Text nodes only: a comment is not part of what was signed, so it is not part of what is read.
 fn text(n: Node) -> String {
-    n.children().filter_map(|c| c.text()).collect::<String>().trim().to_string()
+    n.children().filter(Node::is_text).filter_map(|c| c.text()).collect::<String>().trim().to_string()
 }
 
 fn base64(n: Node) -> Result<Vec<u8>, String> {
@@ -204,12 +215,12 @@ fn check(signed: Node, signature: Node, keys: &[Vec<u8>]) -> Result<(), String> 
     }
     algorithm(need(reference, DSIG, "DigestMethod")?, SHA256)?;
     let mut body = String::new();
-    canonical(signed, Some(signature), &prefixes, &HashMap::new(), &mut body)?;
+    canonical(signed, Some(signature), &prefixes, &HashMap::new(), MAX_DEPTH, &mut body)?;
     if Sha256::digest(&body).as_slice() != base64(need(reference, DSIG, "DigestValue")?)? {
         return Err("the digest does not match the signed element".into());
     }
     let mut signed_info = String::new();
-    canonical(info, None, &inclusive(method), &HashMap::new(), &mut signed_info)?;
+    canonical(info, None, &inclusive(method), &HashMap::new(), MAX_DEPTH, &mut signed_info)?;
     let value = base64(need(signature, DSIG, "SignatureValue")?)?;
     if keys.iter().any(|k| UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, k).verify(signed_info.as_bytes(), &value).is_ok()) { Ok(()) } else { Err("the signature is not the provider's".into()) }
 }
@@ -245,8 +256,11 @@ impl Saml {
 
     /// Who a Response says has signed in, once its signature, addressee and validity have been checked.
     pub fn identity(&self, xml: &str, now: u64) -> Result<Identity, String> {
+        if xml.len() > MAX_XML {
+            return Err("the response is too large".into());
+        }
         // No DTD is taken, so there are no entities to expand.
-        let doc = Document::parse(xml).map_err(|e| format!("not XML: {e}"))?;
+        let doc = Document::parse_with_options(xml, roxmltree::ParsingOptions { nodes_limit: MAX_NODES, ..Default::default() }).map_err(|e| format!("not XML: {e}"))?;
         let root = doc.root_element();
         if root.tag_name().name() != "Response" || root.tag_name().namespace() != Some(SAMLP) {
             return Err("not a SAML response".into());
@@ -354,15 +368,16 @@ pub struct LoginQuery {
 
 /// Sends the browser to the provider.
 pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
-    let (_, x) = saml(&s)?;
+    let (f, x) = saml(&s)?;
     let (url, id) = x.request(now()).map_err(|e| ApiError::bad_gateway(format!("saml: {e}")))?;
+    let (cookie, browser) = f.sso_start(true)?.unzip();
     let mut pending = x.pending.lock().unwrap_or_else(|e| e.into_inner());
     pending.retain(|_, p| p.expires > now());
     if pending.len() >= MAX_PENDING {
         return Err(ApiError::bad_gateway("too many sign-ins in progress"));
     }
-    pending.insert(id, Pending { next: crate::oidc::safe_next(q.next), expires: now() + PENDING_SECS });
-    Ok(redirect(&url))
+    pending.insert(id, Pending { next: crate::oidc::safe_next(q.next), expires: now() + PENDING_SECS, browser });
+    Ok(crate::oidc::leave(&url, cookie))
 }
 
 #[derive(Deserialize)]
@@ -372,7 +387,7 @@ pub struct Posted {
 }
 
 /// The assertion consumer service: where the provider has the browser post its answer.
-pub async fn acs(State(s): State<Arc<AppState>>, Form(posted): Form<Posted>) -> Result<Response, ApiError> {
+pub async fn acs(State(s): State<Arc<AppState>>, sent: HeaderMap, Form(posted): Form<Posted>) -> Result<Response, ApiError> {
     let (f, x) = saml(&s)?;
     let failed = |why: &str| {
         tracing::warn!("saml sign-in: {why}");
@@ -387,6 +402,12 @@ pub async fn acs(State(s): State<Arc<AppState>>, Form(posted): Form<Posted>) -> 
     let Some(p) = x.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&who.in_response_to).filter(|p| p.expires > now()) else {
         return failed("the response answers no sign-in started here, or one already used");
     };
+    if !crate::auth::FormAuth::sso_back(&sent, p.browser.as_deref()) {
+        return failed("the response came back to another browser than the one that asked");
+    }
+    if f.reserved(&who.user) {
+        return failed("the name is a user or token name of the configuration");
+    }
     s.audit.record(&who.user, "", "Session", "saml_login", "", true);
     let groups = f.more_groups(&who.user, who.groups).await;
     let cookie = f.sign_in(who.user, groups, true)?;
@@ -485,6 +506,22 @@ mod tests {
     }
 
     #[test]
+    fn reads_only_what_the_signature_covers_and_only_so_much() {
+        // A comment is left out of the digest, so it must be left out of the value too.
+        for xml in [SIGNED_ASSERTION, SIGNED_RESPONSE] {
+            assert_eq!(read(&xml.replace("amy@example.com", "amy<!--.admin-->@example.com")).unwrap().user, "amy@example.com");
+            assert_eq!(read(&xml.replace("kafka-admins<", "kafka-admins<!--.root--><")).unwrap().groups[0], "kafka-admins");
+        }
+        let deep = format!("{}x{}", "<a>".repeat(MAX_DEPTH + 1), "</a>".repeat(MAX_DEPTH + 1));
+        let doc = Document::parse(&deep).unwrap();
+        assert!(canonical(doc.root_element(), None, &[], &HashMap::new(), MAX_DEPTH, &mut String::new()).is_err());
+        let wide = format!("<a {}/>", (0..=MAX_NAMESPACES).map(|i| format!("xmlns:p{i}=\"u{i}\" ")).collect::<String>());
+        let doc = Document::parse(&wide).unwrap();
+        assert!(canonical(doc.root_element(), None, &[], &HashMap::new(), MAX_DEPTH, &mut String::new()).is_err());
+        assert_eq!(read(&" ".repeat(MAX_XML + 1)).unwrap_err(), "the response is too large");
+    }
+
+    #[test]
     fn refuses_an_assertion_meant_for_another_time_or_place() {
         let s = saml("idp.crt", |_| ());
         assert_eq!(s.identity(SIGNED_ASSERTION, at() + 3600).unwrap_err(), "the assertion is not valid at this time");
@@ -506,7 +543,7 @@ mod tests {
         let doc = Document::parse(&xml).unwrap();
         let r = doc.root_element();
         assert_eq!(
-            (r.attribute("ID"), r.attribute("AssertionConsumerServiceURL"), r.attribute("IssueInstant"), text(r)),
+            (r.attribute("ID"), r.attribute("AssertionConsumerServiceURL"), r.attribute("IssueInstant"), text(r.first_element_child().unwrap())),
             (Some(id.as_str()), Some(ACS), Some("2026-01-02T03:05:00Z"), "ottla".to_string())
         );
     }

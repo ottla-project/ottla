@@ -51,7 +51,15 @@ struct Of<'a, T> {
 
 /// Server-sent events like a topic's own stream, each carrying its `topic`: `message`, `progress`,
 /// `done` per topic, `error`, then `end` once every topic is through. `limit` is per topic.
-pub async fn stream(State(s): S, a: Access, Path(c): Path<String>, Query(t): Query<Topics>, Query(q): Query<MessagesQuery>) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+pub async fn stream(
+    State(s): S,
+    State(shared): State<crate::state::Shared>,
+    a: Access,
+    sent: axum::http::request::Parts,
+    Path(c): Path<String>,
+    Query(t): Query<Topics>,
+    Query(q): Query<MessagesQuery>,
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     a.cluster(&c)?;
     let b = s.backend(&c).await?;
     let names = resolve(&t.topics, &b.topic_names().await?, |n| a.allowed(&c, Resource::Topic, Action::MessagesRead, n));
@@ -68,6 +76,7 @@ pub async fn stream(State(s): S, a: Access, Path(c): Path<String>, Query(t): Que
         let registry = registry_for(&s, &c, &name, q.key_serde, q.value_serde)?;
         let mut query = q.parse(masks, 1000, registry.as_ref())?;
         query.filter = filter.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
+        let ended = (query.mode == Mode::Tailing).then(|| super::lapsed(shared.clone(), s.clone(), sent.uri.clone(), sent.headers.clone(), c.clone(), name.clone()));
         let (b, tx, live, topic) = (b.clone(), tx.clone(), live.clone(), Arc::<str>::from(name));
         tokio::spawn(async move {
             let (one, mut events) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
@@ -75,6 +84,13 @@ pub async fn stream(State(s): S, a: Access, Path(c): Path<String>, Query(t): Que
             let read = async {
                 let _held = live?;
                 b.messages(&topic, query, one).await.map_err(|e| e.to_string())
+            };
+            // A live tail also ends when the caller's access does; dropping the read closes `events`.
+            let read = async {
+                match ended {
+                    Some(ended) => tokio::select! { r = read => r, why = ended => Err(why) },
+                    None => read.await,
+                }
             };
             let relay = async {
                 while let Some(e) = events.recv().await {

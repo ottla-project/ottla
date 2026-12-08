@@ -91,7 +91,9 @@ impl OidcConfig {
     /// The user and groups the claims name.
     pub fn who(&self, c: &Value) -> Result<(String, Vec<String>), String> {
         let text = |k: &str| c.get(k).and_then(Value::as_str).filter(|s| !s.is_empty());
-        let user = text(self.username_claim()).or_else(|| text("email")).or_else(|| text("sub")).ok_or("no username claim")?;
+        // An address the provider says is unverified is not a name to go by.
+        let email = || text("email").filter(|_| c.get("email_verified").and_then(Value::as_bool) != Some(false));
+        let user = text(self.username_claim()).or_else(email).or_else(|| text("sub")).ok_or("no username claim")?;
         let groups = match c.get(self.groups_claim()) {
             Some(Value::Array(l)) => l.iter().filter_map(|g| g.as_str().map(str::to_string)).collect(),
             Some(Value::String(s)) if !s.is_empty() => vec![s.clone()],
@@ -127,6 +129,8 @@ struct Pending {
     verifier: String,
     next: String,
     expires: u64,
+    /// Hash of the cookie the browser that started this holds.
+    browser: Option<String>,
 }
 
 pub struct Oidc {
@@ -144,7 +148,8 @@ fn bad_gateway(what: &str, e: impl std::fmt::Display) -> ApiError {
 
 /// Same-site paths only, so a crafted link cannot bounce the user elsewhere.
 pub(crate) fn safe_next(next: Option<String>) -> String {
-    next.filter(|n| n.starts_with('/') && !n.starts_with("//") && !n.contains('\\')).unwrap_or_else(|| "/".into())
+    // Browsers drop tabs and line breaks from a URL before reading it, and take \\ for /.
+    next.filter(|n| n.starts_with('/') && !n.starts_with("//") && !n.contains('\\') && !n.chars().any(char::is_control)).unwrap_or_else(|| "/".into())
 }
 
 fn challenge(verifier: &str) -> String {
@@ -211,6 +216,15 @@ fn redirect(to: &str) -> Response {
     (StatusCode::FOUND, [(LOCATION, to.to_string())]).into_response()
 }
 
+/// A redirect that sets a cookie on the way out.
+pub(crate) fn leave(to: &str, cookie: Option<String>) -> Response {
+    let mut res = redirect(to);
+    if let Some(c) = cookie.and_then(|c| c.parse().ok()) {
+        res.headers_mut().insert(SET_COOKIE, c);
+    }
+    res
+}
+
 fn oidc(s: &AppState) -> Result<(&crate::auth::FormAuth, &Oidc), ApiError> {
     match &s.auth {
         Auth::Form(f) => f.oidc.as_ref().map(|o| (f, o)).ok_or_else(|| ApiError::not_found("oidc")),
@@ -225,8 +239,9 @@ pub struct LoginQuery {
 
 /// Sends the browser to the provider.
 pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
-    let (_, o) = oidc(&s)?;
+    let (f, o) = oidc(&s)?;
     let d = o.discovery().await?;
+    let (cookie, browser) = f.sso_start(false)?.unzip();
     let (state, verifier) = (token().map_err(|e| bad_gateway("state", e))?, token().map_err(|e| bad_gateway("state", e))?);
     let mut url = reqwest::Url::parse(&d.authorization_endpoint).map_err(|e| bad_gateway("discovery", e))?;
     url.query_pairs_mut()
@@ -242,8 +257,8 @@ pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) 
     if pending.len() >= MAX_PENDING {
         return Err(ApiError::bad_gateway("too many sign-ins in progress"));
     }
-    pending.insert(state, Pending { verifier, next: safe_next(q.next), expires: now() + PENDING_SECS });
-    Ok(redirect(url.as_str()))
+    pending.insert(state, Pending { verifier, next: safe_next(q.next), expires: now() + PENDING_SECS, browser });
+    Ok(leave(url.as_str(), cookie))
 }
 
 #[derive(Deserialize)]
@@ -260,13 +275,15 @@ struct Tokens {
 }
 
 /// Where the provider sends the browser back: trades the code for tokens and starts a session.
-pub async fn callback(State(s): State<Arc<AppState>>, Query(q): Query<Callback>) -> Result<Response, ApiError> {
+pub async fn callback(State(s): State<Arc<AppState>>, sent: HeaderMap, Query(q): Query<Callback>) -> Result<Response, ApiError> {
     let (f, o) = oidc(&s)?;
     let failed = |user: &str| {
         s.audit.record(user, "", "Session", "oidc_login", "", false);
         redirect(&format!("{}/login?error=sso", s.base_path))
     };
     let pending = q.state.and_then(|st| o.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&st)).filter(|p| p.expires > now());
+    // Someone else's sign-in, handed to this browser as a link, ends here.
+    let pending = pending.filter(|p| crate::auth::FormAuth::sso_back(&sent, p.browser.as_deref()));
     let (Some(p), Some(code), None) = (pending, q.code, q.error) else { return Ok(failed("")) };
     let d = o.discovery().await?;
     let form = [
@@ -296,6 +313,10 @@ pub async fn callback(State(s): State<Arc<AppState>>, Query(q): Query<Callback>)
             return Ok(failed(""));
         }
     };
+    if f.reserved(&user) {
+        tracing::warn!("oidc sign-in: {user:?} is a user or token name of the configuration");
+        return Ok(failed(&user));
+    }
     s.audit.record(&user, "", "Session", "oidc_login", "", true);
     let groups = f.more_groups(&user, groups).await;
     let cookie = f.sign_in(user, groups, true)?;
@@ -367,7 +388,7 @@ mod tests {
     #[test]
     fn next_stays_on_this_site_and_pkce_matches_the_rfc_vector() {
         assert_eq!(safe_next(Some("/c/a?x=1".into())), "/c/a?x=1");
-        for bad in ["//evil", "https://evil", "/\\evil"] {
+        for bad in ["//evil", "https://evil", "/\\evil", "/\t/evil", "/\n/evil"] {
             assert_eq!(safe_next(Some(bad.into())), "/");
         }
         // RFC 7636 appendix B.

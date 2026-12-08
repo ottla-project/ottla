@@ -367,6 +367,26 @@ fn registry_for(s: &AppState, cluster: &str, topic: &str, key: Format, value: Fo
     Ok((ext.key.is_some() || ext.value.is_some()).then_some(ext))
 }
 
+/// How often an open live tail is asked whether it may still run.
+const TAIL_CHECK: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Resolves, with why, once a live tail has lost what let it start: the session, the role, or the
+/// configuration its cluster and masks came from.
+pub(crate) async fn lapsed(shared: crate::state::Shared, started: Arc<AppState>, uri: axum::http::Uri, headers: axum::http::HeaderMap, cluster: String, topic: String) -> String {
+    use axum::extract::FromRequestParts;
+    loop {
+        tokio::time::sleep(TAIL_CHECK).await;
+        if !Arc::ptr_eq(&shared.get(), &started) {
+            return "the configuration changed; start the tail again".into();
+        }
+        let (mut parts, ()) = axum::http::Request::new(()).into_parts();
+        (parts.uri, parts.headers) = (uri.clone(), headers.clone());
+        if !Access::from_request_parts(&mut parts, &shared).await.is_ok_and(|a| a.allowed(&cluster, Resource::Topic, Action::MessagesRead, &topic)) {
+            return "access to the topic has ended".into();
+        }
+    }
+}
+
 /// Records buffered between Kafka and a slow client; a full buffer pauses fetching.
 const MESSAGE_BUFFER: usize = 64;
 
@@ -466,8 +486,15 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
 }
 
 /// Server-sent events: `message` per record, then `done` (bounded modes) or `error`.
-/// Closing the connection stops the read.
-async fn messages(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Query(mut q): Query<MessagesQuery>) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+/// Closing the connection stops the read; a live tail also stops when the caller's access ends.
+async fn messages(
+    State(s): S,
+    State(shared): State<crate::state::Shared>,
+    a: Access,
+    sent: axum::http::request::Parts,
+    Path((c, name)): Path<(String, String)>,
+    Query(mut q): Query<MessagesQuery>,
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
     a.check(&c, Resource::Topic, Action::MessagesRead, &name)?;
     let masks = s.masks(&c, &name);
     let filter = q.filter.take().filter(|f| !f.trim().is_empty()).map(|f| Filter::compile(&f, masks.clone()));
@@ -476,6 +503,7 @@ async fn messages(State(s): S, a: Access, Path((c, name)): Path<(String, String)
     let b = s.backend(&c).await?;
     let (tx, rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     let live = (query.mode == Mode::Tailing).then(|| s.live_read(&a.user));
+    let ended = (query.mode == Mode::Tailing).then(|| lapsed(shared, s.clone(), sent.uri, sent.headers, c.clone(), name.clone()));
     tokio::spawn(async move {
         // A bad filter is user input, reported in-band: EventSource cannot read an error status body.
         let read = async {
@@ -483,7 +511,11 @@ async fn messages(State(s): S, a: Access, Path((c, name)): Path<(String, String)
             query.filter = filter.transpose()?.map(|f| f.with_decoders(query.decode.clone()).into_record_filter());
             b.messages(&name, query, tx.clone()).await.map_err(|e| e.to_string())
         };
-        if let Err(e) = read.await {
+        let outcome = match ended {
+            Some(ended) => tokio::select! { r = read => r, why = ended => Err(why) },
+            None => read.await,
+        };
+        if let Err(e) = outcome {
             let _ = tx.send(MessageEvent::Error(e)).await;
         }
     });

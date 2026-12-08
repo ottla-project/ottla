@@ -6,6 +6,7 @@ mod cli;
 mod config;
 mod error;
 mod filter;
+mod guard;
 mod ldap;
 mod masking;
 mod mcp;
@@ -76,7 +77,7 @@ async fn main() -> anyhow::Result<()> {
         }
         None => app,
     };
-    let app = app.layer(TraceLayer::new_for_http()).with_state(state);
+    let app = app.layer(axum::middleware::from_fn_with_state(state.clone(), guard::guard)).layer(TraceLayer::new_for_http()).with_state(state);
 
     let Some(tls) = tls else {
         let listener = tokio::net::TcpListener::bind(&listen).await?;

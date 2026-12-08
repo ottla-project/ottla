@@ -21,6 +21,15 @@ use crate::rbac::{Action, Resource};
 use crate::state::AppState;
 
 const COOKIE_NAME: &str = "ottla_session";
+/// Held by the browser that left for a single sign-on provider, until it comes back.
+const SSO_COOKIE: &str = "ottla_sso";
+
+/// Password checks running at once: each takes Argon2's memory and a blocking thread, and anyone may ask for one.
+const LOGINS: usize = 8;
+static CHECKING: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> = std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(LOGINS)));
+
+/// Longer names and passwords are refused unread.
+const MAX_CREDENTIAL: usize = 1024;
 
 fn argon2id() -> Argon2<'static> {
     Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::DEFAULT)
@@ -177,8 +186,39 @@ impl FormAuth {
         }
     }
 
+    /// A name the configuration gives to a password user or an API token. Roles name subjects by
+    /// name alone, so no other identity source may sign anyone in under it.
+    pub fn reserved(&self, name: &str) -> bool {
+        self.users.contains_key(name) || self.tokens.values().any(|t| t == name)
+    }
+
+    /// Ties a sign-in at a provider to the browser that starts it: the Set-Cookie value, and what to
+    /// remember of it. `cross_post`: the provider answers with a cross-site POST (SAML), which only a
+    /// `SameSite=None` cookie survives; browsers take those over HTTPS only, so without it there is no tie.
+    pub fn sso_start(&self, cross_post: bool) -> Result<Option<(String, String)>, ApiError> {
+        if cross_post && !self.secure_cookie {
+            return Ok(None);
+        }
+        let value = token().map_err(|_| ApiError::unauthorized())?;
+        let attrs = match (cross_post, self.secure_cookie) {
+            (true, _) => "SameSite=None; Secure",
+            (false, true) => "SameSite=Lax; Secure",
+            (false, false) => "SameSite=Lax",
+        };
+        Ok(Some((format!("{SSO_COOKIE}={value}; HttpOnly; {attrs}; Path=/; Max-Age=600"), token_hash(&value))))
+    }
+
+    /// Whether the browser coming back is the one that left: `want` is what [`Self::sso_start`] remembered.
+    pub fn sso_back(headers: &axum::http::HeaderMap, want: Option<&str>) -> bool {
+        want.is_none_or(|want| cookie_value(headers, SSO_COOKIE).is_some_and(|v| token_hash(v) == want))
+    }
+
     /// Starts a session; the result is the Set-Cookie value.
     pub fn sign_in(&self, user: String, groups: Vec<String>, sso: bool) -> Result<String, ApiError> {
+        if sso && self.reserved(&user) {
+            tracing::warn!("sign-in refused: {user:?} is a user or token name of the configuration");
+            return Err(ApiError::unauthorized());
+        }
         let token = token().map_err(|_| ApiError::unauthorized())?;
         self.update(|s| drop(s.insert(token_hash(&token), Session { user, expires: now() + self.ttl.as_secs(), groups, sso })));
         Ok(self.cookie(&token, self.ttl.as_secs()))
@@ -205,7 +245,7 @@ impl FormAuth {
     async fn oauth_user(&self, parts: &Parts) -> Option<(String, Vec<String>)> {
         let verifier = self.mcp_oauth.as_ref().filter(|v| v.api() || parts.uri.path() == "/mcp")?;
         let token = parts.headers.get(AUTHORIZATION)?.to_str().ok()?.strip_prefix("Bearer ")?.trim();
-        verifier.verify(token).await.inspect_err(|e| tracing::debug!("mcp oauth: token refused: {e}")).ok()
+        verifier.verify(token).await.inspect_err(|e| tracing::debug!("mcp oauth: token refused: {e}")).ok().filter(|(user, _)| !self.reserved(user))
     }
 
     fn bearer_user(&self, parts: &Parts) -> Option<String> {
@@ -231,8 +271,12 @@ pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Re
     options.open(path)?.write_all(bytes)
 }
 
+fn cookie_value<'a>(headers: &'a axum::http::HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get_all(COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|kv| kv.trim().strip_prefix(name)?.strip_prefix('='))
+}
+
 fn session_token(parts: &Parts) -> Option<&str> {
-    parts.headers.get_all(COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|kv| kv.trim().strip_prefix(COOKIE_NAME)?.strip_prefix('='))
+    cookie_value(&parts.headers, COOKIE_NAME)
 }
 
 /// Who the proxy says is calling.
@@ -356,27 +400,37 @@ pub struct Me {
 
 pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Result<Response, ApiError> {
     let Auth::Form(f) = &s.auth else { return Err(ApiError::not_found("login")) };
+    if req.username.len() > MAX_CREDENTIAL || req.password.len() > MAX_CREDENTIAL {
+        return Err(ApiError::unauthorized());
+    }
+    let Ok(checking) = CHECKING.clone().try_acquire_owned() else { return Err(ApiError::busy("too many sign-ins at once; try again in a moment")) };
     let hash = f.users.get(&req.username).unwrap_or(&f.dummy_hash).clone();
     let known = f.users.contains_key(&req.username);
     let password = req.password.clone();
-    // Argon2 is deliberately slow; keep it off the async workers.
-    let local = tokio::task::spawn_blocking(move || verify(&password, &hash)).await.unwrap_or(false) && known;
+    // Argon2 is deliberately slow; keep it off the async workers. The permit goes with the work, which outlives a caller that hangs up.
+    let check = move || {
+        let _checking = checking;
+        verify(&password, &hash)
+    };
+    let local = tokio::task::spawn_blocking(check).await.unwrap_or(false) && known;
     // The directory is asked only about users the config does not define.
-    let groups = match &f.ldap {
+    let found = match &f.ldap {
         Some(ldap) if !known => ldap.authenticate(&req.username, &req.password).await.map_err(|e| {
             tracing::warn!("ldap: {e}");
             ApiError::bad_gateway("directory: sign-in failed")
         })?,
         _ => None,
     };
-    let ok = local || groups.is_some();
+    let ok = local || found.is_some();
     s.audit.record(&req.username, "", "Session", "login", "", ok);
     if !ok {
         return Err(ApiError::unauthorized());
     }
-    let groups = f.more_groups(&req.username, groups.unwrap_or_default()).await;
-    let cookie = f.sign_in(req.username.clone(), groups, !local)?;
-    let me = Me { auth_enabled: true, user: Some(req.username), oidc: f.oidc.is_some(), saml: f.saml.is_some(), proxy: false };
+    // The directory's own spelling of the name, not what was typed: one account is one user.
+    let (user, groups) = found.unwrap_or((req.username, vec![]));
+    let groups = f.more_groups(&user, groups).await;
+    let cookie = f.sign_in(user.clone(), groups, !local)?;
+    let me = Me { auth_enabled: true, user: Some(user), oidc: f.oidc.is_some(), saml: f.saml.is_some(), proxy: false };
     Ok(([(SET_COOKIE, cookie)], Json(me)).into_response())
 }
 

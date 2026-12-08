@@ -20,6 +20,8 @@ pub struct LdapConfig {
     pub user_base: String,
     /// `{username}` is replaced. Default `(uid={username})`; `(sAMAccountName={username})` for AD.
     pub user_filter: Option<String>,
+    /// The attribute whose value is the user's name here, whatever spelling was typed. Default `uid`; `sAMAccountName` for AD.
+    pub username_attr: Option<String>,
     /// No groups are read when absent.
     pub group_base: Option<String>,
     /// `{dn}` and `{username}` are replaced.
@@ -46,9 +48,9 @@ impl LdapConfig {
         self.group_filter.as_deref().unwrap_or(default).replace("{dn}", &ldap_escape(dn)).replace("{username}", &ldap_escape(username))
     }
 
-    /// The user's groups when the password is right, `None` when the user or password is wrong,
-    /// an error when the directory cannot say.
-    pub async fn authenticate(&self, username: &str, password: &str) -> Result<Option<Vec<String>>, String> {
+    /// The user's name as the directory has it and their groups when the password is right, `None`
+    /// when the user or password is wrong, an error when the directory cannot say.
+    pub async fn authenticate(&self, username: &str, password: &str) -> Result<Option<(String, Vec<String>)>, String> {
         // An empty password would be an anonymous bind, which succeeds.
         if username.is_empty() || password.is_empty() {
             return Ok(None);
@@ -61,10 +63,15 @@ impl LdapConfig {
             None => Ok(()),
         };
         service(&mut ldap).await?;
-        let (found, _) = ldap.search(&self.user_base, Scope::Subtree, &self.user_filter(username), vec!["1.1"]).await.and_then(|r| r.success()).map_err(e)?;
+        let name_attr = self.username_attr.as_deref().unwrap_or(if self.active_directory { "sAMAccountName" } else { "uid" });
+        let (found, _) = ldap.search(&self.user_base, Scope::Subtree, &self.user_filter(username), vec![name_attr]).await.and_then(|r| r.success()).map_err(e)?;
         // Several matches would make the name ambiguous; refuse rather than pick.
         let [entry] = &found[..] else { return Ok(None) };
-        let dn = SearchEntry::construct(entry.clone()).dn;
+        let entry = SearchEntry::construct(entry.clone());
+        // Directories match names loosely (case, trailing blanks); the entry's own value is the one name.
+        let named = entry.attrs.iter().find(|(k, _)| k.eq_ignore_ascii_case(name_attr)).and_then(|(_, v)| v.first()).filter(|v| !v.is_empty());
+        let username = named.map_or(username, String::as_str);
+        let dn = entry.dn.clone();
         let bound = ldap.simple_bind(&dn, password).await.map_err(e)?;
         if bound.rc == INVALID_CREDENTIALS {
             return Ok(None);
@@ -79,7 +86,7 @@ impl LdapConfig {
             groups.sort();
         }
         let _ = ldap.unbind().await;
-        Ok(Some(groups))
+        Ok(Some((username.to_string(), groups)))
     }
 }
 

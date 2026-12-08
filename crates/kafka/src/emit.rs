@@ -15,6 +15,8 @@ const POLL: Duration = Duration::from_millis(200);
 const STALL: Duration = Duration::from_secs(5);
 /// Records per backward round when a filter is set.
 const SCAN_CHUNK: usize = 500;
+/// The most records a backward round holds at once, however long the page: a round is sorted in memory.
+const ROUND_MAX: usize = 1000;
 
 /// How long a read that just fetched `bytes` waits to stay at `rate` bytes per second.
 fn delay(rate: u64, bytes: usize) -> Duration {
@@ -146,8 +148,10 @@ impl<'a> Scan<'a> {
         let mut records = self.consumer.poll(POLL).await?;
         if let Some(t) = &self.throttle {
             t.pace(&records).await;
-            // The wait is not a stall.
-            self.progress = Instant::now();
+            // The wait is not a stall; a poll that brought nothing waited for nothing.
+            if !records.is_empty() {
+                self.progress = Instant::now();
+            }
         }
         records.retain(|r| self.ranges.get(&r.partition).is_some_and(|(from, to)| (*from..*to).contains(&r.offset)));
         if !records.is_empty() {
@@ -233,7 +237,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                         break 'scan;
                     }
                 }
-                if any && !alive(scanned).await {
+                if if any { !alive(scanned).await } else { tx.is_closed() } {
                     return Ok(());
                 }
             }
@@ -245,7 +249,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
         Mode::Backward => {
             while left > 0 && !partial {
                 // A filter may reject most of a round, so read at least a chunk at a time.
-                let want = if q.filter.is_some() { left.max(SCAN_CHUNK) } else { left };
+                let want = if q.filter.is_some() { left.max(SCAN_CHUNK) } else { left }.min(ROUND_MAX);
                 let ranges = backward_round(&cursor, &spans, want);
                 if ranges.is_empty() {
                     break;
