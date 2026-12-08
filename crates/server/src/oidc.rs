@@ -146,10 +146,15 @@ fn bad_gateway(what: &str, e: impl std::fmt::Display) -> ApiError {
     ApiError::bad_gateway(format!("identity provider: {what} failed"))
 }
 
-/// Same-site paths only, so a crafted link cannot bounce the user elsewhere.
+/// Same-site paths only, so a crafted link cannot bounce the user elsewhere; and pages of the app only: a
+/// link that signed the user in and went on to an export would run it as them, from this site.
 pub(crate) fn safe_next(next: Option<String>) -> String {
-    // Browsers drop tabs and line breaks from a URL before reading it, and take \\ for /.
-    next.filter(|n| n.starts_with('/') && !n.starts_with("//") && !n.contains('\\') && !n.chars().any(char::is_control)).unwrap_or_else(|| "/".into())
+    // Browsers drop tabs and line breaks from a URL before reading it, take \\ for /, and resolve dot segments.
+    let page = |n: &str| {
+        let path = n.split(['?', '#']).next().unwrap_or_default();
+        !crate::guard::data(path) && !path.split('/').any(|s| s.starts_with('.') || s.to_ascii_lowercase().starts_with("%2e"))
+    };
+    next.filter(|n| n.starts_with('/') && !n.starts_with("//") && !n.contains('\\') && !n.chars().any(char::is_control) && page(n)).unwrap_or_else(|| "/".into())
 }
 
 fn challenge(verifier: &str) -> String {
@@ -388,7 +393,7 @@ mod tests {
     #[test]
     fn next_stays_on_this_site_and_pkce_matches_the_rfc_vector() {
         assert_eq!(safe_next(Some("/c/a?x=1".into())), "/c/a?x=1");
-        for bad in ["//evil", "https://evil", "/\\evil", "/\t/evil", "/\n/evil"] {
+        for bad in ["//evil", "https://evil", "/\\evil", "/\t/evil", "/\n/evil", "/api/clusters/c/topics/t/messages/export", "/c/../api/x", "/%2E%2e/api/x", "/metrics?x", "/mcp"] {
             assert_eq!(safe_next(Some(bad.into())), "/");
         }
         // RFC 7636 appendix B.

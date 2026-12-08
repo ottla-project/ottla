@@ -1,5 +1,5 @@
 import { useLocation } from '@solidjs/router';
-import { BASE } from '../base';
+import { BASE, strip } from '../base';
 import { createMemo, createSignal, Loading, Show } from 'solid-js';
 import { get, type Me, post } from '../api';
 
@@ -22,7 +22,10 @@ export function Login() {
       // and drop tabs and line breaks, so the URL is resolved before it is believed.
       const next = new URLSearchParams(loc.search).get('next') ?? '/';
       const plain = next.startsWith('/') && !next.startsWith('//') && !/[\\\x00-\x1f\x7f]/.test(next);
-      location.assign(BASE + (plain && new URL(next, location.origin).origin === location.origin ? next : '/'));
+      // And a page of the app only: a link that signed the user in and went on to an export would run it as them.
+      const to = new URL(BASE + next, location.origin);
+      const page = !/^\/(api\/|mcp$|metrics$)/.test(strip(to.pathname));
+      location.assign(BASE + (plain && page && to.origin === location.origin ? next : '/'));
     } catch {
       setError('Wrong username or password.');
       setBusy(false);

@@ -297,9 +297,9 @@ impl FormAuth {
 
     fn cookie(&self, value: &str, max_age: u64) -> String {
         let secure = if self.secure_cookie { "; Secure" } else { "" };
-        // Lax with single sign-on: the provider's redirect back is a cross-site navigation that must carry the cookie on.
-        let same_site = if self.oidc.is_some() || self.saml.is_some() { "Lax" } else { "Strict" };
-        format!("{COOKIE_NAME}={value}; HttpOnly; SameSite={same_site}; Path=/; Max-Age={max_age}{secure}")
+        // Strict with single sign-on too: the provider's redirect back lands on a page of the app, which needs no
+        // cookie, and what the page then asks for is from this site. So no other site's link is followed as the user.
+        format!("{COOKIE_NAME}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}")
     }
 }
 

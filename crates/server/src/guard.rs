@@ -26,6 +26,11 @@ fn loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+/// Whether a path, as under the base path, answers with data and not with a page of the app.
+pub(crate) fn data(path: &str) -> bool {
+    path.starts_with("/api/") || path == "/mcp" || path == "/metrics"
+}
+
 /// Why a request is refused, if it is. `hosts`: the names answered to, when configured. `local_only`: no sign-in, on a loopback address.
 fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, hosts: &[String], local_only: bool) -> Option<&'static str> {
     let text = |name: &str| h.get(name).and_then(|v| v.to_str().ok());
@@ -44,8 +49,8 @@ fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, 
     }
     // A read that a page of another site sends a browser to would tell that page, by whether a file or an
     // error comes back, what the user may see. Pages and sign-in may be linked to from anywhere.
-    let data = path.starts_with("/api/") && !["/api/auth/oidc/", "/api/auth/saml/"].iter().any(|p| path.starts_with(p)) || path == "/mcp" || path == "/metrics";
-    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) && !(data && text("sec-fetch-site").is_some()) {
+    let sign_in = ["/api/auth/oidc/", "/api/auth/saml/"].iter().any(|p| path.starts_with(p));
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) && !(data(path) && !sign_in && text("sec-fetch-site").is_some()) {
         return None;
     }
     // The browser's own word comes first; a proxy may have rewritten Host.
