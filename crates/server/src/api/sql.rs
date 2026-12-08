@@ -35,8 +35,9 @@ const COLLECT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Queries running at once; the others wait.
 static RUNNING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
-/// The most an answer weighs, in bytes of its values; rows past it are cut like rows past [`MAX_ROWS`].
+/// The most an answer weighs, in bytes of its values as JSON; rows past it are cut like rows past [`MAX_ROWS`].
 const MAX_ANSWER: usize = 16 << 20;
+const MAX_NAMES: usize = 64 << 10;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "SqlBody")]
@@ -78,20 +79,23 @@ pub fn worker() -> anyhow::Result<()> {
 
 /// Runs [`worker`] and ends it with the caller, or when it outlives the deadline.
 async fn isolated(sql: &str, rows: Vec<Row>) -> Result<Table, String> {
-    use tokio::io::AsyncWriteExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let e = |e: std::io::Error| format!("the query could not be run: {e}");
     let input = serde_json::to_vec(&(sql, rows)).map_err(|e| e.to_string())?;
     let mut run = tokio::process::Command::new(std::env::current_exe().map_err(e)?);
     run.arg("sql-worker").env_clear().stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
     let mut child = run.spawn().map_err(e)?;
-    let mut stdin = child.stdin.take().ok_or("the query could not be run")?;
+    let (mut stdin, mut stdout) = child.stdin.take().zip(child.stdout.take()).ok_or("the query could not be run")?;
     let answer = async {
         stdin.write_all(&input).await?;
         drop(stdin);
-        child.wait_with_output().await
+        // No more is read than an answer can be; a worker that writes on ends with this call.
+        let mut out = vec![];
+        (&mut stdout).take(2 * MAX_ANSWER as u64).read_to_end(&mut out).await?;
+        Ok(out)
     };
     let out = tokio::time::timeout(DEADLINE + GRACE, answer).await.map_err(|_| format!("the query ran over {DEADLINE:?}"))?.map_err(e)?;
-    serde_json::from_slice(&out.stdout).unwrap_or_else(|_| Err("the query ran out of memory or was stopped".into()))
+    serde_json::from_slice(&out).unwrap_or_else(|_| Err("the query ran out of memory or was stopped".into()))
 }
 
 fn query(messages: &[Row], sql: &str) -> Result<Table, String> {
@@ -122,18 +126,12 @@ fn query(messages: &[Row], sql: &str) -> Result<Table, String> {
         return Err(DENIED.into());
     }
     let columns: Vec<String> = stmt.column_names().map(String::from).collect();
+    if columns.iter().map(String::len).sum::<usize>() > MAX_NAMES {
+        return Err(format!("the column names are over {} KiB together", MAX_NAMES >> 10));
+    }
     let mut found = stmt.query([]).map_err(e)?;
     let (mut rows, mut cut, mut weight) = (vec![], false, 0);
     while let Some(row) = found.next().map_err(e)? {
-        let size = |i| match row.get_ref(i) {
-            Ok(ValueRef::Text(t)) => t.len(),
-            _ => 8,
-        };
-        weight += (0..columns.len()).map(size).sum::<usize>();
-        if rows.len() == MAX_ROWS || weight > MAX_ANSWER {
-            cut = true;
-            break;
-        }
         let cell = |i| match row.get_ref(i) {
             Ok(ValueRef::Integer(n)) => n.into(),
             Ok(ValueRef::Real(f)) => f.into(),
@@ -141,7 +139,14 @@ fn query(messages: &[Row], sql: &str) -> Result<Table, String> {
             Ok(ValueRef::Blob(b)) => format!("<{} bytes>", b.len()).into(),
             _ => Value::Null,
         };
-        rows.push((0..columns.len()).map(cell).collect());
+        let row: Vec<Value> = (0..columns.len()).map(cell).collect();
+        // As it is sent: a control character takes six bytes there.
+        weight += row.iter().map(|v| v.to_string().len()).sum::<usize>();
+        if rows.len() == MAX_ROWS || weight > MAX_ANSWER {
+            cut = true;
+            break;
+        }
+        rows.push(row);
     }
     Ok((columns, rows, cut))
 }
@@ -205,6 +210,9 @@ mod tests {
         let (_, rows, cut) = query(&as_rows(&messages), "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100) SELECT printf('%.*c', 1000000, 'x') FROM c").unwrap();
         assert!(cut && rows.len() == MAX_ANSWER / 1_000_000);
         assert!(query(&as_rows(&messages), "SELECT printf('%.*c', 5000000, 'x')").is_err());
+        let (_, rows, cut) = query(&as_rows(&messages), "SELECT replace(printf('%.*c', 1600000, 'x'), 'x', char(1)) UNION ALL SELECT replace(printf('%.*c', 1600001, 'x'), 'x', char(1))").unwrap();
+        assert!(cut && rows.len() == 1);
+        assert!(query(&as_rows(&messages), &format!("SELECT 1 AS {}", "n".repeat(MAX_NAMES + 1))).is_err());
         // A sort of more than memory holds fails; it does not go to disk.
         assert!(
             query(&as_rows(&messages), "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM (SELECT x, randomblob(200000) b FROM c ORDER BY b)")
