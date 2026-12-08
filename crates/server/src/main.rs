@@ -83,13 +83,13 @@ async fn main() -> anyhow::Result<()> {
     let Some(tls) = tls else {
         let listener = tokio::net::TcpListener::bind(&listen).await?;
         tracing::info!("listening on http://{listen}");
-        axum::serve(listener, app).await?;
+        axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
         return Ok(());
     };
     use anyhow::Context;
     let addr = tokio::net::lookup_host(&listen).await?.next().with_context(|| format!("listen = {listen:?} names no address"))?;
     let pem = axum_server::tls_rustls::RustlsConfig::from_pem_file(&tls.cert, &tls.key).await.with_context(|| format!("[tls]: cannot load {} and {}", tls.cert, tls.key))?;
     tracing::info!("listening on https://{listen}");
-    axum_server::bind_rustls(addr, pem).serve(app.into_make_service()).await?;
+    axum_server::bind_rustls(addr, pem).serve(app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
     Ok(())
 }

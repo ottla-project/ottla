@@ -27,6 +27,43 @@ const SSO_COOKIE: &str = "ottla_sso";
 /// Password checks running at once: each takes Argon2's memory and a blocking thread, and anyone may ask for one.
 const LOGINS: usize = 8;
 static CHECKING: std::sync::LazyLock<Arc<tokio::sync::Semaphore>> = std::sync::LazyLock::new(|| Arc::new(tokio::sync::Semaphore::new(LOGINS)));
+/// Of those, how many one address may hold, so that one caller cannot keep everyone else waiting.
+const LOGINS_EACH: usize = 4;
+static PEERS: std::sync::LazyLock<Mutex<HashMap<std::net::IpAddr, Arc<tokio::sync::Semaphore>>>> = std::sync::LazyLock::new(Mutex::default);
+
+/// The address a request came from, when the listener says.
+pub struct Peer(Option<std::net::IpAddr>);
+
+impl<S: Send + Sync> FromRequestParts<S> for Peer {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self(parts.extensions.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip())))
+    }
+}
+
+type Turn = (Option<tokio::sync::OwnedSemaphorePermit>, tokio::sync::OwnedSemaphorePermit);
+
+/// A turn at checking a password, here or at the directory. A short wait for one, so a burst of sign-ins is
+/// slow for the others and not refused.
+async fn turn(peer: Option<std::net::IpAddr>) -> Result<Turn, ApiError> {
+    let each = peer.map(|ip| {
+        let mut peers = PEERS.lock().unwrap_or_else(|e| e.into_inner());
+        if peers.len() > 10_000 {
+            // A permit holds its semaphore, so those in use stay.
+            peers.retain(|_, s| Arc::strong_count(s) > 1);
+        }
+        peers.entry(ip).or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(LOGINS_EACH))).clone()
+    });
+    let wait = async {
+        let own = match each {
+            Some(s) => Some(s.acquire_owned().await.ok()?),
+            None => None,
+        };
+        Some((own, CHECKING.clone().acquire_owned().await.ok()?))
+    };
+    tokio::time::timeout(Duration::from_secs(10), wait).await.ok().flatten().ok_or_else(|| ApiError::busy("too many sign-ins at once; try again in a moment"))
+}
 
 /// Longer names and passwords are refused unread.
 const MAX_CREDENTIAL: usize = 1024;
@@ -400,15 +437,12 @@ pub struct Me {
     proxy: bool,
 }
 
-pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Result<Response, ApiError> {
+pub async fn login(State(s): State<Arc<AppState>>, peer: Peer, Json(req): Json<Login>) -> Result<Response, ApiError> {
     let Auth::Form(f) = &s.auth else { return Err(ApiError::not_found("login")) };
     if req.username.len() > MAX_CREDENTIAL || req.password.len() > MAX_CREDENTIAL {
         return Err(ApiError::unauthorized());
     }
-    // A short wait for a turn, so a burst of sign-ins is slow for the others and not refused.
-    let Ok(Ok(checking)) = tokio::time::timeout(Duration::from_secs(10), CHECKING.clone().acquire_owned()).await else {
-        return Err(ApiError::busy("too many sign-ins at once; try again in a moment"));
-    };
+    let checking = turn(peer.0).await?;
     let hash = f.users.get(&req.username).unwrap_or(&f.dummy_hash).clone();
     let known = f.users.contains_key(&req.username);
     let password = req.password.clone();
@@ -420,10 +454,13 @@ pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Re
     let local = tokio::task::spawn_blocking(check).await.unwrap_or(false) && known;
     // The directory is asked only about users the config does not define.
     let found = match &f.ldap {
-        Some(ldap) if !known => ldap.authenticate(&req.username, &req.password).await.map_err(|e| {
-            tracing::warn!("ldap: {e}");
-            ApiError::bad_gateway("directory: sign-in failed")
-        })?,
+        Some(ldap) if !known => {
+            let _turn = turn(peer.0).await?;
+            ldap.authenticate(&req.username, &req.password).await.map_err(|e| {
+                tracing::warn!("ldap: {e}");
+                ApiError::bad_gateway("directory: sign-in failed")
+            })?
+        }
         _ => None,
     };
     let ok = local || found.is_some();
@@ -462,6 +499,17 @@ mod tests {
 
     fn other(alg: Algorithm) -> String {
         Argon2::new(alg, Version::V0x13, Params::DEFAULT).hash_password(b"pw").unwrap().to_string()
+    }
+
+    #[tokio::test]
+    async fn one_address_cannot_take_every_turn() {
+        let ip = |n: u8| Some(std::net::IpAddr::from([10, 0, 0, n]));
+        let mut held = vec![];
+        for _ in 0..LOGINS_EACH {
+            held.push(turn(ip(1)).await.unwrap());
+        }
+        let fifth = tokio::time::timeout(Duration::from_millis(50), turn(ip(1))).await;
+        assert!(fifth.is_err() && turn(ip(2)).await.is_ok());
     }
 
     #[test]
