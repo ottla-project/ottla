@@ -60,20 +60,28 @@ pub struct Registered {
     id: u32,
 }
 
+/// A schema's references are fetched for it, so the caller has to be able to see each.
+fn refers(a: &Access, c: &str, schema: &NewSchema) -> Result<(), ApiError> {
+    schema.references.iter().try_for_each(|r| a.check(c, Resource::Schema, Action::View, &r.subject))
+}
+
 /// A new subject, or a new version of an existing one.
 pub async fn register(State(s): S, a: Access, Path((c, subject)): Path<(String, String)>, Json(schema): Json<NewSchema>) -> R<Registered> {
     a.check(&c, Resource::Schema, Action::Edit, &subject)?;
+    refers(&a, &c, &schema)?;
     Ok(Json(Registered { id: s.registry(&c)?.client.register(&subject, &schema).await? }))
 }
 
 pub async fn check(State(s): S, a: Access, Path((c, subject)): Path<(String, String)>, Json(schema): Json<NewSchema>) -> R<Compatibility> {
     a.check(&c, Resource::Schema, Action::View, &subject)?;
+    refers(&a, &c, &schema)?;
     Ok(Json(s.registry(&c)?.client.check(&subject, &schema).await?))
 }
 
 /// Whether the server's own parser takes the schema, which is what reading with it needs.
 pub async fn parse(State(s): S, a: Access, Path(c): Path<String>, Json(schema): Json<NewSchema>) -> R<Verdict> {
     a.cluster(&c)?;
+    refers(&a, &c, &schema)?;
     Ok(Json(Verdict { error: s.registry(&c)?.parse(&schema).await.err() }))
 }
 
