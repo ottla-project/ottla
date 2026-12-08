@@ -2,6 +2,8 @@ listen = "127.0.0.1:8080"
 # base_path = "/ottla"     # serve everything under this path, for a proxy that forwards it unchanged; restart to change
 # [tls] below turns this into https://.
 # max_live_reads = 5       # live tails one user may hold open at once; default no limit
+# allowed_hosts = ["ottla.example.com"]   # the names this server answers to (globs). Without sign-in on a loopback
+#                                         # address it answers to localhost only; set this behind a proxy or in a container
 # dynamic_config = true   # the Settings page may edit this file and apply it without a restart.
 #                         # Needs [auth]; for whoever may edit application_config on every cluster
 
@@ -53,7 +55,7 @@ bootstrap = "localhost:9092"
 # port = 7071                       # on each broker's advertised host
 # path = "/metrics"
 # tls = false                       # true = https; username/password = basic auth
-# hosts = ["*.kafka.internal"]      # broker hosts to scrape. Without it, a password only goes to bootstrap hosts and names under their domain
+# hosts = ["*.kafka.internal"]      # broker hosts to scrape. Without it, a password only goes to the bootstrap hosts
 #
 # Graphs from a Prometheus server, on the Metrics page; each query is run as a range query.
 # [clusters.prometheus]

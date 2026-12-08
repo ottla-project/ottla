@@ -29,6 +29,7 @@ use tower_http::trace::TraceLayer;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    ottla_serde::limit_avro();
     match cli::Cli::parse().command {
         None | Some(cli::Command::Serve) => {}
         Some(cli::Command::HashPassword) => {

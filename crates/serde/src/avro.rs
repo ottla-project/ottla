@@ -8,6 +8,12 @@ const MAX_WEIGHT: usize = 64 << 20;
 /// What one datum may allocate while it is read.
 const MAX_DATUM: usize = 32 << 20;
 
+/// The library's own bound on what one datum may allocate. Process-wide, and the first to set it wins, so
+/// a server calls this as it starts; its default is half a gibibyte.
+pub fn limit() {
+    apache_avro::util::max_allocation_bytes(MAX_DATUM);
+}
+
 /// Roughly the memory a value holds.
 fn weight(v: &Json) -> usize {
     24 + match v {
@@ -20,8 +26,7 @@ fn weight(v: &Json) -> usize {
 
 /// An Avro object container: the schema travels in the bytes. One record is shown as is, several as an array.
 pub fn decode_container(b: &[u8]) -> Option<Json> {
-    // The library's own bound, process-wide and set once; its default is half a gibibyte.
-    apache_avro::util::max_allocation_bytes(MAX_DATUM);
+    limit();
     let (mut rows, mut total) = (vec![], 0);
     for v in Reader::new(b).ok()? {
         let row = Json::try_from(v.ok()?).ok()?;

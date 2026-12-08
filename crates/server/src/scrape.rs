@@ -25,7 +25,7 @@ pub struct ScrapeConfig {
     pub username: Option<String>,
     pub password: Option<String>,
     /// Globs of the broker hosts to scrape. Brokers say themselves where they are, so with a password
-    /// set and this left out, only hosts named in `bootstrap` or under its domain are sent it.
+    /// set and this left out, only the hosts of `bootstrap` are sent it.
     #[serde(default)]
     pub hosts: Vec<String>,
 }
@@ -191,14 +191,12 @@ fn host_of(authority: &str) -> &str {
     a.strip_prefix('[').and_then(|v6| v6.split(']').next()).unwrap_or_else(|| a.rsplit_once(':').map_or(a, |(h, _)| h))
 }
 
-/// Whether a broker's host is one the operator named: by `hosts`, or else by `bootstrap`, as one of its
-/// hosts or a name under the same domain.
+/// Whether a broker's host is one the operator named: by `hosts`, or else as a host of `bootstrap`.
 fn named_host(cfg: &ScrapeConfig, bootstrap: &str, host: &str) -> bool {
     if !cfg.hosts.is_empty() {
         return cfg.hosts.iter().any(|g| crate::rbac::glob(g, host));
     }
-    let domain = |h: &str| h.split_once('.').map(|(_, d)| d.to_ascii_lowercase()).filter(|d| d.contains('.') && h.parse::<std::net::IpAddr>().is_err());
-    bootstrap.split(',').map(host_of).any(|b| b.eq_ignore_ascii_case(host) || domain(b).is_some_and(|d| Some(d) == domain(host)))
+    bootstrap.split(',').map(host_of).any(|b| b.eq_ignore_ascii_case(host))
 }
 
 async fn fetch(client: &reqwest::Client, cfg: &ScrapeConfig, bootstrap: &str, host: &str) -> Result<String, String> {
@@ -215,7 +213,7 @@ async fn fetch(client: &reqwest::Client, cfg: &ScrapeConfig, bootstrap: &str, ho
     let mut req = client.get(&url);
     match &cfg.username {
         Some(user) if named => req = req.basic_auth(user, cfg.password.as_ref()),
-        Some(_) => return Err(format!("{host} is not a bootstrap host or under its domain, so it is not sent the password; name it in metrics.hosts")),
+        Some(_) => return Err(format!("{host} is not a bootstrap host, so it is not sent the password; name it in metrics.hosts")),
         None => {}
     }
     let mut res = req.send().await.map_err(|e| format!("{url}: {e}"))?;
@@ -289,7 +287,8 @@ mod tests {
             hosts: hosts.iter().map(|h| h.to_string()).collect(),
         };
         let boot = "b1.kafka.example.com:9092, 10.0.0.5:9092,broker:9092";
-        for (host, want) in [("b1.kafka.example.com", true), ("b7.kafka.example.com", true), ("10.0.0.5", true), ("broker", true), ("evil.example.com", false), ("10.0.0.6", false), ("broker2", false)]
+        for (host, want) in
+            [("b1.kafka.example.com", true), ("b7.kafka.example.com", false), ("10.0.0.5", true), ("broker", true), ("evil.example.com", false), ("10.0.0.6", false), ("broker2", false)]
         {
             assert_eq!(named_host(&cfg(&[]), boot, host), want, "{host}");
         }

@@ -101,7 +101,7 @@ impl Registry {
         let this = self.clone();
         Arc::new(move |b: &[u8], _key: Option<&[u8]>| {
             let (id, glue) = match this.client.as_glue() {
-                Some(g) => (g.number(&ottla_integr::glue::split(b)?.0)?, true),
+                Some(g) => (g.number(&ottla_integr::glue::split(b)?.0), true),
                 None => (registry::split(b)?.0, false),
             };
             let parsed = match this.cached(id) {

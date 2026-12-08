@@ -119,6 +119,7 @@ impl Drop for LiveRead {
 
 pub struct AppState {
     pub listen: String,
+    pub allowed_hosts: Vec<String>,
     /// Empty at the root; otherwise `/prefix`.
     pub base_path: String,
     pub dynamic_config: bool,
@@ -168,6 +169,7 @@ impl AppState {
             .collect();
         Ok(Self {
             listen: cfg.listen,
+            allowed_hosts: cfg.allowed_hosts,
             base_path: cfg.base_path.unwrap_or_default(),
             dynamic_config: cfg.dynamic_config,
             clusters,

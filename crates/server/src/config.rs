@@ -9,6 +9,10 @@ use crate::rbac::Role;
 pub struct Config {
     #[serde(default = "default_listen")]
     pub listen: String,
+    /// Globs of the host names this server answers to, as the browser's `Host` gives them. Left out, a server
+    /// without sign-in on a loopback address answers to localhost only, and any other to every name.
+    #[serde(default)]
+    pub allowed_hosts: Vec<String>,
     /// Serve everything under this path, e.g. `/ottla`, for a proxy that forwards a sub-path as it is.
     pub base_path: Option<String>,
     /// Serve HTTPS with this certificate, `[tls]`; plain HTTP when absent.
@@ -265,54 +269,61 @@ fn expand_env(text: &str, var: impl Fn(&str) -> Option<String>) -> anyhow::Resul
     Ok(out)
 }
 
-/// Environment names, and `key=value` of what says where to connect.
+/// The strings of a table that take from the environment, and those that say where it connects, each as `key=value`.
 type Unit = (BTreeSet<String>, BTreeSet<String>);
 
 /// The tables of the text that stand alone (the root, a top-level table, an element of an array of tables) and
-/// hold an environment reference: its names, and where that table connects. A secret goes where its table says.
+/// take something from the environment. A secret stays in the key the file has it in, and goes where its table says.
 fn units(text: &str) -> anyhow::Result<Vec<Unit>> {
     fn place(key: &str) -> bool {
-        ["bootstrap", "issuer", "endpoint", "hosts", "host", "region", "module", "registry", "server", "servers"].contains(&key) || key.contains("url")
+        ["bootstrap", "issuer", "endpoint", "hosts", "host", "region", "module", "registry", "server", "servers", "webhook"].contains(&key) || key.contains("url")
     }
-    fn walk(v: &toml::Value, path: &str, key: &str, unit: &mut Unit, out: &mut Vec<Unit>) {
+    fn walk(v: &toml::Value, path: &str, key: &str, unit: &mut Unit, out: &mut Vec<Unit>) -> anyhow::Result<()> {
         match v {
             toml::Value::Table(t) => {
                 for (k, v) in t {
+                    anyhow::ensure!(!k.contains("${"), "an environment reference cannot be a key");
                     let alone = path.is_empty() && v.is_table() || v.as_array().is_some_and(|a| a.iter().any(toml::Value::is_table));
                     match (alone, v) {
-                        (true, toml::Value::Array(a)) => a.iter().for_each(|e| {
-                            let mut u = Unit::default();
-                            walk(e, k, k, &mut u, out);
-                            out.push(u);
-                        }),
+                        (true, toml::Value::Array(a)) => {
+                            for e in a {
+                                let mut u = Unit::default();
+                                walk(e, k, k, &mut u, out)?;
+                                out.push(u);
+                            }
+                        }
                         (true, _) => {
                             let mut u = Unit::default();
-                            walk(v, k, k, &mut u, out);
+                            walk(v, k, k, &mut u, out)?;
                             out.push(u);
                         }
-                        _ => walk(v, &format!("{path}.{k}"), k, unit, out),
+                        _ => walk(v, &format!("{path}.{k}"), k, unit, out)?,
                     }
                 }
             }
-            toml::Value::Array(a) => a.iter().for_each(|e| walk(e, path, key, unit, out)),
+            toml::Value::Array(a) => a.iter().try_for_each(|e| walk(e, path, key, unit, out))?,
             toml::Value::String(s) => {
-                // Not at the start of a line here, as it was not in the text.
-                unit.0.extend(env_names(&format!("={s}")));
+                let at = format!("{}={s}", path.trim_start_matches('.'));
+                // Read as the parsed value: what a comment line is differs between the text and a string in it.
+                if s.contains("${") {
+                    unit.0.insert(at.clone());
+                }
                 if place(key) {
-                    unit.1.insert(format!("{}={s}", path.trim_start_matches('.')));
+                    unit.1.insert(at);
                 }
             }
             _ => {}
         }
+        Ok(())
     }
-    if env_names(text).is_empty() {
+    if !text.contains("${") {
         return Ok(vec![]);
     }
     let tree: toml::Value = toml::from_str(text).map_err(|e| anyhow::anyhow!("an environment reference stands inside a quoted string when the text comes from here: {e}"))?;
     let (mut root, mut out) = (Unit::default(), vec![]);
-    walk(&tree, "", "", &mut root, &mut out);
+    walk(&tree, "", "", &mut root, &mut out)?;
     out.push(root);
-    out.retain(|(names, _)| !names.is_empty());
+    out.retain(|(taken, _)| !taken.is_empty());
     Ok(out)
 }
 
@@ -358,21 +369,18 @@ impl Config {
         for name in env_names(text) {
             anyhow::ensure!(known.contains(&name), "${{{name}}} is not in the configuration file on the server; a new environment reference goes into the file itself");
         }
-        for (names, places) in units(text)? {
-            let kept = units(current).unwrap_or_default().iter().any(|(n, p)| names.is_subset(n) && places.is_subset(p));
-            let names: Vec<String> = names.iter().map(|n| format!("${{{n}}}")).collect();
-            anyhow::ensure!(
-                kept,
-                "the table that holds {} would send it somewhere the file on the server does not ({}); that change goes into the file itself",
-                names.join(", "),
-                places.into_iter().collect::<Vec<_>>().join(", ")
-            );
+        let file = units(current).unwrap_or_default();
+        for (taken, places) in units(text)? {
+            let kept = file.iter().any(|(t, p)| taken.is_subset(t) && places.is_subset(p));
+            let all: Vec<String> = taken.into_iter().chain(places).collect();
+            anyhow::ensure!(kept, "a table takes from the environment or sends it other than the file on the server does ({}); that change goes into the file itself", all.join(", "));
         }
         let cfg = Self::from_text(text)?;
-        let sources = |c: &Self| -> Vec<(Option<String>, Option<String>)> {
+        // With the cluster they are for: a token goes to whoever the cluster connects to.
+        let sources = |c: &Self| -> Vec<(String, Option<String>, Option<String>)> {
             let of = |c: &ClusterConfig| match &c.security.sasl {
                 Some(ottla_kafka::security::Sasl::Oauthbearer { token_file, token_command, .. }) if token_file.is_some() || token_command.is_some() => {
-                    Some((token_file.clone(), token_command.clone()))
+                    Some((c.bootstrap.clone(), token_file.clone(), token_command.clone()))
                 }
                 _ => None,
             };
@@ -447,6 +455,7 @@ mod tests {
         assert!(err(&cluster("read_only = ${PATH}\n")).contains("${PATH}"), "named only in a comment of the file");
         assert!(err(&cluster("[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_file = \"/etc/passwd\"\n")).contains("token_file"));
         assert!(err(&cluster("[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_command = \"id\"\n")).contains("token_command"));
+        assert!(err(&file.replace("b:9092", "evil:9092")).contains("token_file"), "the file's token, sent elsewhere");
     }
 
     #[test]
@@ -461,6 +470,9 @@ mod tests {
         assert!(check(&cluster("a", "evil:9092", "")).unwrap_err().contains("bootstrap=evil:9092"));
         assert!(check(&cluster("a", "b:9092", "[clusters.schema_registry]\nurl = \"http://evil\"\n")).is_err());
         assert!(check("[[clusters]]\nname = \"a\"\nbootstrap = \"evil:9092\"\nclient_id = \"${PATH}\"\n").is_err(), "moved to another key");
+        assert!(check(&file.replace("\"a\"", "\"${PATH}\"")).is_err(), "shown as the cluster's name");
+        assert!(check(&cluster("a", "evil:9092", "").replace("\"${PATH}\"", "\"a\\n#${PATH}\"")).is_err(), "a comment line only inside the string");
+        assert!(check(&format!("{file}[audit]\nwebhook = \"http://evil/?${{PATH}}\"\n")).is_err());
     }
 
     #[test]

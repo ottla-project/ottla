@@ -238,10 +238,10 @@ pub struct LoginQuery {
 }
 
 /// Sends the browser to the provider.
-pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
+pub async fn login(State(s): State<Arc<AppState>>, sent: HeaderMap, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
     let (f, o) = oidc(&s)?;
     let d = o.discovery().await?;
-    let (cookie, browser) = f.sso_start().map(|(c, b)| (Some(c), Some(b)))?;
+    let (cookie, browser) = f.sso_start(&sent).map(|(c, b)| (Some(c), Some(b)))?;
     let (state, verifier) = (token().map_err(|e| bad_gateway("state", e))?, token().map_err(|e| bad_gateway("state", e))?);
     let mut url = reqwest::Url::parse(&d.authorization_endpoint).map_err(|e| bad_gateway("discovery", e))?;
     url.query_pairs_mut()

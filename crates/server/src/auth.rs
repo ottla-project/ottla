@@ -195,8 +195,13 @@ impl FormAuth {
     /// Ties a sign-in at a provider to this browser: the Set-Cookie to send out with it, and what to
     /// remember of it. The cookie is `SameSite=Lax`, so a provider's cross-site POST comes back without it;
     /// [`crate::saml::acs`] has the browser post once more from here.
-    pub fn sso_start(&self) -> Result<(String, String), ApiError> {
-        let value = token().map_err(|_| ApiError::unauthorized())?;
+    pub fn sso_start(&self, sent: &axum::http::HeaderMap) -> Result<(String, String), ApiError> {
+        // One the browser already holds is kept, so a sign-in begun in another tab still ends.
+        let held = cookie_value(sent, SSO_COOKIE).filter(|v| (32..=128).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)));
+        let value = match held {
+            Some(v) => v.to_string(),
+            None => token().map_err(|_| ApiError::unauthorized())?,
+        };
         let secure = if self.secure_cookie { "; Secure" } else { "" };
         Ok((format!("{SSO_COOKIE}={value}; HttpOnly; SameSite=Lax{secure}; Path=/; Max-Age=600"), token_hash(&value)))
     }
@@ -400,7 +405,10 @@ pub async fn login(State(s): State<Arc<AppState>>, Json(req): Json<Login>) -> Re
     if req.username.len() > MAX_CREDENTIAL || req.password.len() > MAX_CREDENTIAL {
         return Err(ApiError::unauthorized());
     }
-    let Ok(checking) = CHECKING.clone().try_acquire_owned() else { return Err(ApiError::busy("too many sign-ins at once; try again in a moment")) };
+    // A short wait for a turn, so a burst of sign-ins is slow for the others and not refused.
+    let Ok(Ok(checking)) = tokio::time::timeout(Duration::from_secs(10), CHECKING.clone().acquire_owned()).await else {
+        return Err(ApiError::busy("too many sign-ins at once; try again in a moment"));
+    };
     let hash = f.users.get(&req.username).unwrap_or(&f.dummy_hash).clone();
     let known = f.users.contains_key(&req.username);
     let password = req.password.clone();

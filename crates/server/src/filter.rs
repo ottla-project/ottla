@@ -29,6 +29,10 @@ const MAX_SOURCE: usize = 4096;
 
 /// The `+` signs of a filter, outside its string literals.
 fn additions(source: &str) -> u32 {
+    // Raw and triple-quoted strings and comments end where this would not look: every sign counts then.
+    if ["r\"", "r'", "R\"", "R'", "\"\"\"", "'''", "//"].iter().any(|w| source.contains(w)) {
+        return source.matches('+').count() as u32;
+    }
     let (mut n, mut quote, mut chars) = (0, None, source.chars());
     while let Some(c) = chars.next() {
         match (quote, c) {
@@ -188,6 +192,9 @@ mod tests {
     fn additions_cannot_build_a_huge_value() {
         assert_eq!(additions(r#"value.a + 1 > 2 && key.matches('[0-9]+') && "a\"+" != 'b'"#), 1);
         assert!(matches("value.a + value.b == 3", None, Some(r#"{"a":1,"b":2}"#)));
+        for hidden in [r#"r"\" == "" || x + x"#, r#"""" " """ != "" && x + x"#, "// \"\n x + x"] {
+            assert_eq!(additions(hidden), 1, "{hidden}");
+        }
         // Sixteen doublings of sixteen bytes would be a megabyte; twenty-eight, four gigabytes.
         for k in [16, 28] {
             let source = format!("['aaaaaaaaaaaaaaaa']{}.all(s, s.size() > 0)", ".map(x, x + x)".repeat(k));

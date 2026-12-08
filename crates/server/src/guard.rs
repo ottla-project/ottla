@@ -24,12 +24,16 @@ fn loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Why a request is refused, if it is. `local_only`: no sign-in, on a loopback address.
-fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, local_only: bool) -> Option<&'static str> {
+/// Why a request is refused, if it is. `hosts`: the names answered to, when configured. `local_only`: no sign-in, on a loopback address.
+fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, hosts: &[String], local_only: bool) -> Option<&'static str> {
     let text = |name: &str| h.get(name).and_then(|v| v.to_str().ok());
     let authority = text(HOST.as_str()).or(authority);
     // A name made to resolve here (DNS rebinding) would otherwise reach everything.
-    if local_only && !authority.is_some_and(|a| loopback(host(a))) {
+    if !hosts.is_empty() {
+        if !authority.is_some_and(|a| hosts.iter().any(|g| crate::rbac::glob(&g.to_ascii_lowercase(), &host(a).to_ascii_lowercase()))) {
+            return Some("this server does not answer to that host name; see allowed_hosts");
+        }
+    } else if local_only && !authority.is_some_and(|a| loopback(host(a))) {
         return Some("without sign-in this server answers to localhost only");
     }
     // The identity provider posts the SAML answer from its own site.
@@ -52,7 +56,7 @@ fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, 
 pub async fn guard(State(shared): State<Shared>, req: Request, next: Next) -> Response {
     let state = shared.get();
     let local_only = matches!(state.auth, Auth::Disabled) && loopback(host(&state.listen));
-    let mut res = match refused(req.method(), req.uri().path(), req.uri().authority().map(|a| a.as_str()), req.headers(), local_only) {
+    let mut res = match refused(req.method(), req.uri().path(), req.uri().authority().map(|a| a.as_str()), req.headers(), &state.allowed_hosts, local_only) {
         Some(why) => ApiError::denied(why).into_response(),
         None => next.run(req).await,
     };
@@ -69,7 +73,18 @@ mod tests {
 
     fn ask(method: Method, path: &str, headers: &[(&'static str, &'static str)], local_only: bool) -> bool {
         let h: HeaderMap = headers.iter().map(|(k, v)| (axum::http::HeaderName::from_static(k), HeaderValue::from_static(v))).collect();
-        refused(&method, path, None, &h, local_only).is_none()
+        refused(&method, path, None, &h, &[], local_only).is_none()
+    }
+
+    #[test]
+    fn answers_only_to_the_names_it_was_given() {
+        let ask = |name: &'static str, local_only| {
+            let h: HeaderMap = [(HOST, HeaderValue::from_static(name))].into_iter().collect();
+            refused(&Method::GET, "/", None, &h, &["ottla.corp".to_string(), "*.internal".to_string()], local_only).is_none()
+        };
+        // A proxy on the same machine hands on the public name; a rebound name is still turned away.
+        assert!(ask("ottla.corp", true) && ask("Ottla.Corp:8080", false) && ask("a.internal", false));
+        assert!(!ask("evil.example", false) && !ask("127.0.0.1:8080", true));
     }
 
     #[test]

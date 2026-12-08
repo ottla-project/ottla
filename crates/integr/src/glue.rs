@@ -1,6 +1,7 @@
 //! AWS Glue Schema Registry: its JSON API signed with SigV4, behind the same calls as the Confluent one.
 //! A Glue schema is a subject; a schema version's UUID is given a small number for the calls that want one.
 
+use std::collections::{HashMap, VecDeque};
 use std::io::Read;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -131,8 +132,40 @@ pub struct Glue {
     client: reqwest::Client,
     cfg: GlueConfig,
     url: String,
-    /// Version UUIDs seen; a UUID's number is its place here plus one.
-    ids: Mutex<Vec<String>>,
+    ids: Mutex<Ids>,
+}
+
+/// Version UUIDs and the numbers they were given.
+#[derive(Default)]
+struct Ids {
+    of: HashMap<String, u32>,
+    uuid: HashMap<u32, String>,
+    last: u32,
+    /// Numbers given because a record named the version, oldest first. Records can name anything, so past
+    /// [`MAX_FROM_RECORDS`] the oldest is forgotten; one the registry answered for stays.
+    loose: VecDeque<u32>,
+}
+
+impl Ids {
+    fn number(&mut self, uuid: &str, vouched: bool) -> u32 {
+        if let Some(id) = self.of.get(uuid).copied() {
+            if vouched {
+                self.loose.retain(|x| *x != id);
+            }
+            return id;
+        }
+        self.last = self.last.wrapping_add(1).max(1);
+        let id = self.last;
+        self.of.insert(uuid.to_string(), id);
+        self.uuid.insert(id, uuid.to_string());
+        if !vouched {
+            self.loose.push_back(id);
+            if let Some(old) = (self.loose.len() > MAX_FROM_RECORDS).then(|| self.loose.pop_front()).flatten() {
+                self.uuid.remove(&old).map(|u| self.of.remove(&u));
+            }
+        }
+        id
+    }
 }
 
 fn str_of(v: &Value, key: &str) -> String {
@@ -145,24 +178,14 @@ impl Glue {
         Self { client: reqwest::Client::builder().timeout(Duration::from_secs(30)).build().unwrap_or_default(), cfg: cfg.clone(), url, ids: Mutex::default() }
     }
 
-    /// The number of a schema version a record names; `None` once too many unknown ones have been named.
-    pub fn number(&self, uuid: &str) -> Option<u32> {
-        let known = self.ids.lock().unwrap_or_else(|e| e.into_inner()).iter().position(|x| x == uuid);
-        match known {
-            Some(at) => Some(at as u32 + 1),
-            None if self.ids.lock().unwrap_or_else(|e| e.into_inner()).len() < MAX_FROM_RECORDS => Some(self.numbered(uuid)),
-            None => None,
-        }
+    /// The number of a schema version a record names.
+    pub fn number(&self, uuid: &str) -> u32 {
+        self.ids.lock().unwrap_or_else(|e| e.into_inner()).number(uuid, false)
     }
 
     /// The number of a schema version the registry itself named.
     fn numbered(&self, uuid: &str) -> u32 {
-        let mut ids = self.ids.lock().unwrap_or_else(|e| e.into_inner());
-        let at = ids.iter().position(|x| x == uuid).unwrap_or_else(|| {
-            ids.push(uuid.to_string());
-            ids.len() - 1
-        });
-        at as u32 + 1
+        self.ids.lock().unwrap_or_else(|e| e.into_inner()).number(uuid, true)
     }
 
     async fn call(&self, op: &str, body: Value) -> Result<Value> {
@@ -242,8 +265,9 @@ impl Glue {
     }
 
     pub async fn by_id(&self, id: u32) -> Result<NewSchema> {
-        let uuid = self.ids.lock().unwrap_or_else(|e| e.into_inner()).get(id as usize - 1).cloned().ok_or(Error::Status { status: 404, message: format!("schema {id}") })?;
+        let uuid = self.ids.lock().unwrap_or_else(|e| e.into_inner()).uuid.get(&id).cloned().ok_or(Error::Status { status: 404, message: format!("schema {id}") })?;
         let v = self.call("GetSchemaVersion", json!({ "SchemaVersionId": uuid })).await?;
+        self.numbered(&uuid);
         Ok(NewSchema { schema_type: str_of(&v, "DataFormat"), schema: str_of(&v, "SchemaDefinition"), references: vec![] })
     }
 
@@ -343,6 +367,17 @@ mod tests {
         assert_eq!(g.subjects().await.unwrap(), ["a", "b"]);
         assert_eq!(g.versions("a").await.unwrap(), [1, 2]);
         assert_eq!(g.delete_version("a", 1).await.unwrap_err().to_string(), "a checkpoint version");
+    }
+
+    #[test]
+    fn numbers_named_by_records_are_forgotten_oldest_first_and_vouched_ones_kept() {
+        let mut ids = Ids::default();
+        let (kept, first) = (ids.number("kept", true), ids.number("first", false));
+        for i in 0..MAX_FROM_RECORDS {
+            ids.number(&format!("u{i}"), false);
+        }
+        assert_eq!((ids.number("kept", false), ids.uuid.contains_key(&first), ids.uuid.len()), (kept, false, MAX_FROM_RECORDS + 1));
+        assert_ne!(ids.number("first", false), first);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Built-in serdes: how a record's key or value bytes are shown as text.
 
 mod avro;
+pub use avro::limit as limit_avro;
 mod cbor;
 mod coordinator;
 mod mm2;

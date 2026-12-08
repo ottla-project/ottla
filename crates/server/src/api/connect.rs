@@ -29,7 +29,7 @@ fn userinfo(v: &Value) -> bool {
 /// A setting that says where the connector connects.
 fn place(key: &str) -> bool {
     let k = key.to_ascii_lowercase();
-    !secret(key) && ["url", "uri", "host", "endpoint", "server", "address", "port", "broker"].iter().any(|w| k.contains(w))
+    !secret(key) && ["url", "uri", "host", "endpoint", "server", "address", "port", "broker", "bootstrap", "contact", "bundle", "seed", "dsn"].iter().any(|w| k.contains(w))
 }
 
 fn mask(config: &mut Value) {

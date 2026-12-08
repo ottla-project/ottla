@@ -367,10 +367,10 @@ pub struct LoginQuery {
 }
 
 /// Sends the browser to the provider.
-pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
+pub async fn login(State(s): State<Arc<AppState>>, sent: HeaderMap, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
     let (f, x) = saml(&s)?;
     let (url, id) = x.request(now()).map_err(|e| ApiError::bad_gateway(format!("saml: {e}")))?;
-    let (cookie, browser) = f.sso_start().map(|(c, b)| (Some(c), Some(b)))?;
+    let (cookie, browser) = f.sso_start(&sent).map(|(c, b)| (Some(c), Some(b)))?;
     let mut pending = x.pending.lock().unwrap_or_else(|e| e.into_inner());
     pending.retain(|_, p| p.expires > now());
     if pending.len() >= MAX_PENDING {
