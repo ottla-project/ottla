@@ -677,12 +677,21 @@ impl Admin for KrafkaBackend {
         }
         let mut salt = vec![0u8; 32];
         getrandom::fill(&mut salt).map_err(|e| Error::Invalid(e.to_string()))?;
-        let mut salted = vec![0u8; m.hash_length()];
-        match m {
-            ScramMechanism::Sha256 => pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), &salt, rounds, &mut salted),
-            ScramMechanism::Sha512 => pbkdf2_hmac::<sha2::Sha512>(password.as_bytes(), &salt, rounds, &mut salted),
+        let sha256 = match m {
+            ScramMechanism::Sha256 => true,
+            ScramMechanism::Sha512 => false,
             _ => return Err(Error::Invalid(format!("unsupported SCRAM mechanism: {mech}"))),
-        }
+        };
+        // Up to a million rounds: off the async workers.
+        let (password, seed, mut salted) = (password.to_string(), salt.clone(), vec![0u8; m.hash_length()]);
+        let hash = move || {
+            match sha256 {
+                true => pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), &seed, rounds, &mut salted),
+                false => pbkdf2_hmac::<sha2::Sha512>(password.as_bytes(), &seed, rounds, &mut salted),
+            }
+            salted
+        };
+        let salted = tokio::task::spawn_blocking(hash).await.map_err(|e| Error::Invalid(e.to_string()))?;
         let up = ScramCredentialUpsertion { name: user.into(), mechanism: m, iterations, salt: salt.into(), salted_password: salted.into() };
         all(self.admin.alter_user_scram_credentials(vec![], vec![up], Default::default()).await.map_err(refused)?).map(drop)
     }

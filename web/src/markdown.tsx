@@ -45,7 +45,7 @@ function inline(text: string): JSX.Element[] {
     if (m[1] != null) out.push(<code>{m[1]}</code>);
     else if (m[2] != null) out.push(<strong>{m[2]}</strong>);
     else if (m[3] != null) out.push(<em>{m[3]}</em>);
-    else if (/^(https?:\/\/|mailto:|\/(?!\/))/.test(m[5])) out.push(<a href={m[5]} rel="noreferrer">{m[4]}</a>);
+    else if (/^(https?:\/\/|mailto:|\/(?![/\\]))/.test(m[5])) out.push(<a href={m[5]} rel="noreferrer">{m[4]}</a>);
     else out.push(m[0]);
     at = m.index + m[0].length;
   }

@@ -22,6 +22,11 @@ const DEADLINE: Duration = Duration::from_secs(10);
 const DENIED: &str = "only a SELECT over messages is run here";
 /// The longest text a query may build, in bytes.
 const MAX_CELL: i32 = 4 << 20;
+/// What SQLite may allocate, for every query running at once.
+const MAX_HEAP: usize = 512 << 20;
+/// Queries running at once; the others wait.
+static RUNNING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+
 /// The most an answer weighs, in bytes of its values; rows past it are cut like rows past [`MAX_ROWS`].
 const MAX_ANSWER: usize = 16 << 20;
 
@@ -52,6 +57,8 @@ type Table = (Vec<String>, Vec<Vec<Value>>, bool);
 fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
     let e = |e: rusqlite::Error| e.to_string();
     let mut db = rusqlite::Connection::open_in_memory().map_err(e)?;
+    // Sorting and grouping would otherwise spill to files with no bound; the heap limit is the process's, hence [`RUNNING`].
+    db.execute_batch(&format!("PRAGMA temp_store = MEMORY; PRAGMA hard_heap_limit = {MAX_HEAP}")).map_err(e)?;
     db.execute_batch("CREATE TABLE messages (partition INTEGER, offset INTEGER, timestamp INTEGER, key TEXT, value TEXT, headers TEXT)").map_err(e)?;
     {
         let mut insert = db.prepare("INSERT INTO messages VALUES (?1, ?2, ?3, ?4, ?5, ?6)").map_err(e)?;
@@ -106,6 +113,7 @@ pub async fn run(State(s): S, a: Access, Path((c, name)): Path<(String, String)>
     q.limit.get_or_insert(10_000);
     let (messages, done) = collect_messages(&s, &a, &c, &name, q, MAX_RECORDS, true).await?;
     let loaded = messages.len();
+    let _turn = RUNNING.acquire().await;
     let (columns, rows, cut) = tokio::task::spawn_blocking(move || query(&messages, &b.sql)).await.map_err(|e| ApiError::bad_request(e.to_string()))?.map_err(ApiError::bad_request)?;
     Ok(Json(Reply { columns, rows, cut, loaded, more: done.is_some_and(|d| d.more) }))
 }
@@ -154,5 +162,7 @@ mod tests {
         let (_, rows, cut) = query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100) SELECT printf('%.*c', 1000000, 'x') FROM c").unwrap();
         assert!(cut && rows.len() == MAX_ANSWER / 1_000_000);
         assert!(query(&messages, "SELECT printf('%.*c', 5000000, 'x')").is_err());
+        // A sort of more than memory holds fails; it does not go to disk.
+        assert!(query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM (SELECT x, randomblob(4000000) b FROM c ORDER BY b)").is_err());
     }
 }

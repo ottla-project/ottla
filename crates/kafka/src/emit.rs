@@ -169,7 +169,17 @@ impl<'a> Scan<'a> {
     }
 }
 
-/// Filters and decoders are the caller's and run on the worker: this lets others have it every few milliseconds.
+/// Filters and decoders are the caller's and run on the worker. All but one worker may be in them at once,
+/// so however many reads there are, one is left for everything else.
+static HEAVY: std::sync::LazyLock<tokio::sync::Semaphore> =
+    std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1).max(1))));
+
+async fn heavy<T>(work: impl FnOnce() -> T) -> T {
+    let _one = HEAVY.acquire().await;
+    work()
+}
+
+/// And a read lets the others have its worker every few milliseconds.
 struct Turn(Instant);
 
 impl Turn {
@@ -226,7 +236,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                 }
                 for r in records {
                     turn.give().await;
-                    if passes(q, &r) && tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
+                    if heavy(|| passes(q, &r)).await && tx.send(MessageEvent::Message(heavy(|| message(r, preview, &q.decode)).await)).await.is_err() {
                         return Ok(());
                     }
                 }
@@ -241,10 +251,10 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                     turn.give().await;
                     cursor.insert(r.partition, r.offset + 1);
                     scanned += 1;
-                    if !passes(q, &r) {
+                    if !heavy(|| passes(q, &r)).await {
                         continue;
                     }
-                    if tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
+                    if tx.send(MessageEvent::Message(heavy(|| message(r, preview, &q.decode)).await)).await.is_err() {
                         return Ok(());
                     }
                     left -= 1;
@@ -285,10 +295,10 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                 for r in batch.by_ref() {
                     turn.give().await;
                     scanned += 1;
-                    if !passes(q, &r) {
+                    if !heavy(|| passes(q, &r)).await {
                         continue;
                     }
-                    if tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
+                    if tx.send(MessageEvent::Message(heavy(|| message(r, preview, &q.decode)).await)).await.is_err() {
                         return Ok(());
                     }
                     left -= 1;

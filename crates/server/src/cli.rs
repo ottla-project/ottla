@@ -213,7 +213,7 @@ impl Client {
         }
         let (status, text) = (reply.status(), reply.text().await.unwrap_or_default());
         let error = serde_json::from_str::<Value>(&text).ok().and_then(|v| v.get("error")?.as_str().map(str::to_string));
-        bail!("{}", error.unwrap_or_else(|| if text.is_empty() { status.to_string() } else { format!("{status}: {text}") }))
+        bail!("{}", plain(&error.unwrap_or_else(|| if text.is_empty() { status.to_string() } else { format!("{status}: {text}") })))
     }
 
     async fn call(&self, method: &str, path: &str, body: Option<&Value>) -> anyhow::Result<Value> {
@@ -377,12 +377,18 @@ fn seg(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
+/// Text from the server or the cluster, for the terminal: a control character is shown, not sent. Lines stay lines.
+fn plain(s: &str) -> String {
+    if !s.contains(|c: char| c.is_control() && c != '\n') {
+        return s.to_string();
+    }
+    s.chars().map(|c| if c.is_control() && c != '\n' { format!("\\u{:04x}", c as u32) } else { c.to_string() }).collect()
+}
+
 fn cell(v: &Value) -> String {
     match v {
         Value::Null => "-".into(),
-        // Names and record text come from the cluster: a control character is shown, not sent to the terminal.
-        Value::String(s) if s.contains(char::is_control) => s.chars().map(|c| if c.is_control() { c.escape_default().to_string() } else { c.to_string() }).collect(),
-        Value::String(s) => s.clone(),
+        Value::String(s) => plain(s).replace('\n', "\\n"),
         Value::Array(a) => a.iter().map(cell).collect::<Vec<_>>().join(","),
         other => other.to_string(),
     }
@@ -398,7 +404,7 @@ fn table(rows: &[Value], columns: &[(&str, &str)]) -> String {
 
 fn show(out: &Out, v: &Value, rows: &[Value], columns: &[(&str, &str)]) -> anyhow::Result<()> {
     if out.json {
-        println!("{}", serde_json::to_string_pretty(v)?);
+        println!("{}", plain(&serde_json::to_string_pretty(v)?));
     } else {
         print!("{}", table(rows, columns));
     }
@@ -418,6 +424,10 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
         Command::Serve | Command::HashPassword | Command::NewToken | Command::Openapi => unreachable!("handled by main"),
         Command::Login { url, name, token, cluster } => {
             let name = name.or_else(|| reqwest::Url::parse(&url).ok()?.host_str().map(str::to_string)).context("not a URL")?;
+            let local = reqwest::Url::parse(&url).ok().and_then(|u| Some(matches!(u.host_str()?.trim_matches(['[', ']']), "localhost" | "127.0.0.1" | "::1")));
+            if token.is_some() && url.starts_with("http://") && local != Some(true) {
+                eprintln!("warning: {url} is not https; the token is sent as it is");
+            }
             let client = Client { ctx: Ctx { url, token, cluster }, http: reqwest::Client::new() };
             let clusters = client.call("GET", "/clusters", None).await?;
             let mut all = load()?;
@@ -496,7 +506,7 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
                     } else if let Some(data) = line.strip_prefix("data: ") {
                         let v: Value = serde_json::from_str(data).unwrap_or_default();
                         match event.as_str() {
-                            "message" if target.out.json => writeln!(out, "{data}")?,
+                            "message" if target.out.json => writeln!(out, "{}", plain(data))?,
                             "message" => writeln!(out, "{}", record_line(&v))?,
                             "error" => bail!("{}", cell(&v["error"])),
                             _ => {}
@@ -542,8 +552,8 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
             let v = Client::current()?.call(&method, &path, body.as_ref()).await?;
             match v {
                 Value::Null => {}
-                Value::String(s) => println!("{s}"),
-                v => println!("{}", serde_json::to_string_pretty(&v)?),
+                Value::String(s) => println!("{}", plain(&s)),
+                v => println!("{}", plain(&serde_json::to_string_pretty(&v)?)),
             }
         }
     }
@@ -559,7 +569,8 @@ mod tests {
         let rows = [json!({ "name": "orders", "n": 3, "r": [1, 2] }), json!({ "name": "a", "n": null })];
         assert_eq!(table(&rows, &[("NAME", "/name"), ("N", "/n"), ("R", "/r")]), "NAME    N  R\norders  3  1,2\na       -  -\n");
         assert_eq!(seg("a b/c.d"), "a%20b%2Fc.d");
-        assert_eq!(cell(&json!("a\u{1b}[2Jb\tc\n")), "a\\u{1b}[2Jb\\tc\\n");
+        assert_eq!(cell(&json!("a\u{1b}[2Jb\tc\n")), "a\\u001b[2Jb\\u0009c\\n");
+        assert_eq!(plain("{\n \"a\": \"x\u{9b}31m\"\n}"), "{\n \"a\": \"x\\u009b31m\"\n}");
     }
 
     #[test]

@@ -59,7 +59,7 @@ impl Plugin {
 
     fn call(&self, export: &str, bytes: &[u8], key: bool) -> Result<Option<Vec<u8>>, String> {
         let e = |e: wasmi::Error| e.to_string();
-        let limits = StoreLimitsBuilder::new().memory_size(MAX_MEMORY).build();
+        let limits = StoreLimitsBuilder::new().memory_size(MAX_MEMORY).memories(1).instances(1).table_elements(100_000).build();
         let mut store: Store<StoreLimits> = Store::new(&self.engine, limits);
         store.limiter(|l| l);
         store.set_fuel(FUEL).map_err(e)?;

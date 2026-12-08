@@ -88,7 +88,9 @@ pub async fn log_dirs(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<Lo
 
 pub async fn reassignments(State(s): S, a: Access, Path(c): Path<String>) -> R<Vec<Reassignment>> {
     a.check(&c, Resource::ClusterConfig, Action::View, "")?;
-    Ok(Json(s.backend(&c).await?.reassignments().await?))
+    let mut moving = s.backend(&c).await?.reassignments().await?;
+    moving.retain(|r| a.allowed(&c, Resource::Topic, Action::View, &r.topic));
+    Ok(Json(moving))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -309,7 +311,9 @@ pub async fn transactions(State(s): S, a: Access, Path(c): Path<String>) -> R<Ve
 
 pub async fn transaction(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<TransactionDetail> {
     a.check(&c, Resource::ClusterConfig, Action::View, "")?;
-    Ok(Json(s.backend(&c).await?.transaction(&id).await?))
+    let mut t = s.backend(&c).await?.transaction(&id).await?;
+    t.partitions.retain(|p| a.allowed(&c, Resource::Topic, Action::View, &p.topic));
+    Ok(Json(t))
 }
 
 pub async fn alter_quota(State(s): S, a: Access, Path(c): Path<String>, Json(q): Json<QuotaChange>) -> Done {
