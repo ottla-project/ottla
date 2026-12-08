@@ -494,8 +494,9 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
     while let Some(e) = rx.recv().await {
         match e {
             MessageEvent::Message(m) => {
-                weight += m.key.as_ref().map_or(0, String::len) + m.value.as_ref().map_or(0, String::len);
-                weight += m.headers.iter().map(|h| h.key.len() + h.value.as_ref().map_or(0, String::len)).sum::<usize>();
+                // What the record holds, the empty ones too: a header with nothing in it still takes its place.
+                let header = |h: &ottla_kafka::model::Header| size_of_val(h) + h.key.len() + h.value.as_ref().map_or(0, String::len);
+                weight += size_of_val(&m) + m.key.as_ref().map_or(0, String::len) + m.value.as_ref().map_or(0, String::len) + m.headers.iter().map(header).sum::<usize>();
                 if weight > COLLECT_BYTES {
                     // Dropping the receiver ends the read.
                     return Err(ApiError::bad_request(format!("the records are over {} MiB together; narrow the range or lower the limit", COLLECT_BYTES >> 20)));
