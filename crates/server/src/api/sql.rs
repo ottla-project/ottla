@@ -25,7 +25,7 @@ const MAX_CELL: i32 = 4 << 20;
 /// What SQLite may allocate, for every query running at once.
 const MAX_HEAP: usize = 512 << 20;
 /// Queries running at once; the others wait.
-static RUNNING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+static RUNNING: std::sync::LazyLock<std::sync::Arc<tokio::sync::Semaphore>> = std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::sync::Semaphore::new(2)));
 
 /// The most an answer weighs, in bytes of its values; rows past it are cut like rows past [`MAX_ROWS`].
 const MAX_ANSWER: usize = 16 << 20;
@@ -111,10 +111,17 @@ fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
 /// otherwise, at most 100 000), and runs one SELECT over them.
 pub async fn run(State(s): S, a: Access, Path((c, name)): Path<(String, String)>, Query(mut q): Query<MessagesQuery>, Json(b): Json<Body>) -> R<Reply> {
     q.limit.get_or_insert(10_000);
+    a.check(&c, crate::rbac::Resource::Topic, crate::rbac::Action::MessagesRead, &name)?;
+    // Taken before the records are collected, so those waiting hold nothing; and it goes with the query,
+    // which runs on after a caller that hangs up.
+    let turn = RUNNING.clone().acquire_owned().await;
     let (messages, done) = collect_messages(&s, &a, &c, &name, q, MAX_RECORDS, true).await?;
     let loaded = messages.len();
-    let _turn = RUNNING.acquire().await;
-    let (columns, rows, cut) = tokio::task::spawn_blocking(move || query(&messages, &b.sql)).await.map_err(|e| ApiError::bad_request(e.to_string()))?.map_err(ApiError::bad_request)?;
+    let work = move || {
+        let _turn = turn;
+        query(&messages, &b.sql)
+    };
+    let (columns, rows, cut) = tokio::task::spawn_blocking(work).await.map_err(|e| ApiError::bad_request(e.to_string()))?.map_err(ApiError::bad_request)?;
     Ok(Json(Reply { columns, rows, cut, loaded, more: done.is_some_and(|d| d.more) }))
 }
 

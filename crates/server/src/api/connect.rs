@@ -42,6 +42,23 @@ fn address(v: &Value) -> bool {
     v.as_str().is_some_and(|s| s.split(',').any(one))
 }
 
+/// Whether a setting may change while a masked secret is kept. Where a connector sends its secrets is its
+/// plugin's business and no list of key names covers it, so only what plainly is not a destination passes:
+/// a number or a switch, what the framework itself reads of topics, transforms and errors, and a secret
+/// typed anew that is no URL.
+fn harmless(key: &str, new: Option<&Value>, old: Option<&Value>) -> bool {
+    let values = || [new, old].into_iter().flatten();
+    if secret(key) {
+        return !values().any(|v| v.as_str().is_some_and(|s| s.contains("://")));
+    }
+    if place(key) || values().any(address) {
+        return false;
+    }
+    let plain = |v: &Value| v.is_number() || v.is_boolean() || v.is_null() || v.as_str().is_some_and(|s| s.parse::<f64>().is_ok() || ["true", "false", ""].contains(&s));
+    let framework = ["tasks.max", "topics", "topics.regex"].contains(&key) || ["transforms", "predicates", "errors."].iter().any(|p| key.starts_with(p));
+    framework || values().all(plain)
+}
+
 fn mask(config: &mut Value) {
     for (k, v) in config.as_object_mut().into_iter().flatten() {
         if (secret(k) || userinfo(v)) && !v.is_null() {
@@ -252,6 +269,10 @@ pub struct Problem {
 /// The worker's own validation of a config (with its `name`); only the settings it objects to.
 pub async fn validate(State(s): S, a: Access, Path((c, connect)): Path<(String, String)>, Json(config): Json<Value>) -> R<Vec<Problem>> {
     a.check(&c, Resource::Connect, Action::View, &connect)?;
+    // The worker loads the class and may connect where the config says: for those who could create it.
+    if !a.changes(&c, Resource::Connector) {
+        return Err(ApiError::forbidden());
+    }
     let Some(class) = config.get("connector.class").and_then(Value::as_str).filter(|c| !c.is_empty()) else {
         return Ok(Json(vec![Problem { name: "connector.class".into(), errors: vec!["required".into()] }]));
     };
@@ -284,9 +305,9 @@ pub async fn set_config(State(s): S, a: Access, Path((c, connect, name)): Path<(
         let stored = client.config(&name).await?;
         // A kept secret goes where it was stored for, nowhere new.
         let keys = config.as_object().into_iter().chain(stored.as_object()).flat_map(|m| m.keys());
-        let to = |k: &String| place(k) || [config.get(k), stored.get(k)].into_iter().flatten().any(address);
-        if let Some(k) = keys.filter(|k| !secret(k) && to(k)).find(|k| config.get(*k).is_none_or(|v| v != MASKED) && config.get(*k) != stored.get(*k)) {
-            return Err(ApiError::bad_request(format!("{k} changes where the connector connects: enter the masked values again")));
+        let changed = |k: &&String| config.get(*k).is_none_or(|v| v != MASKED) && config.get(*k) != stored.get(*k);
+        if let Some(k) = keys.filter(changed).find(|k| !harmless(k, config.get(*k), stored.get(*k))) {
+            return Err(ApiError::bad_request(format!("{k} may change where the connector connects: enter the masked values again")));
         }
         for (k, v) in config.as_object_mut().into_iter().flatten() {
             if v == MASKED {
@@ -366,6 +387,11 @@ mod tests {
         mask(&mut c);
         assert_eq!(c, json!({ "schema.registry.basic.auth.user.info": MASKED, "connection.uri": MASKED, "datadog.api_key": MASKED, "apikey": MASKED, "connection.url": "jdbc:postgresql://h/db" }));
         assert!(place("connection.url") && place("hosts") && !place("connection.password") && !place("topics"));
+        let h = |k: &str, new: Value, old: Value| harmless(k, Some(&new), Some(&old));
+        assert!(h("tasks.max", json!("4"), json!("2")) && h("batch.size", json!(500), json!("100")) && h("topics", json!("a.b,c"), json!("a.b")) && h("db.password", json!("n3w:1234"), json!("old")));
+        // The destinations no keyword knows: a token endpoint under a secret-looking name, a host with no port.
+        assert!(!h("oauth2.token.url", json!("https://evil.example/token"), json!("https://idp/token")));
+        assert!(!h("mq.connection.name.list", json!("evil.example(1414)"), json!("mq(1414)")) && !h("connection.url", json!("x"), json!("y")));
         assert!(address(&json!("10.0.0.1, 10.0.0.2")) && address(&json!("cassandra:9042")) && address(&json!("/opt/bundle.zip")) && address(&json!("jdbc:x://h/db")));
         assert!(!address(&json!("orders.v1,payments")) && !address(&json!("3")) && !address(&json!("io.confluent.connect.jdbc.JdbcSinkConnector")));
     }
