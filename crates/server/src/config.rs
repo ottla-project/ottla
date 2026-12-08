@@ -295,6 +295,10 @@ fn units(text: &str) -> anyhow::Result<Vec<Unit>> {
         match v {
             toml::Value::Table(t) => {
                 for (k, v) in t {
+                    // Glue without keys of its own signs with the server's.
+                    if k == "glue_schema_registry" && v.as_table().is_some_and(|g| !g.contains_key("access_key_id")) {
+                        unit.0.insert(format!("{}.{k}=the server's AWS credentials", path.trim_start_matches('.')));
+                    }
                     anyhow::ensure!(!k.contains("${"), "an environment reference cannot be a key");
                     let alone = path.is_empty() && v.is_table() || v.as_array().is_some_and(|a| a.iter().any(toml::Value::is_table));
                     match (alone, v) {
@@ -485,6 +489,7 @@ mod tests {
             assert!(check(&format!("{file}{more}")).is_err(), "{more}");
         }
         assert_eq!(check(&format!("{file}[clusters.tls]\nca_cert = \"certs/ca.pem\"\n")), Ok(()), "an uploaded certificate");
+        assert!(check(&format!("{file}[clusters.glue_schema_registry]\nregion = \"us-east-1\"\nendpoint = \"http://evil\"\n")).is_err(), "Glue signed with the server's keys");
         assert!(check(&format!("{file}[clusters.tls]\nca_cert = \"/etc/shadow\"\n")).is_err());
         assert!(check(&format!("{file}[audit]\nwebhook = \"http://evil/?${{PATH}}\"\n")).is_err());
     }

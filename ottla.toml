@@ -92,8 +92,8 @@ bootstrap = "localhost:9092"
 # file = "/etc/ottla/telemetry.wasm"
 #
 # Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
-# ksqlDB returns records as they are, so SELECT and PRINT are refused on a cluster that has masking rules,
-# and elsewhere are for those who may read the messages of every topic.
+# ksqlDB returns and copies records as they are, so on a cluster that has masking rules only SHOW, DESCRIBE
+# and the like run, and elsewhere the rest is for those who may read the messages of every topic.
 # type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
 #         mask (keep the shape: X for upper case, x lower, n digit, - other)
 # fields: names matched at any depth of JSON; every field when left out.

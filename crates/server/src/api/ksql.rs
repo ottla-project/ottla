@@ -57,16 +57,26 @@ struct ServerInfo {
     server_status: Option<String>,
 }
 
+/// Whether every statement only lists or describes, or stops what runs: nothing that reads a topic or
+/// sets something up to. Anything not recognized, a comment included, counts as reading.
+fn lists(ksql: &str) -> bool {
+    const WORDS: [&str; 8] = ["SHOW", "LIST", "DESCRIBE", "EXPLAIN", "TERMINATE", "DROP", "PAUSE", "RESUME"];
+    let first = |s: &str| s.split_whitespace().next().is_some_and(|w| WORDS.contains(&w.to_ascii_uppercase().as_str()));
+    ksql.split(';').filter(|s| !s.trim().is_empty()).all(first)
+}
+
 pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Body>) -> R<Reply> {
     a.check(&c, Resource::Ksql, Action::Execute, "")?;
     let client = s.ksql(&c)?;
     // ksqlDB answers with records as they are; where topics are masked that would get around the masks.
-    if is_query(&b.ksql) && s.masked(&c) {
-        return Err(ApiError::denied("queries are off for a cluster with masking rules: ksqlDB would return the records unmasked"));
+    // ksqlDB answers with records as they are, and a persistent query copies them to another topic: where
+    // topics are masked that would get around the masks.
+    if !lists(&b.ksql) && s.masked(&c) {
+        return Err(ApiError::denied("only SHOW, DESCRIBE and the like run on a cluster with masking rules: ksqlDB would return or copy the records unmasked"));
     }
     // A query reads whatever topics its streams are over, which is not told from its text.
-    if is_query(&b.ksql) && !a.all(&c, Resource::Topic, Action::MessagesRead) {
-        return Err(ApiError::denied("a query can read any topic, so it is for those who may read the messages of every topic"));
+    if !lists(&b.ksql) && !a.all(&c, Resource::Topic, Action::MessagesRead) {
+        return Err(ApiError::denied("a statement can read or copy any topic, so all but SHOW, DESCRIBE and the like are for those who may read the messages of every topic"));
     }
     Ok(Json(if is_query(&b.ksql) {
         Reply { query: Some(client.query(&b.ksql, MAX_ROWS, DEADLINE).await?), ..Default::default() }
@@ -101,4 +111,19 @@ pub async fn objects(State(s): S, a: Access, Path(c): Path<String>) -> R<Objects
 pub async fn info(State(s): S, a: Access, Path(c): Path<String>) -> R<Value> {
     a.check(&c, Resource::Ksql, Action::View, "")?;
     Ok(Json(s.ksql(&c)?.info().await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lists;
+
+    #[test]
+    fn only_listing_statements_do_not_count_as_reading() {
+        assert!(lists("SHOW STREAMS;") && lists("describe s extended; LIST TOPICS") && lists("TERMINATE q1;"));
+        for reads in
+            ["SELECT * FROM s EMIT CHANGES;", "CREATE STREAM o WITH (kafka_topic='mine') AS SELECT * FROM s;", "SHOW STREAMS; INSERT INTO o SELECT * FROM s;", "-- x\nSHOW STREAMS;", "PRINT 'secret';"]
+        {
+            assert!(!lists(reads), "{reads}");
+        }
+    }
 }

@@ -24,6 +24,8 @@ const DENIED: &str = "only a SELECT over messages is run here";
 const MAX_CELL: i32 = 4 << 20;
 /// What SQLite may allocate, for every query running at once.
 const MAX_HEAP: usize = 512 << 20;
+/// How long the records of a query may take to read.
+const COLLECT: std::time::Duration = std::time::Duration::from_secs(30);
 /// Queries running at once; the others wait.
 static RUNNING: std::sync::LazyLock<std::sync::Arc<tokio::sync::Semaphore>> = std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::sync::Semaphore::new(2)));
 
@@ -115,7 +117,9 @@ pub async fn run(State(s): S, a: Access, Path((c, name)): Path<(String, String)>
     // Taken before the records are collected, so those waiting hold nothing; and it goes with the query,
     // which runs on after a caller that hangs up.
     let turn = RUNNING.clone().acquire_owned().await;
-    let (messages, done) = collect_messages(&s, &a, &c, &name, q, MAX_RECORDS, true).await?;
+    // A turn is not held for as long as a scan can be made to take.
+    let collected = tokio::time::timeout(COLLECT, collect_messages(&s, &a, &c, &name, q, MAX_RECORDS, true)).await;
+    let (messages, done) = collected.map_err(|_| ApiError::bad_request(format!("the records took more than {COLLECT:?} to read; narrow the range or lower the limit")))??;
     let loaded = messages.len();
     let work = move || {
         let _turn = turn;
