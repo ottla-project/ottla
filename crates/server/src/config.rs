@@ -295,8 +295,8 @@ fn units(text: &str) -> anyhow::Result<Vec<Unit>> {
         match v {
             toml::Value::Table(t) => {
                 for (k, v) in t {
-                    // Glue without keys of its own signs with the server's.
-                    if k == "glue_schema_registry" && v.as_table().is_some_and(|g| !g.contains_key("access_key_id")) {
+                    // Glue without both keys of its own signs with the server's.
+                    if k == "glue_schema_registry" && v.as_table().is_some_and(|g| !g.contains_key("access_key_id") || !g.contains_key("secret_access_key")) {
                         unit.0.insert(format!("{}.{k}=the server's AWS credentials", path.trim_start_matches('.')));
                     }
                     anyhow::ensure!(!k.contains("${"), "an environment reference cannot be a key");
