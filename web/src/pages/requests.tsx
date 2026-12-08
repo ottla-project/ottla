@@ -33,8 +33,9 @@ export function Requests() {
                     <td>{time(r.ts * 1000)}</td>
                     <td>{r.user}</td>
                     <td>
-                      <div class="mono">{r.method} {r.path}</div>
-                      <Show when={r.body != null}><pre class="clip" style={{ 'max-width': '520px', margin: 0 }}>{JSON.stringify(r.body)}</pre></Show>
+                      <div class="meta">Cluster {r.cluster}</div>
+                      <div class="mono" style={{ 'overflow-wrap': 'anywhere' }}>{r.method} {r.path}</div>
+                      <Show when={r.body != null}><pre style={{ 'max-width': '520px', 'max-height': '240px', overflow: 'auto', margin: 0 }}>{JSON.stringify(r.body, null, 2)}</pre></Show>
                     </td>
                     <td>{r.reason}</td>
                     <td>

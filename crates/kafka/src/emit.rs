@@ -169,6 +169,18 @@ impl<'a> Scan<'a> {
     }
 }
 
+/// Filters and decoders are the caller's and run on the worker: this lets others have it every few milliseconds.
+struct Turn(Instant);
+
+impl Turn {
+    async fn give(&mut self) {
+        if self.0.elapsed() > Duration::from_millis(5) {
+            tokio::task::yield_now().await;
+            self.0 = Instant::now();
+        }
+    }
+}
+
 fn passes(q: &MessageQuery, r: &ConsumerRecord) -> bool {
     q.filter.as_ref().is_none_or(|f| {
         f(&RecordView {
@@ -194,6 +206,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
     let mut partial = false;
     let mut scanned = 0u64;
     let preview = if q.full { usize::MAX } else { PREVIEW_BYTES };
+    let mut turn = Turn(Instant::now());
     // False once the receiver is gone. Unfiltered reads have nothing to report between records.
     let alive = async |scanned: u64| match q.filter {
         Some(_) => tx.send(MessageEvent::Progress { scanned }).await.is_ok(),
@@ -212,6 +225,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                     t.pace(&records).await;
                 }
                 for r in records {
+                    turn.give().await;
                     if passes(q, &r) && tx.send(MessageEvent::Message(message(r, preview, &q.decode))).await.is_err() {
                         return Ok(());
                     }
@@ -224,6 +238,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
             'scan: while let Some(records) = scan.next().await? {
                 let any = !records.is_empty();
                 for r in records {
+                    turn.give().await;
                     cursor.insert(r.partition, r.offset + 1);
                     scanned += 1;
                     if !passes(q, &r) {
@@ -268,6 +283,7 @@ pub(crate) async fn run(consumer: &Consumer, topic: &str, spans: BTreeMap<i32, S
                 batch.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then(b.offset.cmp(&a.offset)));
                 let mut batch = batch.into_iter();
                 for r in batch.by_ref() {
+                    turn.give().await;
                     scanned += 1;
                     if !passes(q, &r) {
                         continue;

@@ -192,20 +192,17 @@ impl FormAuth {
         self.users.contains_key(name) || self.tokens.values().any(|t| t == name)
     }
 
-    /// Ties a sign-in at a provider to the browser that starts it: the Set-Cookie value, and what to
-    /// remember of it. `cross_post`: the provider answers with a cross-site POST (SAML), which only a
-    /// `SameSite=None` cookie survives; browsers take those over HTTPS only, so without it there is no tie.
-    pub fn sso_start(&self, cross_post: bool) -> Result<Option<(String, String)>, ApiError> {
-        if cross_post && !self.secure_cookie {
-            return Ok(None);
-        }
+    /// Ties a sign-in at a provider to this browser: the Set-Cookie to send out with it, and what to
+    /// remember of it. The cookie is `SameSite=Lax`, so a provider's cross-site POST comes back without it;
+    /// [`crate::saml::acs`] has the browser post once more from here.
+    pub fn sso_start(&self) -> Result<(String, String), ApiError> {
         let value = token().map_err(|_| ApiError::unauthorized())?;
-        let attrs = match (cross_post, self.secure_cookie) {
-            (true, _) => "SameSite=None; Secure",
-            (false, true) => "SameSite=Lax; Secure",
-            (false, false) => "SameSite=Lax",
-        };
-        Ok(Some((format!("{SSO_COOKIE}={value}; HttpOnly; {attrs}; Path=/; Max-Age=600"), token_hash(&value))))
+        let secure = if self.secure_cookie { "; Secure" } else { "" };
+        Ok((format!("{SSO_COOKIE}={value}; HttpOnly; SameSite=Lax{secure}; Path=/; Max-Age=600"), token_hash(&value)))
+    }
+
+    pub fn sso_sent(headers: &axum::http::HeaderMap) -> bool {
+        cookie_value(headers, SSO_COOKIE).is_some()
     }
 
     /// Whether the browser coming back is the one that left: `want` is what [`Self::sso_start`] remembered.

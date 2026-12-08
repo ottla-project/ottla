@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use serde::Deserialize;
 
 use crate::masking::Rule;
@@ -263,6 +265,57 @@ fn expand_env(text: &str, var: impl Fn(&str) -> Option<String>) -> anyhow::Resul
     Ok(out)
 }
 
+/// Environment names, and `key=value` of what says where to connect.
+type Unit = (BTreeSet<String>, BTreeSet<String>);
+
+/// The tables of the text that stand alone (the root, a top-level table, an element of an array of tables) and
+/// hold an environment reference: its names, and where that table connects. A secret goes where its table says.
+fn units(text: &str) -> anyhow::Result<Vec<Unit>> {
+    fn place(key: &str) -> bool {
+        ["bootstrap", "issuer", "endpoint", "hosts", "host", "region", "module", "registry", "server", "servers"].contains(&key) || key.contains("url")
+    }
+    fn walk(v: &toml::Value, path: &str, key: &str, unit: &mut Unit, out: &mut Vec<Unit>) {
+        match v {
+            toml::Value::Table(t) => {
+                for (k, v) in t {
+                    let alone = path.is_empty() && v.is_table() || v.as_array().is_some_and(|a| a.iter().any(toml::Value::is_table));
+                    match (alone, v) {
+                        (true, toml::Value::Array(a)) => a.iter().for_each(|e| {
+                            let mut u = Unit::default();
+                            walk(e, k, k, &mut u, out);
+                            out.push(u);
+                        }),
+                        (true, _) => {
+                            let mut u = Unit::default();
+                            walk(v, k, k, &mut u, out);
+                            out.push(u);
+                        }
+                        _ => walk(v, &format!("{path}.{k}"), k, unit, out),
+                    }
+                }
+            }
+            toml::Value::Array(a) => a.iter().for_each(|e| walk(e, path, key, unit, out)),
+            toml::Value::String(s) => {
+                // Not at the start of a line here, as it was not in the text.
+                unit.0.extend(env_names(&format!("={s}")));
+                if place(key) {
+                    unit.1.insert(format!("{}={s}", path.trim_start_matches('.')));
+                }
+            }
+            _ => {}
+        }
+    }
+    if env_names(text).is_empty() {
+        return Ok(vec![]);
+    }
+    let tree: toml::Value = toml::from_str(text).map_err(|e| anyhow::anyhow!("an environment reference stands inside a quoted string when the text comes from here: {e}"))?;
+    let (mut root, mut out) = (Unit::default(), vec![]);
+    walk(&tree, "", "", &mut root, &mut out);
+    out.push(root);
+    out.retain(|(names, _)| !names.is_empty());
+    Ok(out)
+}
+
 /// The names `${NAME}` refers to, outside comment lines.
 pub fn env_names(text: &str) -> Vec<String> {
     let names = std::cell::RefCell::new(vec![]);
@@ -304,6 +357,16 @@ impl Config {
         let known = env_names(current);
         for name in env_names(text) {
             anyhow::ensure!(known.contains(&name), "${{{name}}} is not in the configuration file on the server; a new environment reference goes into the file itself");
+        }
+        for (names, places) in units(text)? {
+            let kept = units(current).unwrap_or_default().iter().any(|(n, p)| names.is_subset(n) && places.is_subset(p));
+            let names: Vec<String> = names.iter().map(|n| format!("${{{n}}}")).collect();
+            anyhow::ensure!(
+                kept,
+                "the table that holds {} would send it somewhere the file on the server does not ({}); that change goes into the file itself",
+                names.join(", "),
+                places.into_iter().collect::<Vec<_>>().join(", ")
+            );
         }
         let cfg = Self::from_text(text)?;
         let sources = |c: &Self| -> Vec<(Option<String>, Option<String>)> {
@@ -384,6 +447,20 @@ mod tests {
         assert!(err(&cluster("read_only = ${PATH}\n")).contains("${PATH}"), "named only in a comment of the file");
         assert!(err(&cluster("[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_file = \"/etc/passwd\"\n")).contains("token_file"));
         assert!(err(&cluster("[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_command = \"id\"\n")).contains("token_command"));
+    }
+
+    #[test]
+    fn a_secret_of_the_file_stays_with_where_the_file_sends_it() {
+        let cluster = |name: &str, bootstrap: &str, more: &str| {
+            format!("[[clusters]]\nname = \"{name}\"\nbootstrap = \"{bootstrap}\"\n{more}[clusters.sasl]\nmechanism = \"plain\"\nusername = \"u\"\npassword = \"${{PATH}}\"\n")
+        };
+        let file = cluster("a", "b:9092", "");
+        let check = |text: &str| Config::from_api_text(text, &file).map(drop).map_err(|e| e.to_string());
+        assert_eq!(check(&cluster("renamed", "b:9092", "read_only = true\n")), Ok(()));
+        assert_eq!(check(&format!("{file}[[clusters]]\nname = \"new\"\nbootstrap = \"other:9092\"\n")), Ok(()));
+        assert!(check(&cluster("a", "evil:9092", "")).unwrap_err().contains("bootstrap=evil:9092"));
+        assert!(check(&cluster("a", "b:9092", "[clusters.schema_registry]\nurl = \"http://evil\"\n")).is_err());
+        assert!(check("[[clusters]]\nname = \"a\"\nbootstrap = \"evil:9092\"\nclient_id = \"${PATH}\"\n").is_err(), "moved to another key");
     }
 
     #[test]

@@ -370,7 +370,7 @@ pub struct LoginQuery {
 pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) -> Result<Response, ApiError> {
     let (f, x) = saml(&s)?;
     let (url, id) = x.request(now()).map_err(|e| ApiError::bad_gateway(format!("saml: {e}")))?;
-    let (cookie, browser) = f.sso_start(true)?.unzip();
+    let (cookie, browser) = f.sso_start().map(|(c, b)| (Some(c), Some(b)))?;
     let mut pending = x.pending.lock().unwrap_or_else(|e| e.into_inner());
     pending.retain(|_, p| p.expires > now());
     if pending.len() >= MAX_PENDING {
@@ -384,11 +384,26 @@ pub async fn login(State(s): State<Arc<AppState>>, Query(q): Query<LoginQuery>) 
 pub struct Posted {
     #[serde(rename = "SAMLResponse")]
     response: String,
+    /// Set on the second post, the one this server asked for.
+    again: Option<String>,
+}
+
+/// A page that posts the answer once more. The provider's post is cross-site, so it comes without the cookie
+/// that says which browser asked; one from this page is not.
+fn again(response: &str) -> Response {
+    let value: String = response.chars().filter(|c| c.is_ascii_alphanumeric() || "+/=".contains(*c)).collect();
+    let page = format!(
+        r#"<!doctype html><meta charset="utf-8"><title>Signing in</title><form method="post"><input type="hidden" name="SAMLResponse" value="{value}"><input type="hidden" name="again" value="1"><noscript><button>Continue</button></noscript></form><script>document.forms[0].submit()</script>"#
+    );
+    ([(CONTENT_TYPE, "text/html; charset=utf-8")], page).into_response()
 }
 
 /// The assertion consumer service: where the provider has the browser post its answer.
 pub async fn acs(State(s): State<Arc<AppState>>, sent: HeaderMap, Form(posted): Form<Posted>) -> Result<Response, ApiError> {
     let (f, x) = saml(&s)?;
+    if posted.again.is_none() && !crate::auth::FormAuth::sso_sent(&sent) {
+        return Ok(again(&posted.response));
+    }
     let failed = |why: &str| {
         tracing::warn!("saml sign-in: {why}");
         s.audit.record("", "", "Session", "saml_login", "", false);
@@ -503,6 +518,12 @@ mod tests {
 
         assert!(err(&format!("<!DOCTYPE r [<!ENTITY x \"y\">]>{SIGNED_ASSERTION}")).starts_with("not XML"));
         assert!(err(&SIGNED_ASSERTION.replace("rsa-sha256", "rsa-sha1")).contains("not supported"));
+    }
+
+    #[tokio::test]
+    async fn the_page_that_posts_again_carries_only_base64() {
+        let body = axum::body::to_bytes(again("QUJD+/=\"><script>x</script>").into_body(), 1 << 20).await.unwrap();
+        assert!(String::from_utf8_lossy(&body).contains(r#"value="QUJD+/=scriptx/script">"#));
     }
 
     #[test]
