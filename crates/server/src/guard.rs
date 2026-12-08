@@ -38,8 +38,14 @@ fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, 
     } else if local_only && !authority.is_some_and(|a| loopback(host(a))) {
         return Some("without sign-in this server answers to localhost only");
     }
-    // The identity provider posts the SAML answer from its own site.
-    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) || path.ends_with("/api/auth/saml/acs") {
+    // Sign-in comes back from the identity provider's site, the SAML answer as a POST.
+    if path.ends_with("/api/auth/saml/acs") {
+        return None;
+    }
+    // A read that a page of another site sends a browser to would tell that page, by whether a file or an
+    // error comes back, what the user may see. Pages and sign-in may be linked to from anywhere.
+    let data = path.starts_with("/api/") && !["/api/auth/oidc/", "/api/auth/saml/"].iter().any(|p| path.starts_with(p)) || path == "/mcp" || path == "/metrics";
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) && !(data && text("sec-fetch-site").is_some()) {
         return None;
     }
     // The browser's own word comes first; a proxy may have rewritten Host.
@@ -58,7 +64,9 @@ fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, 
 pub async fn guard(State(shared): State<Shared>, req: Request, next: Next) -> Response {
     let state = shared.get();
     let local_only = matches!(state.auth, Auth::Disabled) && loopback(host(&state.listen));
-    let mut res = match refused(req.method(), req.uri().path(), req.uri().authority().map(|a| a.as_str()), req.headers(), &state.allowed_hosts, local_only) {
+    let path = req.uri().path();
+    let path = path.strip_prefix(state.base_path.trim_end_matches('/')).filter(|p| p.starts_with('/')).unwrap_or(path);
+    let mut res = match refused(req.method(), path, req.uri().authority().map(|a| a.as_str()), req.headers(), &state.allowed_hosts, local_only) {
         Some(why) => ApiError::denied(why).into_response(),
         None => next.run(req).await,
     };
@@ -99,7 +107,11 @@ mod tests {
         assert!(!post(&[("host", "ottla.corp"), ("origin", "https://evil.corp")]));
         assert!(!post(&[("host", "ottla.corp"), ("origin", "https://ottla.corp"), ("sec-fetch-site", "same-site")]));
         assert!(!post(&[("host", "ottla.corp"), ("sec-fetch-site", "cross-site")]));
-        assert!(ask(Method::GET, "/api/clusters", &[("host", "ottla.corp"), ("sec-fetch-site", "cross-site")], false));
+        // Reads of data too, when a browser says where they come from; pages and sign-in are linked to from anywhere.
+        let get = |path, site| ask(Method::GET, path, &[("host", "ottla.corp"), ("sec-fetch-site", site)], false);
+        assert!(!get("/api/clusters/c/topics/t/messages/export", "cross-site") && !get("/metrics", "same-site"));
+        assert!(get("/api/clusters", "same-origin") && get("/api/clusters", "none") && ask(Method::GET, "/api/clusters", &[("host", "ottla.corp")], false));
+        assert!(get("/c/prod/topics", "cross-site") && get("/api/auth/oidc/callback", "cross-site") && get("/", "cross-site"));
         assert!(ask(Method::POST, "/ottla/api/auth/saml/acs", &[("host", "ottla.corp"), ("origin", "https://idp.corp"), ("sec-fetch-site", "cross-site")], false));
     }
 
