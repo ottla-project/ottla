@@ -249,7 +249,20 @@ pub async fn get(State(s): S, a: Access) -> R<Settings> {
     if clusters.is_empty() {
         return Err(ApiError::forbidden());
     }
-    Ok(Json(Settings { clusters, ..s.settings.clone() }))
+    let mut out = Settings { clusters, ..s.settings.clone() };
+    // The rest names every cluster and everyone in them: whole only for who may view them all.
+    if !s.configs().all(|c| a.allowed(&c.name, Resource::ApplicationConfig, Action::View, "")) {
+        let names: Vec<String> = out.clusters.iter().map(|c| c.name.clone()).collect();
+        out.roles.retain_mut(|r| {
+            r.clusters.retain(|c| c == "*" || names.contains(c));
+            !r.clusters.is_empty()
+        });
+        (out.auth.users, out.auth.tokens) = (None, None);
+        if out.audit.cluster.as_ref().is_some_and(|c| !names.contains(c)) {
+            (out.audit.cluster, out.audit.topic) = (None, None);
+        }
+    }
+    Ok(Json(out))
 }
 
 /// The configuration file as text, for the editor.

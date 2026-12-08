@@ -68,7 +68,7 @@ async fn gather(s: &Arc<AppState>, a: Option<&Access>, c: &str) -> Cluster {
     out.groups = groups.into_iter().filter(|g| seen(&g.id)).map(|g| (g.id, g.group_type.unwrap_or_else(|| "unknown".into()), g.state.unwrap_or_else(|| "Unknown".into()))).collect();
     for (group, lag) in b.group_lags().await.unwrap_or_default() {
         if seen(&group) {
-            out.lags.extend(lag.topics.into_iter().map(|(topic, lag)| (group.clone(), topic, lag)));
+            out.lags.extend(lag.topics.into_iter().filter(|(topic, _)| allowed(Resource::Topic, topic)).map(|(topic, lag)| (group.clone(), topic, lag)));
         }
     }
     out.topics.sort();

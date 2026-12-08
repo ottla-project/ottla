@@ -213,10 +213,13 @@ struct HistoryReply {
     samples: Vec<crate::stats::Sample>,
 }
 
-/// Cluster-wide totals over time, from the stats scheduler.
+/// Cluster-wide totals over time, from the stats scheduler. They count every topic and group, so
+/// a caller who may not view all of them gets no samples.
 async fn history(State(s): S, a: Access, Path(c): Path<String>) -> R<HistoryReply> {
     a.cluster(&c)?;
-    Ok(Json(HistoryReply { interval_secs: s.stats_interval.as_secs(), samples: s.history(&c)?.samples() }))
+    let whole = a.all(&c, Resource::Topic, Action::View) && a.all(&c, Resource::Consumer, Action::View);
+    let samples = if whole { s.history(&c)?.samples() } else { vec![] };
+    Ok(Json(HistoryReply { interval_secs: s.stats_interval.as_secs(), samples }))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -520,8 +523,13 @@ async fn message(State(s): S, a: Access, Path((c, name, partition, offset)): Pat
 pub(crate) async fn group(State(s): S, a: Access, Path((c, id)): Path<(String, String)>) -> R<GroupDetail> {
     a.check(&c, Resource::Consumer, Action::View, &id)?;
     let mut g = s.backend(&c).await?.group(&id).await?;
-    // Offsets name topics; show only the ones this caller may see.
-    g.offsets.retain(|o| a.allowed(&c, Resource::Topic, Action::View, &o.topic));
+    // Offsets, assignments and the topology name topics; show only the ones this caller may see.
+    let seen = |t: &String| a.allowed(&c, Resource::Topic, Action::View, t);
+    g.offsets.retain(|o| seen(&o.topic));
+    g.members.iter_mut().for_each(|m| m.assignments.retain(|x| seen(&x.topic)));
+    for t in g.topology.iter_mut().flat_map(|t| &mut t.subtopologies) {
+        [&mut t.source_topics, &mut t.repartition_source_topics, &mut t.repartition_sink_topics, &mut t.changelog_topics].into_iter().for_each(|l| l.retain(seen));
+    }
     Ok(Json(g))
 }
 

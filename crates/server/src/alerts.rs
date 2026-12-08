@@ -172,10 +172,11 @@ impl Alerts {
         }
     }
 
-    pub fn report(&self, sees: impl Fn(&str) -> bool) -> Vec<RuleState> {
+    /// `group`: whether the caller may see a group of a cluster; what fires for other groups is left out.
+    pub fn report(&self, sees: impl Fn(&str) -> bool, group: impl Fn(&str, &str) -> bool) -> Vec<RuleState> {
         let firing = self.firing.lock().unwrap_or_else(|e| e.into_inner());
         let of = |r: &Rule| {
-            let mut list: Vec<Firing> = firing.iter().filter(|((rule, _), _)| *rule == r.name).map(|(_, f)| f.clone()).collect();
+            let mut list: Vec<Firing> = firing.iter().filter(|((rule, _), f)| *rule == r.name && (r.kind != Kind::GroupLag || group(&r.cluster, &f.subject))).map(|(_, f)| f.clone()).collect();
             list.sort_by(|a, b| a.subject.cmp(&b.subject));
             list
         };
@@ -205,10 +206,11 @@ mod tests {
         // Still holding: nothing new to say. A round without lags leaves the group rule alone.
         assert_eq!(round(3, 2, Some(700)), []);
         assert_eq!(round(4, 2, None), []);
-        assert_eq!(alerts.report(|_| true)[0].firing, [Firing { subject: "billing-eu".into(), value: 700, since: 2 }]);
+        assert_eq!(alerts.report(|_| true, |_, _| true)[0].firing, [Firing { subject: "billing-eu".into(), value: 700, since: 2 }]);
+        assert_eq!((alerts.report(|_| true, |_, _| false)[0].firing.len(), alerts.report(|_| true, |_, _| false)[1].firing.len()), (0, 1), "a group the caller may not see is left out");
         assert_eq!(round(5, 3, Some(10)), [change(0, false, "billing-eu", 10), change(1, false, "", 3)]);
         assert!(alerts.check("dev", &Sample::default(), None).is_empty());
-        assert!(alerts.report(|c| c == "dev").is_empty());
+        assert!(alerts.report(|c| c == "dev", |_, _| true).is_empty());
     }
 
     #[test]

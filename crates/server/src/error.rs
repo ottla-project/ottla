@@ -2,6 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
+#[derive(Debug)]
 pub struct ApiError(StatusCode, String);
 
 impl ApiError {
@@ -23,6 +24,11 @@ impl ApiError {
 
     pub fn read_only(cluster: &str) -> Self {
         Self(StatusCode::FORBIDDEN, format!("cluster {cluster} is read-only"))
+    }
+
+    /// Refused for a reason worth telling.
+    pub fn denied(msg: impl Into<String>) -> Self {
+        Self(StatusCode::FORBIDDEN, msg.into())
     }
 
     pub fn forbidden() -> Self {

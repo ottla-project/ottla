@@ -47,7 +47,14 @@ fn proto(c: &ClusterConfig) -> anyhow::Result<Vec<ProtoRule>> {
                 let symbols: Vec<String> = p.key_message.iter().chain(&p.value_message).cloned().collect();
                 // Asked once, when the configuration is loaded; on a thread of its own, since this is not async.
                 let bsr = bsr.clone();
-                let fetch = move || tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?.block_on(ottla_integr::bsr::descriptors(&bsr, &symbols)).map_err(|e| format!("{}: {e}", bsr.module));
+                let fetch = move || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|e| e.to_string())?
+                        .block_on(ottla_integr::bsr::descriptors(&bsr, &symbols))
+                        .map_err(|e| format!("{}: {e}", bsr.module))
+                };
                 protofile::pool(&std::thread::spawn(fetch).join().map_err(|_| "the request to the registry panicked".to_string())??)?
             }
             _ => return Err("give either files or bsr".to_string()),
@@ -215,6 +222,11 @@ impl AppState {
 
     pub fn configs(&self) -> impl Iterator<Item = &ClusterConfig> {
         self.clusters.iter().map(|c| &c.config)
+    }
+
+    /// Whether any masking rule covers the cluster's topics.
+    pub fn masked(&self, cluster: &str) -> bool {
+        self.entry(cluster).is_ok_and(|c| !c.config.masking.is_empty())
     }
 
     /// No masks for an unknown cluster: its reads fail anyway.

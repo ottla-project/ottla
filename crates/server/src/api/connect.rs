@@ -15,13 +15,26 @@ type Done = Result<(), ApiError>;
 const MASKED: &str = "******";
 
 fn secret(key: &str) -> bool {
+    let k = key.to_ascii_lowercase().replace(['_', '-'], ".");
+    const WORDS: [&str; 12] = ["password", "secret", "token", "credential", "passphrase", "apikey", "api.key", "access.key", "private.key", "user.info", "userinfo", "jaas.config"];
+    WORDS.iter().any(|w| k.contains(w)) || k.ends_with(".key")
+}
+
+/// A URL that carries its own credentials: `scheme://user:pass@host`.
+fn userinfo(v: &Value) -> bool {
+    let authority = |s: &str| s.split_once("://").and_then(|(_, rest)| rest.split(['/', '?', '#']).next().map(|a| a.contains('@')));
+    v.as_str().and_then(authority).unwrap_or(false)
+}
+
+/// A setting that says where the connector connects.
+fn place(key: &str) -> bool {
     let k = key.to_ascii_lowercase();
-    ["password", "secret", "token", "credential", "passphrase"].iter().any(|w| k.contains(w)) || k.ends_with(".key") || k.ends_with("jaas.config")
+    !secret(key) && ["url", "uri", "host", "endpoint", "server", "address", "port", "broker"].iter().any(|w| k.contains(w))
 }
 
 fn mask(config: &mut Value) {
     for (k, v) in config.as_object_mut().into_iter().flatten() {
-        if secret(k) && !v.is_null() {
+        if (secret(k) || userinfo(v)) && !v.is_null() {
             *v = MASKED.into();
         }
     }
@@ -214,6 +227,7 @@ pub struct Create {
 }
 
 pub async fn create(State(s): S, a: Access, Path((c, connect)): Path<(String, String)>, Json(b): Json<Create>) -> Done {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::Create, &b.name)?;
     Ok(s.connect(&c, &connect)?.create(&b.name, &b.config).await?)
 }
@@ -242,6 +256,7 @@ pub async fn validate(State(s): S, a: Access, Path((c, connect)): Path<(String, 
 
 /// `{info, status, topics}`, secrets masked.
 pub async fn detail(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> R<Value> {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::View, &name)?;
     let mut v = s.connect(&c, &connect)?.connector(&name).await?;
     if let Some(config) = v.pointer_mut("/info/config") {
@@ -252,10 +267,16 @@ pub async fn detail(State(s): S, a: Access, Path((c, connect, name)): Path<(Stri
 
 /// Replaces the whole config; masked values keep what is stored.
 pub async fn set_config(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>, Json(mut config): Json<Value>) -> Done {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::Edit, &name)?;
     let client = s.connect(&c, &connect)?;
     if config.as_object().is_some_and(|m| m.values().any(|v| v == MASKED)) {
         let stored = client.config(&name).await?;
+        // A kept secret goes where it was stored for, nowhere new.
+        let keys = config.as_object().into_iter().chain(stored.as_object()).flat_map(|m| m.keys());
+        if let Some(k) = keys.filter(|k| place(k)).find(|k| config.get(*k).is_none_or(|v| v != MASKED) && config.get(*k) != stored.get(*k)) {
+            return Err(ApiError::bad_request(format!("{k} changes where the connector connects: enter the masked values again")));
+        }
         for (k, v) in config.as_object_mut().into_iter().flatten() {
             if v == MASKED {
                 *v = stored.get(k).cloned().unwrap_or(json!(null));
@@ -266,22 +287,26 @@ pub async fn set_config(State(s): S, a: Access, Path((c, connect, name)): Path<(
 }
 
 pub async fn delete(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> Done {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::Delete, &name)?;
     Ok(s.connect(&c, &connect)?.delete(&name).await?)
 }
 
 pub async fn act(State(s): S, a: Access, Path((c, connect, name, action)): Path<(String, String, String, String)>) -> Done {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::Operate, &name)?;
     Ok(s.connect(&c, &connect)?.act(&name, &action).await?)
 }
 
 /// What the connector has read or written so far, as the worker keeps it.
 pub async fn offsets(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> R<Value> {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::View, &name)?;
     Ok(Json(s.connect(&c, &connect)?.offsets(&name).await?))
 }
 
 pub async fn reset_offsets(State(s): S, a: Access, Path((c, connect, name)): Path<(String, String, String)>) -> Done {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::Operate, &name)?;
     Ok(s.connect(&c, &connect)?.reset_offsets(&name).await?)
 }
@@ -312,6 +337,7 @@ pub async fn plugin_config(State(s): S, a: Access, Path((c, connect, class)): Pa
 }
 
 pub async fn restart_task(State(s): S, a: Access, Path((c, connect, name, task)): Path<(String, String, String, i32)>) -> Done {
+    a.check(&c, Resource::Connect, Action::View, &connect)?;
     a.check(&c, Resource::Connector, Action::Operate, &name)?;
     Ok(s.connect(&c, &connect)?.restart_task(&name, task).await?)
 }
@@ -325,5 +351,9 @@ mod tests {
         let mut c = json!({ "connection.password": "p", "sasl.jaas.config": "x", "ssl.key": "k", "topics": "a", "key.converter": "c", "aws.secret.access.key": "s" });
         mask(&mut c);
         assert_eq!(c, json!({ "connection.password": MASKED, "sasl.jaas.config": MASKED, "ssl.key": MASKED, "topics": "a", "key.converter": "c", "aws.secret.access.key": MASKED }));
+        let mut c = json!({ "schema.registry.basic.auth.user.info": "u:p", "connection.uri": "mongodb://u:p@h/db", "datadog.api_key": "k", "apikey": "k", "connection.url": "jdbc:postgresql://h/db" });
+        mask(&mut c);
+        assert_eq!(c, json!({ "schema.registry.basic.auth.user.info": MASKED, "connection.uri": MASKED, "datadog.api_key": MASKED, "apikey": MASKED, "connection.url": "jdbc:postgresql://h/db" }));
+        assert!(place("connection.url") && place("hosts") && !place("connection.password") && !place("topics"));
     }
 }

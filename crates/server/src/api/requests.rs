@@ -15,11 +15,16 @@ use tower::ServiceExt;
 use super::R;
 use crate::auth::Access;
 use crate::error::ApiError;
+use crate::rbac::Resource;
 use crate::state::Shared;
 
 /// Requests kept, decided ones included; the oldest go first.
 const KEEP: usize = 500;
 const MAX_BODY: usize = 256 * 1024;
+/// Characters of a reason or a note.
+const MAX_TEXT: usize = 2000;
+/// Undecided requests one user may have.
+const MAX_PENDING: usize = 20;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -65,15 +70,20 @@ impl Store {
         *self.lock() = old.lock().clone();
     }
 
-    fn add(&self, mut r: ChangeRequest) -> ChangeRequest {
+    fn add(&self, mut r: ChangeRequest) -> Result<ChangeRequest, ApiError> {
         let mut s = self.lock();
+        if s.1.iter().filter(|o| o.user == r.user && o.status == Status::Pending).count() >= MAX_PENDING {
+            return Err(ApiError::bad_request(format!("you have {MAX_PENDING} requests waiting; withdraw one first")));
+        }
         s.0 += 1;
         r.id = s.0;
-        if s.1.len() == KEEP {
-            s.1.pop_front();
+        if s.1.len() >= KEEP {
+            // A decided one goes before one that still waits.
+            let oldest = s.1.iter().position(|o| !matches!(o.status, Status::Pending | Status::Applying)).unwrap_or(0);
+            s.1.remove(oldest);
         }
         s.1.push_back(r.clone());
-        r
+        Ok(r)
     }
 
     /// Moves a pending request to `to`, or says why it cannot be.
@@ -91,6 +101,9 @@ impl Store {
     fn finish(&self, id: u64, status: Status, note: Option<String>) {
         if let Some(r) = self.lock().1.iter_mut().find(|r| r.id == id) {
             (r.status, r.note) = (status, note);
+            if status == Status::Pending {
+                r.decided_by = None;
+            }
         }
     }
 }
@@ -120,6 +133,31 @@ fn cluster_of(path: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// The kind of resource a path changes, by what follows the cluster.
+fn kind(path: &str) -> Resource {
+    match path.strip_prefix("/clusters/").and_then(|p| p.split(['/', '?']).nth(1)).unwrap_or("") {
+        "topics" | "messages" | "log-dirs" | "reassignments" | "reassignment-plan" => Resource::Topic,
+        "groups" => Resource::Consumer,
+        s if s.starts_with("schema") => Resource::Schema,
+        "connect" => Resource::Connector,
+        "ksql" => Resource::Ksql,
+        "acls" | "acl-sync" | "scram" => Resource::Acl,
+        "quotas" => Resource::ClientQuota,
+        _ => Resource::ClusterConfig,
+    }
+}
+
+/// Whether the path escapes a character that needs none, which only serves to show a reviewer something else than what runs.
+fn disguised(path: &str) -> bool {
+    let plain = |hex: &[u8]| std::str::from_utf8(hex).ok().and_then(|h| u8::from_str_radix(h, 16).ok()).is_some_and(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b));
+    path.as_bytes().windows(3).any(|w| w[0] == b'%' && plain(&w[1..]))
+}
+
+/// Who may read and decide a request: whoever may change that kind of resource in its cluster.
+fn reviews(a: &Access, r: &ChangeRequest) -> bool {
+    a.sees_cluster(&r.cluster) && a.changes(&r.cluster, kind(&r.path))
+}
+
 /// Ask for a change the caller may not make.
 pub async fn create(State(shared): State<Shared>, a: Access, Json(b): Json<NewRequest>) -> R<ChangeRequest> {
     let method = b.method.to_uppercase();
@@ -128,8 +166,11 @@ pub async fn create(State(shared): State<Shared>, a: Access, Json(b): Json<NewRe
     }
     let cluster = cluster_of(&b.path).ok_or_else(|| ApiError::bad_request("path must start with /clusters/<name>/"))?;
     a.cluster(&cluster)?;
-    if format!("/api{}", b.path).parse::<axum::http::Uri>().is_err() || b.body.as_ref().is_some_and(|v| v.to_string().len() > MAX_BODY) {
-        return Err(ApiError::bad_request("the path is not a URL path, or the body is over 256 KiB"));
+    if format!("/api{}", b.path).parse::<axum::http::Uri>().is_err() || disguised(&b.path) || b.body.as_ref().is_some_and(|v| v.to_string().len() > MAX_BODY) {
+        return Err(ApiError::bad_request("the path is not a plain URL path, or the body is over 256 KiB"));
+    }
+    if b.reason.chars().count() > MAX_TEXT {
+        return Err(ApiError::bad_request(format!("the reason is over {MAX_TEXT} characters")));
     }
     a.audit("ChangeRequest", "create", true);
     let r = ChangeRequest {
@@ -145,13 +186,13 @@ pub async fn create(State(shared): State<Shared>, a: Access, Json(b): Json<NewRe
         decided_by: None,
         note: None,
     };
-    Ok(Json(shared.get().requests.add(r)))
+    Ok(Json(shared.get().requests.add(r)?))
 }
 
-/// The caller's own requests and those for clusters the caller sees, newest first.
+/// The caller's own requests and those the caller may decide, newest first.
 pub async fn list(State(shared): State<Shared>, a: Access) -> R<Vec<ChangeRequest>> {
     let all = shared.get().requests.lock().1.clone();
-    Ok(Json(all.into_iter().rev().filter(|r| r.user == a.user || a.sees_cluster(&r.cluster)).collect()))
+    Ok(Json(all.into_iter().rev().filter(|r| r.user == a.user || reviews(&a, r)).collect()))
 }
 
 #[derive(Deserialize, Default, schemars::JsonSchema)]
@@ -165,7 +206,10 @@ pub async fn approve(State(shared): State<Shared>, a: Access, Path(id): Path<u64
     let state = shared.get();
     let r = state.requests.decide(id, Status::Applying, &a.user, None, |r| {
         a.cluster(&r.cluster)?;
-        if r.user == a.user { Err(ApiError::bad_request("someone else has to approve your request")) } else { Ok(()) }
+        if r.user == a.user {
+            return Err(ApiError::bad_request("someone else has to approve your request"));
+        }
+        reviews(&a, r).then_some(()).ok_or_else(ApiError::forbidden)
     })?;
     a.audit("ChangeRequest", "approve", true);
     // The approver's credentials, nothing else of this request.
@@ -188,6 +232,11 @@ pub async fn approve(State(shared): State<Shared>, a: Access, Path(id): Path<u64
             let reply = app.oneshot(call).await.unwrap_or_else(|e| match e {});
             let status = reply.status();
             let text = axum::body::to_bytes(reply.into_body(), MAX_BODY).await.unwrap_or_default();
+            // Refused for lack of permission: the request waits for someone who has it.
+            if status == axum::http::StatusCode::FORBIDDEN {
+                state.requests.finish(id, Status::Pending, None);
+                return Err(ApiError::forbidden());
+            }
             if status.is_success() { Ok(()) } else { Err(serde_json::from_slice::<Value>(&text).ok().and_then(|v| v["error"].as_str().map(str::to_string)).unwrap_or_else(|| status.to_string())) }
         }
         Err(e) => Err(e.to_string()),
@@ -203,9 +252,14 @@ pub async fn approve(State(shared): State<Shared>, a: Access, Path(id): Path<u64
 /// Turns a request down; its author withdraws it the same way.
 pub async fn reject(State(shared): State<Shared>, a: Access, Path(id): Path<u64>, d: Option<Json<Decision>>) -> R<ChangeRequest> {
     let note = d.and_then(|Json(d)| d.note).filter(|n| !n.trim().is_empty());
+    if note.as_ref().is_some_and(|n| n.chars().count() > MAX_TEXT) {
+        return Err(ApiError::bad_request(format!("the note is over {MAX_TEXT} characters")));
+    }
     let state = shared.get();
     let mine = state.requests.lock().1.iter().any(|r| r.id == id && r.user == a.user);
-    let r = state.requests.decide(id, if mine { Status::Withdrawn } else { Status::Rejected }, &a.user, note, |r| if mine { Ok(()) } else { a.cluster(&r.cluster).map(drop) })?;
+    let r = state.requests.decide(id, if mine { Status::Withdrawn } else { Status::Rejected }, &a.user, note, |r| {
+        if mine { Ok(()) } else { a.cluster(&r.cluster).and_then(|()| reviews(&a, r).then_some(()).ok_or_else(ApiError::forbidden)) }
+    })?;
     a.audit("ChangeRequest", if mine { "withdraw" } else { "reject" }, true);
     Ok(Json(r))
 }
@@ -233,12 +287,36 @@ mod tests {
     #[test]
     fn a_request_is_decided_once() {
         let s = Store::default();
-        let id = s.add(request("amy")).id;
-        assert_eq!(s.add(request("amy")).id, id + 1);
+        let id = s.add(request("amy")).unwrap().id;
+        assert_eq!(s.add(request("amy")).unwrap().id, id + 1);
         assert!(s.decide(id, Status::Rejected, "bob", None, |_| Err(ApiError::forbidden())).is_err());
         assert_eq!(s.decide(id, Status::Rejected, "bob", Some("no".into()), |_| Ok(())).ok().map(|r| r.status), Some(Status::Rejected));
         assert!(s.decide(id, Status::Applying, "bob", None, |_| Ok(())).err().is_some_and(|e| e.message().contains("already rejected")));
         assert!(s.decide(99, Status::Applying, "bob", None, |_| Ok(())).is_err());
+    }
+
+    #[test]
+    fn waiting_requests_are_capped_per_user_and_outlast_decided_ones() {
+        let s = Store::default();
+        let first = s.add(request("amy")).unwrap().id;
+        for _ in 1..MAX_PENDING {
+            s.add(request("amy")).unwrap();
+        }
+        assert!(s.add(request("amy")).is_err());
+        s.decide(first + 1, Status::Rejected, "bob", None, |_| Ok(())).unwrap();
+        for i in 0..=KEEP - MAX_PENDING {
+            s.add(request(&format!("u{i}"))).unwrap();
+        }
+        let ids: Vec<u64> = s.lock().1.iter().map(|r| r.id).collect();
+        assert!(ids.len() == KEEP && ids.contains(&first) && !ids.contains(&(first + 1)), "the decided one went first");
+    }
+
+    #[test]
+    fn a_path_names_its_kind_and_hides_nothing() {
+        assert_eq!(kind("/clusters/local/topics/a?x=1"), Resource::Topic);
+        assert_eq!(kind("/clusters/local/acls"), Resource::Acl);
+        assert_eq!(kind("/clusters/local/brokers/1/config"), Resource::ClusterConfig);
+        assert!(disguised("/clusters/%70rod/topics/a") && !disguised("/clusters/my%20cluster/topics/a%2Fb"));
     }
 
     #[test]

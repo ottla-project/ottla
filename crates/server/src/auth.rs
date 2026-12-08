@@ -291,8 +291,19 @@ impl Access {
 
     /// May read and replace the whole configuration: whoever may edit the application config of
     /// every cluster.
+    /// Without clusters there is nothing to hold that on, so nobody does.
     pub fn config_admin(&self) -> bool {
-        self.state.configs().all(|c| self.allowed(&c.name, Resource::ApplicationConfig, Action::Edit, ""))
+        self.unrestricted() || (self.state.configs().next().is_some() && self.state.configs().all(|c| self.allowed(&c.name, Resource::ApplicationConfig, Action::Edit, "")))
+    }
+
+    /// May do this to every name of the resource; for what cannot be filtered name by name.
+    pub fn all(&self, cluster: &str, resource: Resource, action: Action) -> bool {
+        self.unrestricted() || self.subjects().any(|s| self.state.rbac.covers_all(&s, cluster, resource, action))
+    }
+
+    /// May change something of the resource's kind in the cluster.
+    pub fn changes(&self, cluster: &str, resource: Resource) -> bool {
+        self.unrestricted() || self.subjects().any(|s| self.state.rbac.changes(&s, cluster, resource))
     }
 
     pub fn audit(&self, resource: &str, action: &str, allowed: bool) {

@@ -125,6 +125,8 @@ pub struct Reset {
 /// Returns the new offset of each partition.
 pub async fn reset_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, String)>, Json(r): Json<Reset>) -> R<BTreeMap<i32, i64>> {
     a.check(&c, Resource::Consumer, if r.dry_run { Action::View } else { Action::ResetOffsets }, &id)?;
+    // The answer is the topic's offsets.
+    a.check(&c, Resource::Topic, Action::View, &r.topic)?;
     Ok(Json(s.backend(&c).await?.reset_offsets(&id, &r.topic, &r.partitions, r.to, r.dry_run).await?))
 }
 
@@ -135,6 +137,7 @@ pub struct OfTopic {
 
 pub async fn delete_group_offsets(State(s): S, a: Access, Path((c, id)): Path<(String, String)>, Query(q): Query<OfTopic>) -> Done {
     a.check(&c, Resource::Consumer, Action::ResetOffsets, &id)?;
+    a.check(&c, Resource::Topic, Action::View, &q.topic)?;
     Ok(s.backend(&c).await?.delete_group_offsets(&id, &q.topic).await?)
 }
 

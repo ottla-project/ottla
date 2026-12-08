@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use super::{R, S};
 use crate::auth::Access;
+use crate::error::ApiError;
 use crate::rbac::{Action, Resource};
 
 /// A query's result is cut at this many rows or this long, whichever comes first.
@@ -59,6 +60,10 @@ struct ServerInfo {
 pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Json(b): Json<Body>) -> R<Reply> {
     a.check(&c, Resource::Ksql, Action::Execute, "")?;
     let client = s.ksql(&c)?;
+    // ksqlDB answers with records as they are; where topics are masked that would get around the masks.
+    if is_query(&b.ksql) && s.masked(&c) {
+        return Err(ApiError::denied("queries are off for a cluster with masking rules: ksqlDB would return the records unmasked"));
+    }
     Ok(Json(if is_query(&b.ksql) {
         Reply { query: Some(client.query(&b.ksql, MAX_ROWS, DEADLINE).await?), ..Default::default() }
     } else {

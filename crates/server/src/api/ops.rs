@@ -121,7 +121,7 @@ pub async fn health(State(s): S, a: Access, Path(c): Path<String>) -> R<Health> 
 
 /// The alert rules of the clusters the caller sees, and what each has firing.
 pub async fn alerts(State(s): S, a: Access) -> Json<Vec<RuleState>> {
-    Json(s.alerts.report(|c| a.sees_cluster(c)))
+    Json(s.alerts.report(|c| a.sees_cluster(c), |c, g| a.allowed(c, Resource::Consumer, Action::View, g)))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]

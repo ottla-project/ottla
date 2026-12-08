@@ -148,12 +148,23 @@ impl Rbac {
         self.roles.iter().any(|r| r.applies(subject, cluster))
     }
 
+    fn permissions<'a>(&'a self, subject: &'a str, cluster: &'a str, resource: Resource) -> impl Iterator<Item = &'a Permission> {
+        self.roles.iter().filter(move |r| r.applies(subject, cluster)).flat_map(|r| &r.permissions).filter(move |p| p.resource == resource)
+    }
+
     pub fn allowed(&self, subject: &str, cluster: &str, resource: Resource, action: Action, name: &str) -> bool {
-        self.roles
-            .iter()
-            .filter(|r| r.applies(subject, cluster))
-            .flat_map(|r| &r.permissions)
-            .any(|p| p.resource == resource && p.actions.iter().any(|a| a == "*" || a == action.as_str()) && glob(&p.pattern, name))
+        self.permissions(subject, cluster, resource).any(|p| p.actions.iter().any(|a| a == "*" || a == action.as_str()) && glob(&p.pattern, name))
+    }
+
+    /// Whether one permission gives the action on every name of the resource.
+    pub fn covers_all(&self, subject: &str, cluster: &str, resource: Resource, action: Action) -> bool {
+        let every = |p: &str| !p.is_empty() && p.bytes().all(|b| b == b'*');
+        self.permissions(subject, cluster, resource).any(|p| p.actions.iter().any(|a| a == "*" || a == action.as_str()) && every(&p.pattern))
+    }
+
+    /// Whether the subject may change anything of the resource's kind, whatever its name.
+    pub fn changes(&self, subject: &str, cluster: &str, resource: Resource) -> bool {
+        self.permissions(subject, cluster, resource).any(|p| p.actions.iter().any(|a| !matches!(a.as_str(), "view" | "messages_read")))
     }
 }
 
@@ -221,6 +232,8 @@ mod tests {
         assert!(!r.allowed("user:eve", "prod", t, Action::View, "orders"));
         assert!(r.sees_cluster("user:bob", "prod"));
         assert!(!r.sees_cluster("user:bob", "dev"));
+        assert!(r.covers_all("user:amy", "prod", t, Action::View) && !r.covers_all("user:bob", "prod", t, Action::View));
+        assert!(r.changes("user:amy", "prod", t) && !r.changes("user:bob", "prod", t) && !r.changes("user:amy", "prod", Resource::Acl));
     }
 
     #[test]
