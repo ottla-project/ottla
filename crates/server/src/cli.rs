@@ -20,6 +20,9 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Runs one SQL statement for the server.
+    #[command(hide = true)]
+    SqlWorker,
     /// Run the server (the default). Reads $OTTLA_CONFIG or ottla.toml.
     Serve,
     /// Read a password from stdin and print its hash for [[auth.users]].
@@ -421,7 +424,7 @@ fn record_line(m: &Value) -> String {
 
 pub async fn run(command: Command) -> anyhow::Result<()> {
     match command {
-        Command::Serve | Command::HashPassword | Command::NewToken | Command::Openapi => unreachable!("handled by main"),
+        Command::Serve | Command::SqlWorker | Command::HashPassword | Command::NewToken | Command::Openapi => unreachable!("handled by main"),
         Command::Login { url, name, token, cluster } => {
             let name = name.or_else(|| reqwest::Url::parse(&url).ok()?.host_str().map(str::to_string)).context("not a URL")?;
             let local = reqwest::Url::parse(&url).ok().and_then(|u| Some(matches!(u.host_str()?.trim_matches(['[', ']']), "localhost" | "127.0.0.1" | "::1")));

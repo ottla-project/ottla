@@ -32,6 +32,7 @@ async fn main() -> anyhow::Result<()> {
     ottla_serde::limit_avro();
     match cli::Cli::parse().command {
         None | Some(cli::Command::Serve) => {}
+        Some(cli::Command::SqlWorker) => return api::sql::worker(),
         Some(cli::Command::HashPassword) => {
             let mut line = String::new();
             std::io::stdin().read_line(&mut line)?;

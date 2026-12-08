@@ -34,7 +34,7 @@ pub(crate) mod requests;
 pub(crate) mod schemas;
 mod search;
 pub(crate) mod settings;
-mod sql;
+pub(crate) mod sql;
 
 type S = State<Arc<AppState>>;
 type R<T> = Result<Json<T>, ApiError>;
