@@ -380,6 +380,8 @@ fn seg(s: &str) -> String {
 fn cell(v: &Value) -> String {
     match v {
         Value::Null => "-".into(),
+        // Names and record text come from the cluster: a control character is shown, not sent to the terminal.
+        Value::String(s) if s.contains(char::is_control) => s.chars().map(|c| if c.is_control() { c.escape_default().to_string() } else { c.to_string() }).collect(),
         Value::String(s) => s.clone(),
         Value::Array(a) => a.iter().map(cell).collect::<Vec<_>>().join(","),
         other => other.to_string(),
@@ -557,6 +559,7 @@ mod tests {
         let rows = [json!({ "name": "orders", "n": 3, "r": [1, 2] }), json!({ "name": "a", "n": null })];
         assert_eq!(table(&rows, &[("NAME", "/name"), ("N", "/n"), ("R", "/r")]), "NAME    N  R\norders  3  1,2\na       -  -\n");
         assert_eq!(seg("a b/c.d"), "a%20b%2Fc.d");
+        assert_eq!(cell(&json!("a\u{1b}[2Jb\tc\n")), "a\\u{1b}[2Jb\\tc\\n");
     }
 
     #[test]

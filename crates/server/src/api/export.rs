@@ -19,7 +19,10 @@ use crate::rbac::{Action, Resource};
 /// Most records one export writes.
 const MAX_ROWS: usize = 1_000_000;
 
+/// A spreadsheet runs a cell that starts like a formula, and the text comes from whoever produced the record:
+/// such a cell gets a leading quote, as the browser's own export gives it.
 fn field(s: &str) -> String {
+    let s = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) { &format!("'{s}") } else { s };
     if s.contains(['"', ',', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() }
 }
 
@@ -72,5 +75,6 @@ mod tests {
         assert_eq!(field("plain"), "plain");
         assert_eq!(field("a,b"), "\"a,b\"");
         assert_eq!(field("say \"hi\"\n"), "\"say \"\"hi\"\"\n\"");
+        assert_eq!((field("=1+1"), field("@SUM(A1)"), field("-5"), field("=a,b")), ("'=1+1".into(), "'@SUM(A1)".into(), "'-5".into(), "\"'=a,b\"".into()));
     }
 }

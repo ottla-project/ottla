@@ -24,6 +24,10 @@ pub struct ScrapeConfig {
     /// Basic auth.
     pub username: Option<String>,
     pub password: Option<String>,
+    /// Globs of the broker hosts to scrape. Brokers say themselves where they are, so with a password
+    /// set and this left out, only hosts named in `bootstrap` or under its domain are sent it.
+    #[serde(default)]
+    pub hosts: Vec<String>,
 }
 
 fn default_path() -> String {
@@ -32,6 +36,14 @@ fn default_path() -> String {
 
 /// Past this a broker's scrape is cut, to bound memory.
 const MAX_SERIES: usize = 50_000;
+/// A longer answer is not read to its end.
+const MAX_BODY: usize = 32 << 20;
+
+/// A metric or label name as the text format allows it; anything else would not survive being written out again.
+fn named(s: &str, colon: bool) -> bool {
+    let ok = |c: char| c.is_ascii_alphanumeric() || c == '_' || (colon && c == ':');
+    s.chars().next().is_some_and(|c| ok(c) && !c.is_ascii_digit()) && s.chars().all(ok)
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Series {
@@ -52,7 +64,7 @@ pub fn parse(text: &str) -> Scrape {
     let mut out = Scrape::default();
     for line in text.lines().map(str::trim) {
         if let Some(rest) = line.strip_prefix("# TYPE ") {
-            if let Some((name, ty)) = rest.split_once(' ') {
+            if let Some((name, ty)) = rest.split_once(' ').filter(|(name, _)| named(name, true) && out.types.len() < MAX_SERIES) {
                 out.types.insert(name.to_string(), ty.trim().to_string());
             }
         } else if !line.is_empty() && !line.starts_with('#') && out.series.len() < MAX_SERIES {
@@ -65,6 +77,9 @@ pub fn parse(text: &str) -> Scrape {
 fn series(line: &str) -> Option<Series> {
     let name_end = line.find(|c: char| c == '{' || c.is_whitespace())?;
     let (name, mut rest) = line.split_at(name_end);
+    if !named(name, true) {
+        return None;
+    }
     let mut labels = vec![];
     if let Some(body) = rest.strip_prefix('{') {
         rest = body;
@@ -87,6 +102,9 @@ fn series(line: &str) -> Option<Series> {
                     (_, c) => value.push(c),
                 }
             };
+            if !named(key.trim(), false) {
+                return None;
+            }
             labels.push((key.trim().to_string(), value));
             rest = &after[end + 2..];
         }
@@ -167,17 +185,51 @@ fn rates(scrape: Scrape, at: Instant, previous: Option<&BrokerMetrics>) -> Broke
     BrokerMetrics { error: None, bytes_in_per_sec: per_sec(0), bytes_out_per_sec: per_sec(1), counters: Some((at, counter)), scrape }
 }
 
-async fn fetch(client: &reqwest::Client, cfg: &ScrapeConfig, host: &str) -> Result<String, String> {
-    let url = format!("{}://{host}:{}{}", if cfg.tls { "https" } else { "http" }, cfg.port, cfg.path);
-    let mut req = client.get(&url);
-    if let Some(user) = &cfg.username {
-        req = req.basic_auth(user, cfg.password.as_ref());
+/// The host of `host:port`.
+fn host_of(authority: &str) -> &str {
+    let a = authority.trim();
+    a.strip_prefix('[').and_then(|v6| v6.split(']').next()).unwrap_or_else(|| a.rsplit_once(':').map_or(a, |(h, _)| h))
+}
+
+/// Whether a broker's host is one the operator named: by `hosts`, or else by `bootstrap`, as one of its
+/// hosts or a name under the same domain.
+fn named_host(cfg: &ScrapeConfig, bootstrap: &str, host: &str) -> bool {
+    if !cfg.hosts.is_empty() {
+        return cfg.hosts.iter().any(|g| crate::rbac::glob(g, host));
     }
-    let res = req.send().await.map_err(|e| format!("{url}: {e}"))?;
+    let domain = |h: &str| h.split_once('.').map(|(_, d)| d.to_ascii_lowercase()).filter(|d| d.contains('.') && h.parse::<std::net::IpAddr>().is_err());
+    bootstrap.split(',').map(host_of).any(|b| b.eq_ignore_ascii_case(host) || domain(b).is_some_and(|d| Some(d) == domain(host)))
+}
+
+async fn fetch(client: &reqwest::Client, cfg: &ScrapeConfig, bootstrap: &str, host: &str) -> Result<String, String> {
+    // The host comes from the broker: it is a name or an address, never more of a URL.
+    let v6 = host.parse::<std::net::Ipv6Addr>().is_ok();
+    if host.is_empty() || !(v6 || host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))) {
+        return Err(format!("{host:?} is not a host name"));
+    }
+    let named = named_host(cfg, bootstrap, host);
+    if !cfg.hosts.is_empty() && !named {
+        return Err(format!("{host} is not in metrics.hosts"));
+    }
+    let url = format!("{}://{}:{}{}", if cfg.tls { "https" } else { "http" }, if v6 { format!("[{host}]") } else { host.to_string() }, cfg.port, cfg.path);
+    let mut req = client.get(&url);
+    match &cfg.username {
+        Some(user) if named => req = req.basic_auth(user, cfg.password.as_ref()),
+        Some(_) => return Err(format!("{host} is not a bootstrap host or under its domain, so it is not sent the password; name it in metrics.hosts")),
+        None => {}
+    }
+    let mut res = req.send().await.map_err(|e| format!("{url}: {e}"))?;
     if !res.status().is_success() {
         return Err(format!("{url}: {}", res.status()));
     }
-    res.text().await.map_err(|e| format!("{url}: {e}"))
+    let mut body = vec![];
+    while let Some(chunk) = res.chunk().await.map_err(|e| format!("{url}: {e}"))? {
+        if body.len() + chunk.len() > MAX_BODY {
+            return Err(format!("{url}: more than {} MiB", MAX_BODY >> 20));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&body).into_owned())
 }
 
 pub type Scraped = BTreeMap<i32, Arc<BrokerMetrics>>;
@@ -185,10 +237,12 @@ pub type Scraped = BTreeMap<i32, Arc<BrokerMetrics>>;
 /// Scrapes every broker of the cluster; a broker that fails keeps its error and nothing else.
 pub async fn run(state: &AppState, cluster: &str, brokers: &[ottla_kafka::model::Broker]) {
     let Ok(Some((cfg, store))) = state.scrape(cluster) else { return };
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().unwrap_or_default();
+    // Redirects are not followed: they would carry the scrape, and its password, somewhere else.
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()).build().unwrap_or_default();
+    let bootstrap = state.configs().find(|c| c.name == cluster).map(|c| c.bootstrap.clone()).unwrap_or_default();
     let previous = store.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let scraped = futures_util::future::join_all(brokers.iter().map(async |b| {
-        let m = match fetch(&client, cfg, &b.host).await {
+        let m = match fetch(&client, cfg, &bootstrap, &b.host).await {
             Ok(text) => rates(parse(&text), Instant::now(), previous.get(&b.id).map(Arc::as_ref)),
             Err(e) => BrokerMetrics { error: Some(e), ..Default::default() },
         };
@@ -216,6 +270,30 @@ mod tests {
         assert_eq!(names, ["a", "b", "c", "d"]);
         assert_eq!(s.series[1], Series { name: "b".into(), labels: vec![("x".into(), "1".into()), ("y".into(), "q\"\\\nz".into())], value: 2.5 });
         assert!(s.series[2].value.is_infinite() && s.series[3].value.is_nan());
+    }
+
+    #[test]
+    fn names_that_would_not_survive_being_written_out_are_dropped() {
+        let s = parse("# TYPE ok:1 gauge\n# TYPE bad\"x gauge\nok:1{a_b=\"1\"} 1\nevil\"}x 2\nq{bad\"key=\"1\"} 3\n1st 4\n");
+        assert_eq!((s.series.len(), s.series[0].name.as_str(), s.types.len()), (1, "ok:1", 1));
+    }
+
+    #[test]
+    fn the_password_goes_only_to_hosts_the_operator_named() {
+        let cfg = |hosts: &[&str]| ScrapeConfig {
+            port: 7071,
+            path: default_path(),
+            tls: false,
+            username: Some("u".into()),
+            password: Some("p".into()),
+            hosts: hosts.iter().map(|h| h.to_string()).collect(),
+        };
+        let boot = "b1.kafka.example.com:9092, 10.0.0.5:9092,broker:9092";
+        for (host, want) in [("b1.kafka.example.com", true), ("b7.kafka.example.com", true), ("10.0.0.5", true), ("broker", true), ("evil.example.com", false), ("10.0.0.6", false), ("broker2", false)]
+        {
+            assert_eq!(named_host(&cfg(&[]), boot, host), want, "{host}");
+        }
+        assert!(named_host(&cfg(&["*.internal"]), boot, "k1.internal") && !named_host(&cfg(&["*.internal"]), boot, "b1.kafka.example.com"));
     }
 
     #[test]

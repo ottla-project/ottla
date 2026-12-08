@@ -380,15 +380,30 @@ async fn reach(c: &ClusterConfig) -> Option<String> {
     }
 }
 
+/// The file on the server, as the bound on what submitted text may refer to.
+fn on_disk() -> String {
+    std::fs::read_to_string(Config::path()).unwrap_or_default()
+}
+
+/// `s` with the value of every environment variable the text refers to put back as `${NAME}`, so that
+/// neither an echoed name nor an error message gives one out.
+fn veiled(s: &str, text: &str) -> String {
+    let mut vars: Vec<(String, String)> = crate::config::env_names(text).into_iter().filter_map(|n| Some((std::env::var(&n).ok().filter(|v| !v.is_empty())?, n))).collect();
+    // Longest first, so one value inside another does not leave the rest of it showing.
+    vars.sort_by_key(|(v, _)| std::cmp::Reverse(v.len()));
+    vars.iter().fold(s.to_string(), |s, (value, name)| s.replace(value, &format!("${{{name}}}")))
+}
+
 /// Parses the text as the server would at startup, then tries each cluster in it.
 pub async fn check(State(s): S, a: Access, Json(b): Json<ConfigText>) -> R<ConfigCheck> {
     editor(&s, &a, "view")?;
-    let cfg = match Config::from_text(&b.text) {
+    let veil = |s: String| veiled(&s, &b.text);
+    let cfg = match Config::from_api_text(&b.text, &on_disk()) {
         Ok(cfg) => cfg,
-        Err(e) => return Ok(Json(ConfigCheck { error: Some(format!("{e:#}")), clusters: vec![] })),
+        Err(e) => return Ok(Json(ConfigCheck { error: Some(veil(format!("{e:#}"))), clusters: vec![] })),
     };
-    let reached = futures_util::future::join_all(cfg.clusters.iter().map(async |c| ClusterCheck { name: c.name.clone(), error: reach(c).await })).await;
-    let error = AppState::new(cfg).err().map(|e| format!("{e:#}"));
+    let reached = futures_util::future::join_all(cfg.clusters.iter().map(async |c| ClusterCheck { name: veil(c.name.clone()), error: reach(c).await.map(veil) })).await;
+    let error = AppState::new(cfg).err().map(|e| veil(format!("{e:#}")));
     Ok(Json(ConfigCheck { error, clusters: reached }))
 }
 
@@ -396,13 +411,13 @@ pub async fn check(State(s): S, a: Access, Json(b): Json<ConfigText>) -> R<Confi
 pub async fn apply(State(shared): State<Shared>, a: Access, Json(b): Json<ConfigText>) -> R<Applied> {
     let current = shared.get();
     editor(&current, &a, "edit")?;
-    let bad = |e: anyhow::Error| ApiError::bad_request(format!("{e:#}"));
-    let cfg = Config::from_text(&b.text).map_err(bad)?;
+    let bad = |e: anyhow::Error| ApiError::bad_request(veiled(&format!("{e:#}"), &b.text));
+    let cfg = Config::from_api_text(&b.text, &on_disk()).map_err(bad)?;
     // The same bar as the check, held here so nothing gets around it: a cluster that does not answer keeps the file out.
     let down = futures_util::future::join_all(cfg.clusters.iter().map(async |c| reach(c).await.map(|e| format!("{}: {e}", c.name)))).await;
     let down: Vec<String> = down.into_iter().flatten().collect();
     if !down.is_empty() {
-        return Err(ApiError::bad_request(format!("not reachable: {}", down.join("; "))));
+        return Err(ApiError::bad_request(veiled(&format!("not reachable: {}", down.join("; ")), &b.text)));
     }
     let next = AppState::new(cfg).map_err(bad)?;
     let path = Config::path();

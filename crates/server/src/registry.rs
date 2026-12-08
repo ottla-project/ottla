@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use ottla_integr::schema_registry::{NewSchema, Reference, SchemaRegistry};
 use ottla_kafka::model::Decoder;
@@ -9,9 +10,17 @@ use ottla_serde::registry::{self, Parsed};
 
 pub struct Registry {
     pub client: SchemaRegistry,
-    /// Schema ids are immutable, so entries never go stale. Failures are kept too: a bad id stays bad.
-    parsed: Mutex<HashMap<u32, Option<Arc<Parsed>>>>,
+    /// Schema ids are immutable, so a parsed schema never goes stale. A failure is kept for [`RETRY`] only:
+    /// the id may be registered a moment later, or the registry may have been down. Ids come from record
+    /// bytes, so the map is bounded.
+    parsed: Mutex<HashMap<u32, Cached>>,
 }
+
+/// A schema, or that it could not be had, and when that was found out.
+type Cached = (Option<Arc<Parsed>>, Instant);
+
+const RETRY: Duration = Duration::from_secs(60);
+const MAX_CACHED: usize = 10_000;
 
 /// References nest; this bounds a cycle.
 const MAX_REFERENCES: usize = 200;
@@ -22,7 +31,18 @@ impl Registry {
     }
 
     fn cached(&self, id: u32) -> Option<Option<Arc<Parsed>>> {
-        self.parsed.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned()
+        let parsed = self.parsed.lock().unwrap_or_else(|e| e.into_inner());
+        parsed.get(&id).filter(|(p, at)| p.is_some() || at.elapsed() < RETRY).map(|(p, _)| p.clone())
+    }
+
+    fn remember(&self, id: u32, parsed: Option<Arc<Parsed>>) {
+        let mut all = self.parsed.lock().unwrap_or_else(|e| e.into_inner());
+        if all.len() >= MAX_CACHED {
+            all.retain(|_, (p, at)| p.is_some() || at.elapsed() < RETRY);
+        }
+        if all.len() < MAX_CACHED || all.contains_key(&id) {
+            all.insert(id, (parsed, Instant::now()));
+        }
     }
 
     /// Compiles a schema the way a read would, its references fetched from the registry.
@@ -53,7 +73,7 @@ impl Registry {
                 None
             }
         };
-        self.parsed.lock().unwrap_or_else(|e| e.into_inner()).insert(id, parsed.clone());
+        self.remember(id, parsed.clone());
         parsed
     }
 
@@ -80,21 +100,20 @@ impl Registry {
     pub fn decoder(self: &Arc<Self>) -> Decoder {
         let this = self.clone();
         Arc::new(move |b: &[u8], _key: Option<&[u8]>| {
-            let (id, payload) = match this.client.as_glue() {
-                Some(g) => {
-                    let (uuid, payload) = ottla_integr::glue::split(b)?;
-                    (g.number(&uuid), std::borrow::Cow::Owned(payload))
-                }
-                None => {
-                    let (id, payload) = registry::split(b)?;
-                    (id, std::borrow::Cow::Borrowed(payload))
-                }
+            let (id, glue) = match this.client.as_glue() {
+                Some(g) => (g.number(&ottla_integr::glue::split(b)?.0)?, true),
+                None => (registry::split(b)?.0, false),
             };
             let parsed = match this.cached(id) {
                 Some(p) => p,
                 None => tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(this.load(id))),
             };
-            parsed?.decode(&payload)
+            // Only a record whose schema is known is inflated.
+            let parsed = parsed?;
+            match glue {
+                true => parsed.decode(&ottla_integr::glue::split(b)?.1.bytes()?),
+                false => parsed.decode(registry::split(b)?.1),
+            }
         })
     }
 }

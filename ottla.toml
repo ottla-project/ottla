@@ -53,6 +53,7 @@ bootstrap = "localhost:9092"
 # port = 7071                       # on each broker's advertised host
 # path = "/metrics"
 # tls = false                       # true = https; username/password = basic auth
+# hosts = ["*.kafka.internal"]      # broker hosts to scrape. Without it, a password only goes to bootstrap hosts and names under their domain
 #
 # Graphs from a Prometheus server, on the Metrics page; each query is run as a range query.
 # [clusters.prometheus]
@@ -89,6 +90,7 @@ bootstrap = "localhost:9092"
 # file = "/etc/ottla/telemetry.wasm"
 #
 # Data masking: hide parts of keys and values. Applies to everyone, and filters see the masked text.
+# ksqlDB returns records as they are, so SELECT and PRINT are refused on a cluster that has masking rules.
 # type:   remove (drop the field), replace (fixed text, default "***DATA_MASKED***"),
 #         mask (keep the shape: X for upper case, x lower, n digit, - other)
 # fields: names matched at any depth of JSON; every field when left out.
@@ -155,6 +157,7 @@ bootstrap = "localhost:9092"
 # bind_password = "${LDAP_PASSWORD}"
 # user_base = "ou=people,dc=example,dc=com"
 # user_filter = "(uid={username})"
+# username_attr = "uid"                                 # its value is the user's name here, however it was typed; sAMAccountName for AD
 # group_base = "ou=groups,dc=example,dc=com"            # no groups when absent
 # group_filter = "(member={dn})"                        # {dn} and {username} are replaced
 # group_name_attr = "cn"

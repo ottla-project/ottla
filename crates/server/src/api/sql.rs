@@ -21,7 +21,9 @@ const MAX_ROWS: usize = 1000;
 const DEADLINE: Duration = Duration::from_secs(10);
 const DENIED: &str = "only a SELECT over messages is run here";
 /// The longest text a query may build, in bytes.
-const MAX_CELL: i32 = 16 << 20;
+const MAX_CELL: i32 = 4 << 20;
+/// The most an answer weighs, in bytes of its values; rows past it are cut like rows past [`MAX_ROWS`].
+const MAX_ANSWER: usize = 16 << 20;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "SqlBody")]
@@ -75,9 +77,14 @@ fn query(messages: &[Message], sql: &str) -> Result<Table, String> {
     }
     let columns: Vec<String> = stmt.column_names().map(String::from).collect();
     let mut found = stmt.query([]).map_err(e)?;
-    let (mut rows, mut cut) = (vec![], false);
+    let (mut rows, mut cut, mut weight) = (vec![], false, 0);
     while let Some(row) = found.next().map_err(e)? {
-        if rows.len() == MAX_ROWS {
+        let size = |i| match row.get_ref(i) {
+            Ok(ValueRef::Text(t)) => t.len(),
+            _ => 8,
+        };
+        weight += (0..columns.len()).map(size).sum::<usize>();
+        if rows.len() == MAX_ROWS || weight > MAX_ANSWER {
             cut = true;
             break;
         }
@@ -143,5 +150,9 @@ mod tests {
             assert_eq!(query(&messages, sql).unwrap_err(), DENIED, "{sql}");
         }
         assert!(query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 5) SELECT sum(x) FROM c").is_ok());
+        // Few rows of huge values are cut by weight, and no single value passes the cell limit.
+        let (_, rows, cut) = query(&messages, "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 100) SELECT printf('%.*c', 1000000, 'x') FROM c").unwrap();
+        assert!(cut && rows.len() == MAX_ANSWER / 1_000_000);
+        assert!(query(&messages, "SELECT printf('%.*c', 5000000, 'x')").is_err());
     }
 }

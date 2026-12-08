@@ -1,9 +1,36 @@
 use apache_avro::Reader;
 use serde_json::Value as Json;
 
+/// A container says itself how many rows it holds and what they are, and rows of nothing take no bytes:
+/// past these it is not decoded.
+const MAX_ROWS: usize = 10_000;
+const MAX_WEIGHT: usize = 64 << 20;
+/// What one datum may allocate while it is read.
+const MAX_DATUM: usize = 32 << 20;
+
+/// Roughly the memory a value holds.
+fn weight(v: &Json) -> usize {
+    24 + match v {
+        Json::String(s) => s.len(),
+        Json::Array(a) => a.iter().map(weight).sum(),
+        Json::Object(m) => m.iter().map(|(k, v)| k.len() + weight(v)).sum(),
+        _ => 0,
+    }
+}
+
 /// An Avro object container: the schema travels in the bytes. One record is shown as is, several as an array.
 pub fn decode_container(b: &[u8]) -> Option<Json> {
-    let mut rows = Reader::new(b).ok()?.map(|v| Json::try_from(v.ok()?).ok()).collect::<Option<Vec<_>>>()?;
+    // The library's own bound, process-wide and set once; its default is half a gibibyte.
+    apache_avro::util::max_allocation_bytes(MAX_DATUM);
+    let (mut rows, mut total) = (vec![], 0);
+    for v in Reader::new(b).ok()? {
+        let row = Json::try_from(v.ok()?).ok()?;
+        total += weight(&row);
+        if rows.len() == MAX_ROWS || total > MAX_WEIGHT {
+            return None;
+        }
+        rows.push(row);
+    }
     Some(if rows.len() == 1 { rows.remove(0) } else { rows.into() })
 }
 
@@ -30,6 +57,20 @@ mod tests {
     fn reads_records_with_the_embedded_schema() {
         assert_eq!(decode_container(&container(&["a"])).unwrap().to_string(), r#"{"name":"a","n":0}"#);
         assert_eq!(decode_container(&container(&["a", "b"])).unwrap().to_string(), r#"[{"name":"a","n":0},{"name":"b","n":1}]"#);
+    }
+
+    #[test]
+    fn a_container_of_too_many_rows_is_not_decoded() {
+        let rows = |n: usize| {
+            let schema = Schema::parse_str(r#""null""#).unwrap();
+            let mut w = Writer::new(&schema, Vec::new()).unwrap();
+            for _ in 0..n {
+                w.append_value(apache_avro::types::Value::Null).unwrap();
+            }
+            w.into_inner().unwrap()
+        };
+        assert!(decode_container(&rows(MAX_ROWS)).is_some());
+        assert_eq!(decode_container(&rows(MAX_ROWS + 1)), None);
     }
 
     #[test]

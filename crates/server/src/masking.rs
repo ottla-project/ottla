@@ -112,6 +112,11 @@ impl Masks {
 }
 
 impl Mask {
+    /// For text whose field names are not the record's own, so no rule could find its fields in it.
+    pub fn whole(&self, text: &str) -> String {
+        self.0.iter().fold(text.to_string(), |t, r| r.whole(&t))
+    }
+
     pub fn apply(&self, text: &str) -> String {
         match serde_json::from_str::<Json>(text) {
             Ok(mut v @ (Json::Object(_) | Json::Array(_))) => {

@@ -318,6 +318,8 @@ fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Ext>, op
                     None => f.decode_with(if value { Part::Value { key } } else { Part::Key }, b, &opts),
                 };
                 match &mask {
+                    // Schemaless protobuf names fields by number, which a rule naming fields would miss.
+                    Some(m) if f == Format::ProtobufRaw => Some(m.whole(&text.unwrap_or_else(|| String::from_utf8_lossy(b).into_owned()))),
                     Some(m) => Some(m.apply(&text.unwrap_or_else(|| String::from_utf8_lossy(b).into_owned()))),
                     None => text,
                 }
@@ -342,6 +344,10 @@ mod tests {
         let value = d.value.unwrap();
         assert_eq!(value(&7i32.to_be_bytes(), None).unwrap(), "n");
         assert_eq!(value(b"Ab1", None).unwrap(), "Xxn");
+        // A field rule cannot be side-stepped by reading protobuf without its schema: 0a 02 41 62 is field 1 = "Ab".
+        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\nfields = [\"card\"]\ntopic_values = \"*\"").unwrap();
+        let raw = decoders(Format::String, Format::ProtobufRaw, Masks::for_topic(&c.masking, "t"), None, &Default::default()).value.unwrap();
+        assert!(!raw(&[0x0a, 0x02, 0x41, 0x62], None).unwrap().contains("Ab"));
         // Keys are not covered here: a misfit is reported, to be shown as text.
         assert_eq!(d.key.unwrap()(b"Ab1", None), None);
     }
@@ -455,6 +461,9 @@ impl MessagesQuery {
     }
 }
 
+/// The most a collected page weighs, in bytes of keys and values; it is held whole in memory.
+const COLLECT_BYTES: usize = 128 << 20;
+
 /// One bounded page, collected: for callers that cannot take a stream.
 /// `full` asks for whole keys and values instead of previews.
 pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, name: &str, mut q: MessagesQuery, max: usize, full: bool) -> Result<(Vec<Message>, Option<Done>), ApiError> {
@@ -472,10 +481,17 @@ pub(crate) async fn collect_messages(s: &Arc<AppState>, a: &Access, c: &str, nam
     let (tx, mut rx) = tokio::sync::mpsc::channel(MESSAGE_BUFFER);
     let topic = name.to_string();
     let read = tokio::spawn(async move { b.messages(&topic, query, tx).await });
-    let (mut messages, mut done) = (vec![], None);
+    let (mut messages, mut done, mut weight) = (vec![], None, 0);
     while let Some(e) = rx.recv().await {
         match e {
-            MessageEvent::Message(m) => messages.push(m),
+            MessageEvent::Message(m) => {
+                weight += m.key.as_ref().map_or(0, String::len) + m.value.as_ref().map_or(0, String::len);
+                if weight > COLLECT_BYTES {
+                    // Dropping the receiver ends the read.
+                    return Err(ApiError::bad_request(format!("the records are over {} MiB together; narrow the range or lower the limit", COLLECT_BYTES >> 20)));
+                }
+                messages.push(m)
+            }
             MessageEvent::Done(d) => done = Some(d),
             MessageEvent::Error(e) => return Err(ApiError::bad_request(e)),
             MessageEvent::Progress { .. } => {}

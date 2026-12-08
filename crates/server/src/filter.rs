@@ -5,6 +5,10 @@
 //! `timestamp` (epoch milliseconds).
 //!
 //! Where a mask covers the topic, the filter sees the masked key and value, so matching cannot probe what is hidden.
+//!
+//! `+` is the one operation whose result is bigger than what went into it, and a chain of them doubles
+//! a value each time. So a filter that adds gets fewer comprehension steps, and does not match a record
+//! on which its additions could build more than [`MAX_ADDED`] bytes at once.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,10 +21,33 @@ use crate::masking::{Mask, Masks};
 
 /// Comprehension steps one record may cost, so a filter cannot stall a read.
 const MAX_ITERATIONS: u64 = 10_000;
+/// The same, for a filter that adds: each step may keep what it built.
+const ADDING_ITERATIONS: u64 = 1000;
+/// The largest value a filter's additions may build, in bytes: the biggest input doubled once per `+`.
+const MAX_ADDED: u64 = 256 << 10;
+const MAX_SOURCE: usize = 4096;
+
+/// The `+` signs of a filter, outside its string literals.
+fn additions(source: &str) -> u32 {
+    let (mut n, mut quote, mut chars) = (0, None, source.chars());
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(_), '\\') => drop(chars.next()),
+            (Some(q), c) if c == q => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '+') => n += 1,
+            _ => {}
+        }
+    }
+    n
+}
 
 pub struct Filter {
     env: Arc<Env>,
     program: Program,
+    /// How many `+` the source has, and how long it is: a literal is an input too.
+    additions: u32,
+    source: usize,
     masks: Masks,
     /// The read's serdes, so the filter sees what the viewer shows.
     decode: Decoders,
@@ -46,10 +73,14 @@ fn parsed(s: Option<&str>) -> Json {
 
 impl Filter {
     pub fn compile(source: &str, masks: Masks) -> Result<Self, String> {
+        if source.len() > MAX_SOURCE {
+            return Err(format!("filter: longer than {MAX_SOURCE} bytes"));
+        }
+        let additions = additions(source);
         let mut env = Env::stdlib();
-        env.set_options(RuntimeOptions::default().with_max_iterations(MAX_ITERATIONS));
+        env.set_options(RuntimeOptions::default().with_max_iterations(if additions > 0 { ADDING_ITERATIONS } else { MAX_ITERATIONS }));
         let program = env.compile(source).map_err(|e| format!("filter: {e}"))?;
-        Ok(Self { env: Arc::new(env), program, masks, decode: Decoders::default() })
+        Ok(Self { env: Arc::new(env), program, additions, source: source.len(), masks, decode: Decoders::default() })
     }
 
     pub fn with_decoders(mut self, decode: Decoders) -> Self {
@@ -64,6 +95,10 @@ impl Filter {
         let headers: HashMap<&str, Json> = r.headers.iter().map(|(k, v)| (*k, text(shown(*v, &None).as_deref()))).collect();
         let (key, value) = (decoded(r.key, None, &self.decode.key, &self.masks.key), decoded(r.value, r.key, &self.decode.value, &self.masks.value));
         let (key, value) = (key.as_deref(), value.as_deref());
+        let biggest = [key.map_or(0, str::len), value.map_or(0, str::len), self.source].into_iter().chain(r.headers.iter().map(|(_, v)| v.map_or(0, <[u8]>::len))).max().unwrap_or(0);
+        if self.additions > 0 && (biggest as u64).saturating_mul(1 << self.additions.min(32)) > MAX_ADDED {
+            return false;
+        }
         let bound = ctx
             .add_variable("key", parsed(key))
             .and_then(|()| ctx.add_variable("value", parsed(value)))
@@ -147,6 +182,20 @@ mod tests {
         assert!(matches("value.all(x, x == 1)", None, Some(&list)));
         // 200 x 200 steps is over the budget, so it stops instead of matching.
         assert!(!matches("value.all(x, value.all(y, y == 1))", None, Some(&list)));
+    }
+
+    #[test]
+    fn additions_cannot_build_a_huge_value() {
+        assert_eq!(additions(r#"value.a + 1 > 2 && key.matches('[0-9]+') && "a\"+" != 'b'"#), 1);
+        assert!(matches("value.a + value.b == 3", None, Some(r#"{"a":1,"b":2}"#)));
+        // Sixteen doublings of sixteen bytes would be a megabyte; twenty-eight, four gigabytes.
+        for k in [16, 28] {
+            let source = format!("['aaaaaaaaaaaaaaaa']{}.all(s, s.size() > 0)", ".map(x, x + x)".repeat(k));
+            assert!(!matches(&source, None, Some("x")), "{k}");
+        }
+        assert!(matches("['a'].map(x, x + x).all(s, s == 'aa')", None, Some("x")));
+        assert!(!matches("value.a + 1 == 2", None, Some(&format!(r#"{{"a":1,"pad":"{}"}}"#, "x".repeat(MAX_ADDED as usize)))), "too big a record to add over");
+        assert!(Filter::compile(&"x".repeat(MAX_SOURCE + 1), Masks::default()).is_err());
     }
 
     #[test]

@@ -24,6 +24,13 @@
 - [x] MM2 serde를 실제 MM2 토픽으로 (cp-kafka-connect 7.9의 MirrorHeartbeat·Source·Checkpoint 커넥터가 쓴 `heartbeats`·`mm2-offset-syncs.*.internal`·`*.checkpoints.internal`의 키·값 해석 확인; heartbeat 커넥터는 ByteArrayConverter여야 원래 형식으로 기록됨)
 - [x] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로 (Redpanda 26.3 SR): Protobuf import 참조·메시지 인덱스 `[1]`·중첩 `[1,0]`, JSON Schema `$ref` 참조, Avro 이름 참조 모두 조회·발행 확인
 
+### 보안 감사 run-1 후속 (2026-12-08, `~/security-audit-skill/ottla/run-1`)
+리드 43건은 `security-run-1-fixes` 브랜치에서 모두 수정·단위 테스트함. 남은 것:
+- [ ] 미검토(deferred) 단위: 워커 고갈 — 필터·디코더(wasm 포함)가 async 태스크 안에서 동기로 돈다 (`emit.rs`), `/healthz`가 같은 런타임
+- [ ] 변경 요청 화면: 승인자에게 서버가 해석한 클러스터와 본문 전체를 보여주기 (지금은 위장 이스케이프만 생성 시 거부)
+- [ ] 실제 환경 확인: SSO 바인딩 쿠키(OIDC·SAML, HTTPS), 프록시가 Host를 바꾸는 배포에서 Origin 검사, LDAP `username_attr`
+- [ ] 결정: config admin이 편집으로 기존 `${ENV}` 비밀을 다른 bootstrap으로 보낼 수 있음 (편집 권한의 설계 범위인지)
+
 ### 외부 계정이 필요한 검증
 - [ ] 실제 MSK 브로커의 IAM 수락·정책
 - [ ] 실제 AD

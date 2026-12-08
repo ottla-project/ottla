@@ -81,23 +81,37 @@ pub fn authorization(keys: &Keys, region: &str, host: &str, target: &str, body: 
 
 const CONTENT_TYPE: &str = "application/x-amz-json-1.1";
 
+/// The most a compressed payload may inflate to; one that would be larger is not decoded.
+const MAX_INFLATED: u64 = 16 << 20;
+/// Schema versions known by number only because a record named them. Records can name anything.
+const MAX_FROM_RECORDS: usize = 10_000;
+
+/// What follows the header of a framed message, inflated only when asked for.
+#[derive(Debug, PartialEq)]
+pub struct Payload<'a> {
+    zlib: bool,
+    raw: &'a [u8],
+}
+
+impl Payload<'_> {
+    pub fn bytes(&self) -> Option<std::borrow::Cow<'_, [u8]>> {
+        if !self.zlib {
+            return Some(self.raw.into());
+        }
+        let mut out = vec![];
+        flate2::read::ZlibDecoder::new(self.raw).take(MAX_INFLATED + 1).read_to_end(&mut out).ok()?;
+        (out.len() as u64 <= MAX_INFLATED).then_some(out.into())
+    }
+}
+
 /// Glue's framing of a message: `3`, a compression byte (0 none, 5 zlib), the schema version's UUID.
-pub fn split(b: &[u8]) -> Option<(String, Vec<u8>)> {
-    if b.len() < 18 || b[0] != 3 {
+pub fn split(b: &[u8]) -> Option<(String, Payload<'_>)> {
+    if b.len() < 18 || b[0] != 3 || ![0, 5].contains(&b[1]) {
         return None;
     }
     let h = hex(&b[2..18]);
     let uuid = format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..]);
-    let payload = match b[1] {
-        0 => b[18..].to_vec(),
-        5 => {
-            let mut out = vec![];
-            flate2::read::ZlibDecoder::new(&b[18..]).take(64 << 20).read_to_end(&mut out).ok()?;
-            out
-        }
-        _ => return None,
-    };
-    Some((uuid, payload))
+    Some((uuid, Payload { zlib: b[1] == 5, raw: &b[18..] }))
 }
 
 pub fn frame(uuid: &str, payload: &[u8]) -> Option<Vec<u8>> {
@@ -131,7 +145,18 @@ impl Glue {
         Self { client: reqwest::Client::builder().timeout(Duration::from_secs(30)).build().unwrap_or_default(), cfg: cfg.clone(), url, ids: Mutex::default() }
     }
 
-    pub fn number(&self, uuid: &str) -> u32 {
+    /// The number of a schema version a record names; `None` once too many unknown ones have been named.
+    pub fn number(&self, uuid: &str) -> Option<u32> {
+        let known = self.ids.lock().unwrap_or_else(|e| e.into_inner()).iter().position(|x| x == uuid);
+        match known {
+            Some(at) => Some(at as u32 + 1),
+            None if self.ids.lock().unwrap_or_else(|e| e.into_inner()).len() < MAX_FROM_RECORDS => Some(self.numbered(uuid)),
+            None => None,
+        }
+    }
+
+    /// The number of a schema version the registry itself named.
+    fn numbered(&self, uuid: &str) -> u32 {
         let mut ids = self.ids.lock().unwrap_or_else(|e| e.into_inner());
         let at = ids.iter().position(|x| x == uuid).unwrap_or_else(|| {
             ids.push(uuid.to_string());
@@ -200,7 +225,7 @@ impl Glue {
         SchemaVersion {
             subject: subject.to_string(),
             version: v["VersionNumber"].as_i64().unwrap_or(0) as i32,
-            id: self.number(&uuid),
+            id: self.numbered(&uuid),
             schema_type: str_of(v, "DataFormat"),
             schema: str_of(v, "SchemaDefinition"),
             references: vec![],
@@ -240,7 +265,7 @@ impl Glue {
         if status == "FAILURE" {
             return Err(Error::Status { status: 409, message: format!("Glue marked the version as failed: it is not compatible with the schema's {subject} earlier versions") });
         }
-        Ok(self.number(&uuid))
+        Ok(self.numbered(&uuid))
     }
 
     /// Glue only says whether a definition is well formed; compatibility is decided when it is registered.
@@ -327,12 +352,19 @@ mod tests {
         let uuid = "b7b4a7f0-9c96-4e4a-a687-fb5de9ef0c63";
         let framed = frame(uuid, b"hi").unwrap();
         assert_eq!((framed[0], framed[1], framed.len()), (3, 0, 20));
-        assert_eq!(split(&framed), Some((uuid.to_string(), b"hi".to_vec())));
+        let read = |b: &[u8]| split(b).and_then(|(uuid, p)| Some((uuid, p.bytes()?.into_owned())));
+        assert_eq!(read(&framed), Some((uuid.to_string(), b"hi".to_vec())));
         // zlib of "hi"
         let mut z = framed[..18].to_vec();
         z[1] = 5;
         z.extend([0x78, 0x9c, 0xcb, 0xc8, 0x04, 0x00, 0x01, 0x3b, 0x00, 0xd2]);
-        assert_eq!(split(&z), Some((uuid.to_string(), b"hi".to_vec())));
+        assert_eq!(read(&z), Some((uuid.to_string(), b"hi".to_vec())));
         assert_eq!(split(b"\0\0\0\0\x01rest-of-a-confluent-frame"), None);
+        // A payload that inflates past the bound is not decoded at all, rather than cut.
+        let mut bomb = flate2::write::ZlibEncoder::new(framed[..18].to_vec(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut bomb, &vec![0u8; MAX_INFLATED as usize + 1]).unwrap();
+        let mut bomb = bomb.finish().unwrap();
+        bomb[1] = 5;
+        assert!(split(&bomb).is_some_and(|(_, p)| p.bytes().is_none()));
     }
 }

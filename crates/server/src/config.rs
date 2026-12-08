@@ -263,6 +263,16 @@ fn expand_env(text: &str, var: impl Fn(&str) -> Option<String>) -> anyhow::Resul
     Ok(out)
 }
 
+/// The names `${NAME}` refers to, outside comment lines.
+pub fn env_names(text: &str) -> Vec<String> {
+    let names = std::cell::RefCell::new(vec![]);
+    let _ = expand_env(text, |name| {
+        names.borrow_mut().push(name.to_string());
+        Some(String::new())
+    });
+    names.into_inner()
+}
+
 fn default_listen() -> String {
     "127.0.0.1:8080".into()
 }
@@ -285,6 +295,29 @@ impl Config {
     /// The file's text, with `${NAME}` taken from the environment.
     pub fn from_text(text: &str) -> anyhow::Result<Self> {
         Self::parse(&expand_env(text, |name| std::env::var(name).ok())?)
+    }
+
+    /// Text sent through the API. It may hold what the file on the server (`current`) holds, but reaches no
+    /// further into the server than that: no environment variable the file does not name, and no token file
+    /// or command the file does not use.
+    pub fn from_api_text(text: &str, current: &str) -> anyhow::Result<Self> {
+        let known = env_names(current);
+        for name in env_names(text) {
+            anyhow::ensure!(known.contains(&name), "${{{name}}} is not in the configuration file on the server; a new environment reference goes into the file itself");
+        }
+        let cfg = Self::from_text(text)?;
+        let sources = |c: &Self| -> Vec<(Option<String>, Option<String>)> {
+            let of = |c: &ClusterConfig| match &c.security.sasl {
+                Some(ottla_kafka::security::Sasl::Oauthbearer { token_file, token_command, .. }) if token_file.is_some() || token_command.is_some() => {
+                    Some((token_file.clone(), token_command.clone()))
+                }
+                _ => None,
+            };
+            c.clusters.iter().filter_map(of).collect()
+        };
+        let have = Self::from_text(current).map(|c| sources(&c)).unwrap_or_default();
+        anyhow::ensure!(sources(&cfg).iter().all(|s| have.contains(s)), "sasl token_file and token_command are set in the configuration file on the server, not from here");
+        Ok(cfg)
     }
 
     fn parse(text: &str) -> anyhow::Result<Self> {
@@ -339,6 +372,18 @@ mod tests {
         let var = |n: &str| (n == "PW").then(|| "s3".to_string());
         assert_eq!(expand_env("a = \"${PW}-${PW}\"\n# ${NOPE}\n", var).unwrap(), "a = \"s3-s3\"\n# ${NOPE}\n");
         assert!(expand_env("a = \"${NOPE}\"", var).is_err());
+    }
+
+    #[test]
+    fn text_from_the_api_reaches_no_further_than_the_file() {
+        let cluster = |extra: &str| format!("[[clusters]]\nname = \"a\"\nbootstrap = \"b:9092\"\n{extra}");
+        let file = cluster("# ${PATH}\n[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_file = \"/var/run/token\"\n");
+        assert!(Config::from_api_text(&file, &file).is_ok());
+        assert!(Config::from_api_text(&cluster(""), &file).is_ok());
+        let err = |text: &str| Config::from_api_text(text, &file).unwrap_err().to_string();
+        assert!(err(&cluster("read_only = ${PATH}\n")).contains("${PATH}"), "named only in a comment of the file");
+        assert!(err(&cluster("[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_file = \"/etc/passwd\"\n")).contains("token_file"));
+        assert!(err(&cluster("[clusters.sasl]\nmechanism = \"oauthbearer\"\ntoken_command = \"id\"\n")).contains("token_command"));
     }
 
     #[test]

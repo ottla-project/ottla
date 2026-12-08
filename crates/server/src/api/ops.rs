@@ -254,16 +254,29 @@ fn doc_path(configured: &str, topic: &str) -> Option<std::path::PathBuf> {
     (!topic.contains(['/', '\\']) && topic != "." && topic != "..").then(|| path.join(format!("{topic}.md")))
 }
 
+/// The document, when it is a file of at most [`DOC_BYTES`] that, links followed, is still inside a configured directory.
+async fn read_doc(configured: &str, path: &std::path::Path) -> Option<String> {
+    use tokio::io::AsyncReadExt;
+    let real = tokio::fs::canonicalize(path).await.ok()?;
+    if std::path::Path::new(configured).is_dir() && !real.starts_with(tokio::fs::canonicalize(configured).await.ok()?) {
+        return None;
+    }
+    let file = tokio::fs::File::open(&real).await.ok()?;
+    if !file.metadata().await.ok()?.is_file() {
+        return None;
+    }
+    // Bounded on the read itself: the file can grow after it was looked at.
+    let mut text = String::new();
+    file.take(DOC_BYTES + 1).read_to_string(&mut text).await.ok()?;
+    (text.len() as u64 <= DOC_BYTES).then_some(text)
+}
+
 /// What the catalog says about a topic, with its document when there is one.
 pub async fn topic_meta(State(s): S, a: Access, Path((c, name)): Path<(String, String)>) -> R<TopicMeta> {
     a.check(&c, Resource::Topic, Action::View, &name)?;
     let Some(e) = s.catalog(&c, &name) else { return Ok(Json(TopicMeta::default())) };
-    let docs = match e.docs.as_deref().and_then(|d| doc_path(d, &name)) {
-        Some(path) => tokio::fs::metadata(&path).await.ok().filter(|m| m.is_file() && m.len() <= DOC_BYTES).map(|_| path),
-        None => None,
-    };
-    let docs = match docs {
-        Some(path) => tokio::fs::read_to_string(path).await.ok(),
+    let docs = match e.docs.as_deref().and_then(|d| Some((d, doc_path(d, &name)?))) {
+        Some((configured, path)) => read_doc(configured, &path).await,
         None => None,
     };
     Ok(Json(TopicMeta { owner: e.owner.clone(), description: e.description.clone(), labels: e.labels.clone(), docs }))
@@ -285,6 +298,20 @@ mod tests {
         assert_eq!(doc_path(dir, "orders").unwrap(), std::path::Path::new(dir).join("orders.md"));
         assert_eq!(doc_path(dir, ".."), None);
         assert_eq!(doc_path("/etc/ottla/one.md", "anything").unwrap(), std::path::Path::new("/etc/ottla/one.md"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_link_out_of_the_docs_directory_is_not_followed() {
+        let dir = std::env::temp_dir().join(format!("ottla-docs-{}", crate::auth::token().unwrap()));
+        std::fs::create_dir_all(dir.join("docs")).unwrap();
+        std::fs::write(dir.join("secret.md"), "secret").unwrap();
+        std::fs::write(dir.join("docs/orders.md"), "# Orders").unwrap();
+        std::os::unix::fs::symlink(dir.join("secret.md"), dir.join("docs/leak.md")).unwrap();
+        let docs = dir.join("docs");
+        let read = async |topic: &str| read_doc(docs.to_str().unwrap(), &doc_path(docs.to_str().unwrap(), topic).unwrap()).await;
+        assert_eq!((read("orders").await.as_deref(), read("leak").await, read("missing").await), (Some("# Orders"), None, None));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     use ottla_kafka::model::Partition;

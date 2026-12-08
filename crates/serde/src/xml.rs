@@ -45,12 +45,16 @@ fn close(done: Open, stack: &mut [Open], root: &mut Option<Value>) {
     }
 }
 
+/// Elements nested deeper than this are not XML anyone means; the JSON they become is walked recursively.
+const MAX_DEPTH: usize = 100;
+
 /// `None` when the bytes are not one well-formed element.
 pub fn decode(b: &[u8]) -> Option<Value> {
     let mut reader = Reader::from_str(std::str::from_utf8(b).ok()?);
     let (mut stack, mut root): (Vec<Open>, Option<Value>) = (vec![], None);
     loop {
         match reader.read_event().ok()? {
+            Event::Start(_) if stack.len() == MAX_DEPTH => return None,
             Event::Start(e) => stack.push(open(&e)?),
             Event::Empty(e) => close(open(&e)?, &mut stack, &mut root),
             Event::End(_) => close(stack.pop()?, &mut stack, &mut root),
@@ -87,5 +91,7 @@ mod tests {
         assert_eq!(decode(xml).unwrap(), json!({ "order": { "@id": "7", "item": [{ "@sku": "a", "#text": "2" }, "3 & up"], "note": null, "to": "amy" } }));
         assert_eq!(decode(b"plain text"), None);
         assert_eq!(decode(b"<a><b></a>"), None);
+        let nested = |n: usize| format!("{}{}", "<a>".repeat(n), "</a>".repeat(n));
+        assert!(decode(nested(MAX_DEPTH).as_bytes()).is_some() && decode(nested(MAX_DEPTH + 1).as_bytes()).is_none());
     }
 }
