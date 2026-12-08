@@ -61,6 +61,8 @@ fn cut(mut s: String, limit: usize) -> (String, bool) {
         n -= 1;
     }
     s.truncate(n);
+    // What was decoded past the cut is given back, not kept behind a short text.
+    s.shrink_to_fit();
     (s, true)
 }
 
