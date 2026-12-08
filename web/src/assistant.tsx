@@ -31,7 +31,7 @@ export function Assistant(props: { cluster?: string; model?: string; onClose: ()
           {(t) => (
             <div class={'turn ' + t.role}>
               <Show when={t.role === 'assistant'} fallback={<div>{t.content}</div>}>
-                <Markdown text={t.content} />
+                <Markdown text={t.content} local />
                 <Show when={t.tools?.length}><div class="meta">Looked at: {[...new Set(t.tools)].join(', ')}</div></Show>
               </Show>
             </div>

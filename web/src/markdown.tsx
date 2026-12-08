@@ -35,8 +35,8 @@ export function blocks(text: string): Block[] {
   return out;
 }
 
-/** Code, bold, emphasis and links. Only http(s), mailto and site-relative links become links. */
-function inline(text: string): JSX.Element[] {
+/** Code, bold, emphasis and links. Only http(s), mailto and site-relative links become links; with `local`, only the last, and another is shown with where it goes. */
+function marks(text: string, local: boolean): JSX.Element[] {
   const out: JSX.Element[] = [];
   const re = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let at = 0;
@@ -45,7 +45,8 @@ function inline(text: string): JSX.Element[] {
     if (m[1] != null) out.push(<code>{m[1]}</code>);
     else if (m[2] != null) out.push(<strong>{m[2]}</strong>);
     else if (m[3] != null) out.push(<em>{m[3]}</em>);
-    else if (/^(https?:\/\/|mailto:|\/(?![/\\]))/.test(m[5])) out.push(<a href={m[5]} rel="noreferrer">{m[4]}</a>);
+    else if (/^\/(?![/\\])/.test(m[5]) || (!local && /^(https?:\/\/|mailto:)/.test(m[5]))) out.push(<a href={m[5]} rel="noreferrer">{m[4]}</a>);
+    else if (local) out.push(`${m[4]} (${m[5]})`);
     else out.push(m[0]);
     at = m.index + m[0].length;
   }
@@ -54,7 +55,8 @@ function inline(text: string): JSX.Element[] {
 }
 
 /** Markdown as elements; nothing in the text is ever treated as HTML. */
-export function Markdown(props: { text: string }) {
+export function Markdown(props: { text: string; local?: boolean }) {
+  const inline = (text: string) => marks(text, !!props.local);
   const heading = (b: { level: number; text: string }) => (b.level === 1 ? <h2>{inline(b.text)}</h2> : b.level === 2 ? <h3>{inline(b.text)}</h3> : <h4>{inline(b.text)}</h4>);
   return (
     <div class="doc">

@@ -20,6 +20,8 @@ function pretty(s: SchemaVersion) {
 
 /** Line diff by longest common subsequence: [' ' | '-' | '+', line]. */
 export function diff(a: string[], b: string[]): [string, string][] {
+  // The table below is a.length by b.length: past this, one side removed and the other added.
+  if (a.length * b.length > 4_000_000) return [...a.map((l): [string, string] => ['-', l]), ...b.map((l): [string, string] => ['+', l])];
   const lcs = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
   const out: [string, string][] = [];

@@ -35,7 +35,7 @@ export function Requests() {
                     <td>
                       <div class="meta">Cluster {r.cluster}</div>
                       <div class="mono" style={{ 'overflow-wrap': 'anywhere' }}>{r.method} {r.path}</div>
-                      <Show when={r.body != null}><pre style={{ 'max-width': '520px', 'max-height': '240px', overflow: 'auto', margin: 0 }}>{JSON.stringify(r.body, null, 2)}</pre></Show>
+                      <Show when={r.body != null}><pre style={{ 'max-width': '520px', 'white-space': 'pre-wrap', 'overflow-wrap': 'anywhere', margin: 0 }}>{JSON.stringify(r.body, null, 2)}</pre></Show>
                     </td>
                     <td>{r.reason}</td>
                     <td>

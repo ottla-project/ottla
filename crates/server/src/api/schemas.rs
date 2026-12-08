@@ -82,7 +82,7 @@ pub async fn check(State(s): S, a: Access, Path((c, subject)): Path<(String, Str
 pub async fn parse(State(s): S, a: Access, Path(c): Path<String>, Json(schema): Json<NewSchema>) -> R<Verdict> {
     a.cluster(&c)?;
     refers(&a, &c, &schema)?;
-    Ok(Json(Verdict { error: s.registry(&c)?.parse(&schema).await.err() }))
+    Ok(Json(Verdict { error: s.registry(&c)?.parse(&schema, &|subject| a.allowed(&c, Resource::Schema, Action::View, subject)).await.err() }))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
