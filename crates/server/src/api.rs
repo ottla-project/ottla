@@ -360,8 +360,9 @@ fn registry_for(s: &AppState, a: &Access, cluster: &str, topic: &str, key: Forma
         if a.all(cluster, Resource::Schema, Action::View) {
             return None;
         }
-        let (a, cluster, own) = (a.clone(), cluster.to_string(), format!("{topic}-"));
-        Some(Arc::new(move |subject: &str| subject.starts_with(&own) || a.allowed(&cluster, Resource::Schema, Action::View, subject)))
+        // Only the two names that are the topic's for sure: "<topic>-<record>" could as well be another topic's.
+        let (a, cluster, own) = (a.clone(), cluster.to_string(), [format!("{topic}-key"), format!("{topic}-value")]);
+        Some(Arc::new(move |subject: &str| own.iter().any(|o| o == subject) || a.allowed(&cluster, Resource::Schema, Action::View, subject)))
     };
     let pick = |f: Format, is_key: bool| -> Result<Option<Decoder>, ApiError> {
         Ok(match f {
