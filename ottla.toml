@@ -217,6 +217,17 @@ bootstrap = "localhost:9092"
 # topics = "*"                       # name glob; internal and _-prefixed topics are left out
 # interval_secs = 300                # 0 turns it off
 #
+# Full-text index of message keys and values, searched from the top search box (words of 3+ characters,
+# matched anywhere). Values are indexed as decoded with the topic's own schemas and masked by the cluster's
+# rules; hits only come from topics the user may read. Kept in one SQLite file.
+# [message_index]
+# path = "/var/lib/ottla/messages.db"
+# clusters = "*"                     # cluster name glob
+# topics = "*"                       # topic name glob; internal and _-prefixed topics are left out
+# max_records = 1000000              # newest kept per topic
+# max_text_bytes = 16384             # of a key or value; the rest is not searched
+# interval_secs = 10
+#
 # Audit records go to the log (target "audit"); optionally also to a topic, as JSON keyed by user.
 # The Audit log page shows the newest 5,000 to whoever may view audit.
 # [audit]

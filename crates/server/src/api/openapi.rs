@@ -105,6 +105,7 @@ const OPS: &[Op] = &[
     op("get", "/clusters/{c}/history", "Clusters", "Cluster totals over time, from the stats scheduler").ok(of::<HistoryReply>),
     op("get", "/clusters/{c}/broker-metrics", "Brokers", "What each broker's metrics endpoint answered last").ok(of::<Vec<crate::scrape::BrokerSummary>>),
     op("get", "/clusters/{c}/search", "Clusters", "Topics, groups, schemas and connectors by name").query(inline::<search::Params>).ok(of::<search::Hits>),
+    op("get", "/clusters/{c}/search/messages", "Messages", "Records whose text has every word, from the message index").query(inline::<search::MessageParams>).ok(of::<Vec<crate::msgindex::Hit>>),
     op("get", "/clusters/{c}/topics", "Topics", "A page of topics").query(merged::<ListQuery, super::Labelled>).ok(of::<Page<TopicSummary>>),
     op("post", "/clusters/{c}/topics", "Topics", "Create a topic").body(of::<NewTopic>),
     op("get", "/clusters/{c}/topics/{name}", "Topics", "A topic's partitions").ok(of::<Topic>),

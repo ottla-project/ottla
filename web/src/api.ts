@@ -4,7 +4,7 @@ import { BASE, strip } from './base';
 export type {
   Acl, Broker, ClusterRef, ConfigEntry, ConnectorDetail, ConnectorRow, ConnectorTask, Group, GroupDetail, GroupLag, GroupMember, GroupOffset, LogDir, Me, MemberTasks, Message,
   ActiveProducer, BrokerLoad, Feature, PlannedMove, Quorum, QuorumMember, TopicConnector,
-  Overview, Partition, Quota, Reassignment, SchemaDetail, SchemaVersion, ScramUser, Subtopology, Topic, TopicGroup, TopicSummary, Topology,
+  MessageHit, Overview, Partition, Quota, Reassignment, SchemaDetail, SchemaVersion, ScramUser, Subtopology, Topic, TopicGroup, TopicSummary, Topology,
 } from './api.gen';
 export type { BrokerSummary as BrokerMetrics } from './api.gen';
 

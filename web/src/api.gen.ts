@@ -43,7 +43,7 @@ export type ChangeRequest = { id: number; ts: number; user: string; cluster: str
 
 export type ClusterCheck = { name: string; error: string | null };
 
-export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; cruiseControl: boolean; readOnly: boolean };
+export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; cruiseControl: boolean; messageIndex: boolean; readOnly: boolean };
 
 export type ClusterSettings = { name: string; bootstrap: string; sasl: SaslSettings | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: EndpointSettings | null; schemaContext: string | null; connect: ConnectSettings[]; ksql: EndpointSettings | null; metrics: ScrapeSettings | null };
 
@@ -152,6 +152,8 @@ export type Me = { authEnabled: boolean; user: string | null; oidc: boolean; sam
 export type MemberTasks = { active: string[]; standby: string[]; warmup: string[]; reconciled: boolean; topologyEpoch: number };
 
 export type Message = { partition: number; offset: number; timestamp: number; key: string | null; value: string | null; keySize: number; valueSize: number; headers: Header[]; truncated: boolean; fallback: boolean };
+
+export type MessageHit = { topic: string; partition: number; offset: number; timestamp: number; snippet: string[] };
 
 /** Where one partition's replicas should be; the first is the preferred leader. */
 export type Move = { topic: string; partition: number; replicas: number[] };

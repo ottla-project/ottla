@@ -1049,6 +1049,66 @@
         }
       }
     },
+    "/clusters/{c}/search/messages": {
+      "get": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Records whose text has every word, from the message index",
+        "parameters": [
+          {
+            "name": "c",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Words that must all appear in the key or value, 3 characters or more each."
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The reason, as text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MessageHit"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/clusters/{c}/topics": {
       "get": {
         "tags": [
@@ -8797,6 +8857,10 @@
           "cruiseControl": {
             "type": "boolean"
           },
+          "messageIndex": {
+            "type": "boolean",
+            "description": "Messages can be searched by their text."
+          },
           "readOnly": {
             "type": "boolean",
             "description": "Takes no changes."
@@ -8809,6 +8873,7 @@
           "connect",
           "ksql",
           "cruiseControl",
+          "messageIndex",
           "readOnly"
         ]
       },
@@ -10339,6 +10404,40 @@
           "headers",
           "truncated",
           "fallback"
+        ]
+      },
+      "MessageHit": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string"
+          },
+          "partition": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timestamp": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "snippet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Text around the match: even items are context, odd items matched."
+          }
+        },
+        "required": [
+          "topic",
+          "partition",
+          "offset",
+          "timestamp",
+          "snippet"
         ]
       },
       "Move": {

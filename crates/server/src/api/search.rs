@@ -7,6 +7,8 @@ use serde_json::Value;
 
 use super::{R, S};
 use crate::auth::Access;
+use crate::error::ApiError;
+use crate::msgindex::Hit;
 use crate::rbac::{Action, Resource};
 
 const MAX_PER_KIND: usize = 50;
@@ -80,6 +82,21 @@ pub async fn run(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<
         schemas: pick(subjects.into_iter().filter(|n| seen(Resource::Schema, n)), |n| n, &terms),
         connectors: pick(connectors.into_iter().filter(|(_, n)| seen(Resource::Connector, n)), |(_, n)| n, &terms),
     }))
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct MessageParams {
+    /// Words that must all appear in the key or value, 3 characters or more each.
+    q: String,
+}
+
+/// The newest records (up to 50) whose indexed text has every word, in the topics the caller may read.
+pub async fn messages(State(s): S, a: Access, Path(c): Path<String>, Query(q): Query<MessageParams>) -> R<Vec<Hit>> {
+    a.cluster(&c)?;
+    let cfg = s.message_index.as_ref().filter(|i| crate::rbac::glob(&i.clusters, &c)).ok_or_else(|| ApiError::not_found(format!("message index of cluster {c}")))?;
+    let topics = crate::msgindex::indexed(cfg.path.clone(), c.clone()).await.map_err(ApiError::bad_gateway)?;
+    let topics = topics.into_iter().filter(|t| a.allowed(&c, Resource::Topic, Action::MessagesRead, t)).collect();
+    Ok(Json(crate::msgindex::search(cfg.path.clone(), c, topics, &q.q).await.map_err(ApiError::bad_request)?))
 }
 
 #[cfg(test)]

@@ -11,6 +11,7 @@ mod ldap;
 mod masking;
 mod mcp;
 mod metrics;
+mod msgindex;
 mod oauth;
 mod odd;
 mod oidc;
@@ -58,6 +59,7 @@ async fn main() -> anyhow::Result<()> {
     stats::spawn(state.clone());
     push::spawn(state.clone());
     odd::spawn(state.clone());
+    msgindex::spawn(state.clone());
 
     let app = Router::new()
         .nest("/api", api::router())

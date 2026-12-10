@@ -63,7 +63,7 @@
 - [x] SCRAM 비밀번호 비ASCII 허용: Kafka(`ScramFormatter`)·krafka처럼 SASLprep 없이 UTF-8 그대로 해시. Kafka 4.1에서 한글·악센트 비밀번호로 만든 SHA-256·512 자격을 Java 클라이언트와 ottla(krafka)가 모두 인증
 - [x] MCP OAuth의 불투명 토큰·GitHub: `[mcp.oauth] introspect = true`면 JWT가 아닌 토큰을 RFC 7662로 묻고(`[auth.oidc]` 클라이언트로, iss·aud·exp 확인), GitHub 공급자면 `POST /applications/{client_id}/token`으로 이 앱의 토큰인지 확인 후 조직·팀을 그룹으로. 판정은 토큰 해시로 최대 60초 재사용. 모의 서버로만 확인
 - [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트, 그리고 Redpanda SR의 import 참조 스키마로 실제 ODD Platform에 `value → lines → price → units`까지 확인)
-- [ ] 메시지 본문 색인 검색
+- [x] 메시지 본문 색인 검색: `[message_index]`(SQLite FTS5 trigram 파일). 토픽마다 파티션별로 이어 읽어 키·값을 색인(토픽 자체 스키마로 디코딩, 마스킹 적용 후), 토픽당 최신 `max_records`만 유지, 토픽 재생성·삭제·대상 제외 시 정리. 상단 검색 결과에 Messages 절(3자 이상 단어 AND, 부분 문자열, 읽기 권한 있는 토픽만, 최신 50건, 일치 부분 강조, 해당 오프셋으로 이동). Kafka 4.1에서 확인: 마스킹된 필드는 검색 안 됨, 한도 초과분 정리
 - [x] SR serde의 JSON Schema 발행 검증: `jsonschema`(원격·파일 조회 없음, 참조는 이름으로 등록)로 검사해 위반은 400(경로·사유 5개까지). 컴파일 못 하는 스키마(원격 `$ref` 등)는 읽기만 되고 발행·등록 검사에서 사유 표시. Redpanda SR로 확인
 
 ### 다른 Kafka UI에 있고 ottla에 없는 기능 (2026-12-05 조사)
@@ -257,7 +257,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율), PushGateway·remote write(`[metrics]`). 모의 exporter + 로컬 PushGateway·Prometheus로 확인. 실제 JMX exporter(jmx_prometheus_javaagent 1.0.1, Kafka 4.2.0, 규칙 `.*`)에서도 확인: 시리즈 1만여 개 재노출, 바이트 처리율이 exporter의 OneMinuteRate와 일치
 - [x] Metrics 화면: 클러스터 지표 추이 6종
 - [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag, 토픽 상세의 초당 유입 메시지·그룹 상세의 lag (`.../topics/{name}/history`, `.../groups/{id}/history`). 토픽·그룹별 시리즈는 값이 그대로인 구간의 양 끝만 저장. 로컬 4.1에서 확인 (그룹 lag은 권한 밖 토픽 몫도 합산)
-- [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). 메시지 본문 색인은 없음
+- [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). `[message_index]`가 있으면 메시지 본문도
 
 ## 7. 부가
 - [x] LDAP/AD: `[auth.ldap]` (서비스 계정으로 검색 → 사용자 DN으로 bind, 그룹 → `group:<name>`; `active_directory = true`면 sAMAccountName·중첩 그룹 기본 필터). OpenLDAP 컨테이너(`ottla-ldap`)로 로그인·그룹 역할 확인, 실제 AD는 미검증

@@ -34,6 +34,8 @@ pub struct Config {
     #[serde(default)]
     pub metrics: crate::push::PushConfig,
     pub odd: Option<crate::odd::OddConfig>,
+    /// Full-text index of record keys and values, `[message_index]`; off without it.
+    pub message_index: Option<crate::msgindex::IndexConfig>,
     #[serde(default)]
     pub mcp: McpConfig,
     /// The assistant in the UI, `[assistant]`; off without it.

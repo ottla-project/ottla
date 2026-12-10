@@ -123,6 +123,7 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/clusters/{c}/groups/{id}/history", get(group_history))
         .route("/clusters/{c}/broker-metrics", get(broker_metrics))
         .route("/clusters/{c}/search", get(search::run))
+        .route("/clusters/{c}/search/messages", get(search::messages))
         .route("/clusters/{c}/connect", get(connect::list))
         .route("/clusters/{c}/connect-clusters", get(connect::clusters))
         .route("/clusters/{c}/connect/{connect}/plugins", get(connect::plugins))
@@ -166,6 +167,8 @@ pub(crate) struct ClusterRef {
     connect: bool,
     ksql: bool,
     cruise_control: bool,
+    /// Messages can be searched by their text.
+    message_index: bool,
     /// Takes no changes.
     read_only: bool,
 }
@@ -181,6 +184,7 @@ pub(crate) async fn clusters(State(s): S, a: Access) -> Json<Vec<ClusterRef>> {
                 connect: !c.connect.is_empty(),
                 ksql: c.ksql.is_some(),
                 cruise_control: c.cruise_control.is_some(),
+                message_index: s.message_index.as_ref().is_some_and(|i| crate::rbac::glob(&i.clusters, &c.name)),
                 read_only: c.read_only,
             })
             .collect(),
@@ -380,6 +384,19 @@ fn registry_for(s: &AppState, a: &Access, cluster: &str, topic: &str, key: Forma
     };
     let ext = Ext { key: pick(key, true)?, value: pick(value, false)? };
     Ok((ext.key.is_some() || ext.value.is_some()).then_some(ext))
+}
+
+/// How the message index renders a topic's records: its own schemas, the cluster's masks.
+pub(crate) fn index_decoders(s: &AppState, cluster: &str, topic: &str) -> Decoders {
+    let own = [format!("{topic}-key"), format!("{topic}-value")];
+    let may: crate::registry::May = Arc::new(move |subject: &str| own.iter().any(|o| o == subject));
+    let registry = s.registry(cluster).ok();
+    let ext = registry.as_ref().map(|r| {
+        let d = r.decoder(Some(may));
+        Ext { key: Some(d.clone()), value: Some(d) }
+    });
+    let f = if ext.is_some() { Format::SchemaRegistry } else { Format::String };
+    decoders(f, f, s.masks(cluster, topic), ext.as_ref(), &Default::default())
 }
 
 /// How often an open live tail is asked whether it may still run.
