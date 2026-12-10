@@ -62,7 +62,7 @@
 ### 알려진 공백
 - [x] SCRAM 비밀번호 비ASCII 허용: Kafka(`ScramFormatter`)·krafka처럼 SASLprep 없이 UTF-8 그대로 해시. Kafka 4.1에서 한글·악센트 비밀번호로 만든 SHA-256·512 자격을 Java 클라이언트와 ottla(krafka)가 모두 인증
 - [x] MCP OAuth의 불투명 토큰·GitHub: `[mcp.oauth] introspect = true`면 JWT가 아닌 토큰을 RFC 7662로 묻고(`[auth.oidc]` 클라이언트로, iss·aud·exp 확인), GitHub 공급자면 `POST /applications/{client_id}/token`으로 이 앱의 토큰인지 확인 후 조직·팀을 그룹으로. 판정은 토큰 해시로 최대 60초 재사용. 모의 서버로만 확인
-- [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트; ODD Platform으로는 미확인)
+- [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트, 그리고 Redpanda SR의 import 참조 스키마로 실제 ODD Platform에 `value → lines → price → units`까지 확인)
 - [ ] 메시지 본문 색인 검색
 - [x] SR serde의 JSON Schema 발행 검증: `jsonschema`(원격·파일 조회 없음, 참조는 이름으로 등록)로 검사해 위반은 400(경로·사유 5개까지). 컴파일 못 하는 스키마(원격 `$ref` 등)는 읽기만 되고 발행·등록 검사에서 사유 표시. Redpanda SR로 확인
 
