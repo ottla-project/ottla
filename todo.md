@@ -53,8 +53,8 @@
 - 화면에 입히기: CSS Custom Highlight API. 편집기는 `<textarea>` → `contenteditable="plaintext-only"`
 - 검증은 서버의 실제 파서가 판정. 문법 오류는 제출 차단, 스키마 호환성 위반은 경고
 - [x] 구문 색 토큰: `DESIGN.md`의 "Syntax", `app.css`의 `--syn-*` (문자열·숫자·키워드·주석; 키는 `ink`, 오류는 `danger` 물결 밑줄)
-- [x] 읽기 전용 강조 (`web/src/code.tsx`의 `Code`·`Json`): 메시지 상세(JSON으로 읽힐 때만), 스키마 보기·diff(바뀐 줄은 diff 색 유지), ksql 문장 결과. 렉서는 처음 쓸 때 로드(gzip 37 kB), 20만 자 초과는 생략. 메시지 상세는 브라우저 테스트, 스키마는 Redpanda SR로 확인, ksql 결과의 `<pre>` 분기만 화면 미확인
-- [x] 편집기 컴포넌트 `CodeInput`(`contenteditable="plaintext-only"`, Tab은 공백 2칸, `required`·오류 메시지는 숨은 textarea의 폼 검증으로, 오류 범위는 `syn-error` 밑줄): 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장. Chromium에서 입력·Enter·Tab·붙여넣기·실행 취소·`required` 확인, Firefox·Safari는 미확인
+- [x] 읽기 전용 강조 (`web/src/code.tsx`의 `Code`·`Json`): 메시지 상세(JSON으로 읽힐 때만), 스키마 보기·diff(바뀐 줄은 diff 색 유지), ksql 문장 결과. 렉서는 처음 쓸 때 로드(gzip 37 kB), 20만 자 초과는 생략. 메시지 상세는 브라우저 테스트, 스키마는 Redpanda SR로 확인, ksql 문장 결과(commandStatus)도 cp-ksqldb 7.9로 화면 확인
+- [x] 편집기 컴포넌트 `CodeInput`(`contenteditable="plaintext-only"`, Tab은 공백 2칸, `required`·오류 메시지는 숨은 textarea의 폼 검증으로, 오류 범위는 `syn-error` 밑줄): 커넥터 설정, 발행 값·키, 스키마 등록, Settings, ksqlDB 문장. Chromium·Firefox·WebKit e2e 통과(CI도 세 브라우저). Enter는 편집기가 직접 넣음(브라우저마다 끝의 표시용 줄바꿈과 커서를 다르게 다뤄 WebKit은 커서가, Firefox는 줄바꿈이 틀렸음) — 그래서 Enter는 실행 취소 기록에 남지 않음
 - [x] JSON 편집: `JSON.parse` 실패 시 제출 차단, 사유는 필드 아래에, 오류 문자에 밑줄(위치는 `jsonErrorAt`이 직접 찾음 — V8은 위치를 자주 생략). 커넥터 설정, 스키마 등록(Avro·JSON Schema), 발행(Schema Registry·Protobuf files serde일 때). 발행 화면만 브라우저 테스트
 - [x] 서버 검증: `POST /clusters/{c}/schema-parse`(참조까지 받아 `Parsed::new`), `POST /filter/check`(CEL 컴파일), `POST /clusters/{c}/connect/{connect}/validate`(워커의 `config/validate`, 오류 있는 항목만). 화면: 스키마 등록은 입력이 멈추면 검사해 제출 차단, 필터는 Run 차단, 커넥터는 생성·저장 전에 검증. Redpanda SR·cp-kafka-connect 7.9로 API와 화면(스키마 등록 거절·등록, 커넥터 생성·설정 저장 거절·저장) 확인, 필터는 브라우저 테스트. 호환성 위반 경고는 기존 Check compatibility 버튼 그대로
 - [x] Settings: 수정하면 "Save and apply…"가 켜지고, 누르면 Check(파싱 + 클러스터 연결)를 먼저 돌려 통과할 때만 확인 창으로 넘어감(실패는 Check 결과와 같은 자리에 표시, Check 버튼은 미리 보기용으로 유지). 서버의 `PUT /settings/config`도 응답 없는 클러스터가 있으면 400이라 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화. 브라우저 테스트로 확인
@@ -77,7 +77,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 재할당 안 자동 생성: 브로커를 고르면 배치 계산, 여러 토픽 일괄 (CMAK, Redpanda 3단계 마법사) — Brokers → Reassignments → Plan reassignment (`POST .../reassignment-plan`, `PUT .../reassignments`). 토픽 여럿·브로커 선택·RF·균등화. 브로커 1대라 실제 이동은 미확인
 - [x] 레플리카를 다른 로그 디렉터리로 이동 (Kafbat `updateBrokerTopicPartitionLogDir`) — Log dirs의 레플리카 행 Move (`POST .../log-dirs`). 로그 디렉터리가 둘 이상인 브로커가 없어 미확인
 - [x] 활성 프로듀서 상태 (DescribeProducers) (Kafbat) — 토픽의 Producers 탭
-- [x] 토픽을 쓰는 커넥터 목록 탭 (Kafbat) — 설정의 `topics`·`topic`·`topics.regex`와 워커의 active topics로 판정. 실제 Connect로는 미확인
+- [x] 토픽을 쓰는 커넥터 목록 탭 (Kafbat) — 설정의 `topics`·`topic`·`topics.regex`와 워커의 active topics로 판정. cp-kafka-connect 7.9의 MirrorHeartbeat 커넥터로 `heartbeats` 토픽에서 확인
 - [x] 토픽·그룹 상세의 ACL 탭 (AKHQ, Redpanda) — 이름·접두사·`*` 바인딩 표시(읽기 전용)
 - [x] 토픽 문서 탭: Git 저장소의 Markdown (Redpanda) — `[[clusters.catalog]] docs`: Markdown 파일 또는 `<topic>.md` 디렉터리(체크아웃한 저장소). Git에서 직접 가져오지는 않음. HTML은 렌더하지 않음
 - [x] 목록 일괄 동작: 여러 토픽 삭제·퍼지 (Kafbat, Kpow) — 토픽 목록 체크박스 → Purge·Delete (보이는 행만 선택 유지)
@@ -87,7 +87,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 #### 메시지
 - [x] 여러 토픽 동시 검색·라이브 테일 (AKHQ Tail, Kpow streaming search) — 사이드바 Message search: 이름·`*` 패턴(최대 50개), 시간순 병합. `GET /clusters/{c}/messages?topics=`
-- [x] 토픽 간 복사·재처리: 조건에 맞는 레코드를 다른 토픽(다른 클러스터)으로 (AKHQ, Conduktor, Kouncil) — Messages의 Copy to topic…: CEL·파티션·시간 범위, 바이트 그대로 복사, 다른 클러스터 가능. 마스킹된 토픽은 거부. 다른 클러스터로의 복사는 미검증(클러스터 하나로만 확인)
+- [x] 토픽 간 복사·재처리: 조건에 맞는 레코드를 다른 토픽(다른 클러스터)으로 (AKHQ, Conduktor, Kouncil) — Messages의 Copy to topic…: CEL·파티션·시간 범위, 바이트 그대로 복사, 다른 클러스터 가능. 마스킹된 토픽은 거부. 다른 클러스터로의 복사는 Redpanda → Kafka 4.1로 확인(바이트 동일, `keepTimestamp`로 시각 유지)
 - [x] 레코드 다시 발행: 조회한 메시지로 발행 폼 채우기 (Kafbat) — 레코드 상세의 Produce again…
 - [x] 레코드 복사·JSON으로 저장 (Kafbat, Redpanda, kaskade) — 상세의 Copy value/key/JSON·Save JSON, 툴바의 Save JSON(불러온 행)
 - [x] 필드 투영: 값의 일부 필드만 열로 (Kpow projections) — Columns 메뉴에 값 필드 경로(`user.id, amount`), URL `fields=`. 화면에서만 뽑음(전송량은 그대로)
@@ -108,7 +108,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 멤버 내보내기 (Conduktor "manage group membership" — 범위 확인 필요) — Members 탭 Export CSV (멤버 강제 제거는 아님)
 
 #### 스키마
-- [x] 스키마 컨텍스트 (Redpanda) — 컨텍스트가 둘 이상이면 목록에 선택 상자, `GET /schema-contexts`. 기본 컨텍스트만 있는 레지스트리로만 확인
+- [x] 스키마 컨텍스트 (Redpanda) — 컨텍스트가 둘 이상이면 목록에 선택 상자, `GET /schema-contexts`. Redpanda SR의 `.staging` 컨텍스트로 선택·URL·목록 확인
 - [x] 소프트 삭제 선택: 지금은 항상 영구 삭제 (Redpanda) — Delete subject에 Delete permanently 체크(기본은 소프트 삭제)
 
 #### Kafka Connect·ksqlDB

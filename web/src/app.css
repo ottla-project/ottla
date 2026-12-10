@@ -2,7 +2,7 @@
 :root {
   --primary: #002bff; --primary-hover: #0022cc; --primary-subtle: #eef2ff; --on-primary: #fff;
   --canvas: #fff; --block: #f4f4f5; --block-2: #e4e4e7; --line: #d4d4d8; --line-strong: #a1a1aa;
-  --ink: #18181b; --ink-hover: #3f3f46; --ink-2: #52525b; --ink-3: #71717a;
+  --ink: #18181b; --ink-hover: #3f3f46; --ink-2: #52525b; --ink-3: #636369;
   --success: #15803d; --success-subtle: #f0fdf4; --warning: #b45309; --warning-subtle: #fffbeb;
   --danger: #b91c1c; --danger-subtle: #fef2f2;
   --syn-string: #0f766e; --syn-number: #a21caf; --syn-keyword: #6d28d9; --syn-comment: #52525b;

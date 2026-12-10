@@ -21,7 +21,7 @@ colors:
   ink: "#18181B"
   ink-hover: "#3F3F46"
   ink-2: "#52525B"
-  ink-3: "#71717A"
+  ink-3: "#636369"
   # Status (text and marks only; the -subtle tints are backgrounds)
   success: "#15803D"
   success-subtle: "#F0FDF4"
@@ -314,7 +314,7 @@ The zinc scale does almost all of the work. The values match the wireframe's CSS
 | `ink` | Body text, headings, strong borders (confirm dialog, picker menu) |
 | `ink-hover` | Hover on dark fills (toast actions) |
 | `ink-2` | Secondary text, inactive nav and tabs, metadata lines |
-| `ink-3` | Mono labels and captions on `canvas` only (4.83:1). On `block` it drops to 4.40:1, so use `ink-2` there |
+| `ink-3` | Mono labels and captions: 5.43:1 on `block` (a hovered row), 4.70:1 on `block-2`. Darker than zinc-500 (`#71717A`, 4.40:1 on `block`) for that reason |
 
 ### Accent
 
@@ -474,6 +474,6 @@ Answer choices (30px) and segmented controls invert to an `ink` fill when select
 
 - Don't fill large areas (panels, rows, headers) with the accent or a status color.
 - Don't add shadows, gradients or rounded corners. The flat, square look is intentional.
-- Don't use `ink-3` text on `block`. It fails AA (4.40:1). Use `ink-2`.
+- Don't put `ink-3` text on anything darker than `block-2`.
 - Don't introduce new font sizes. 12.5px (tree) and 10px outside placeholders should fold into `body-sm` and `mono-sm`.
 - Don't introduce a second accent hue. New emphasis needs come from the existing accent, `ink` or a status color.

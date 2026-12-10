@@ -7,7 +7,8 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   const original = readFileSync(CONFIG, 'utf8');
   await signIn(page, '/settings');
   const editor = page.getByRole('textbox', { name: 'Configuration' });
-  const text = () => editor.evaluate((e) => e.textContent);
+  // What the form holds: the box itself may end with a break that is only there to show the last one.
+  const text = () => editor.evaluate((e) => (e.nextElementSibling as HTMLTextAreaElement).value);
   await expect.poll(text).toBe(original);
   const save = page.getByRole('button', { name: 'Save and apply…' });
   await expect(save).toBeDisabled();

@@ -107,6 +107,9 @@ export type Problem = { message: string; at?: [start: number, end: number] };
  * The text of an editable element and the caret's offset in it. A typed line break is a "\n" in the text,
  * but text inserted in one go can arrive as a `<div>` per line, an empty line being `<div><br></div>`.
  */
+/** A line break at the very end shows only with another after it, which browsers add (each its own way). */
+const shown = (text: string) => (text.endsWith('\n') ? text + '\n' : text);
+
 function read(el: HTMLElement) {
   const sel = getSelection();
   let text = '';
@@ -182,12 +185,20 @@ export function CodeInput(props: { label: string; value: string; onInput: (value
   let el!: HTMLDivElement;
   let mirror!: HTMLTextAreaElement;
   const [refused, setRefused] = createSignal(false);
+  // Whether the text in the box ends with the extra break that only makes the last one show.
+  let pad = false;
+  // An emptied box keeps a break of the browser's own.
+  const text = (raw: string) => (pad && raw.endsWith('\n') ? raw.slice(0, -1) : raw === '\n' ? '' : raw);
+  const write = (value: string) => {
+    el.textContent = shown(value);
+    pad = value.endsWith('\n');
+  };
   const reason = () => (refused() ? props.problem?.message ?? (props.required && !props.value ? 'Required.' : undefined) : undefined);
   createEffect(
     () => [props.value, props.lang, props.problem] as const,
     ([value, lang, problem]) => {
       // Typing already put the text there; writing it again would move the caret.
-      if (read(el).text !== value) el.textContent = value;
+      if (text(read(el).text) !== value) write(value);
       mirror.setCustomValidity(problem?.message ?? '');
       const at = (o: number): [Node, number] | undefined => (el.firstChild ? [el.firstChild, Math.min(o, value.length)] : undefined);
       const unpaint = paint(value, lang, () => at);
@@ -201,14 +212,40 @@ export function CodeInput(props: { label: string; value: string; onInput: (value
   );
   // The colors need the text in one node, so whatever the edit left is put back into one.
   const onInput = () => {
-    const { text, caret } = read(el);
-    if (el.childElementCount) {
-      el.textContent = text;
-      getSelection()?.collapse(el.firstChild ?? el, caret);
-    } else el.normalize();
-    props.onInput(text);
+    const { text: raw, caret } = read(el);
+    const value = text(raw);
+    const at = Math.min(caret, value.length);
+    // Each browser leaves the extra break, and the caret beside it, its own way: put both where they belong.
+    if (el.childElementCount || el.textContent !== shown(value) || getSelection()?.focusNode === el) {
+      write(value);
+      getSelection()?.collapse(el.firstChild ?? el, at);
+    } else {
+      el.normalize();
+      pad = value.endsWith('\n');
+    }
+    props.onInput(value);
+  };
+  // An edit over a selection that reaches the end replaces the extra break too.
+  const onBeforeInput = () => {
+    const s = getSelection();
+    if (!s?.rangeCount || s.isCollapsed) return;
+    const r = s.getRangeAt(0);
+    const last = el.lastChild;
+    if ((r.endContainer === el && r.endOffset === el.childNodes.length) || (last instanceof Text && r.endContainer === last && r.endOffset === last.length)) pad = false;
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    // Breaks are put in here: browsers each add, and place the caret around, the extra break their own way.
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+      e.preventDefault();
+      const { text: raw, caret } = read(el);
+      const value = text(raw);
+      const at = Math.min(caret, value.length);
+      const next = value.slice(0, at) + '\n' + value.slice(at);
+      write(next);
+      getSelection()?.collapse(el.firstChild ?? el, at + 1);
+      props.onInput(next);
+      return;
+    }
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       // execCommand keeps the insertion in the undo history.
@@ -229,6 +266,7 @@ export function CodeInput(props: { label: string; value: string; onInput: (value
         aria-invalid={props.problem ? 'true' : undefined}
         spellcheck={false}
         style={{ height: `calc(${props.rows ?? 4} * 1.45em + 14px)` }}
+        onBeforeInput={onBeforeInput}
         onInput={onInput}
         onKeyDown={onKeyDown}
         // Inside a <label> a click would otherwise go to the label's first control.
