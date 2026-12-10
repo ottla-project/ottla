@@ -40,6 +40,23 @@ button.icon { display: inline-flex; align-items: center; justify-content: center
 .sidebar a:hover { background: var(--block-2); }
 .sidebar a.active { background: var(--canvas); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary); }
 .work { overflow: auto; padding: 16px 20px 40px; }
+.top-search { width: 320px; }
+.menu-button, .nav-drawer { display: none; }
+/* Narrow screens: the sidebar becomes a modal drawer behind the Menu button. */
+.nav-drawer { inset: 0 auto 0 0; margin: 0; padding: 0; border: 0; width: min(20em, 85dvw); height: 100dvh; max-height: none; background: var(--block); color: inherit; }
+.nav-drawer::backdrop { background: rgb(0 0 0 / 0.4); }
+.nav-drawer .sidebar { display: block; height: 100%; border-right: 0; }
+.nav-drawer button.icon { margin: 0 8px 8px auto; display: flex; }
+@media (max-width: 720px) {
+  .frame { grid-template-columns: 1fr; }
+  .frame > .sidebar, .wide-only { display: none; }
+  .menu-button { display: inline-flex; }
+  .nav-drawer[open] { display: block; }
+  .topbar { gap: 8px; padding: 0 8px; overflow-x: auto; }
+  .top-search { width: 100%; min-width: 8em; }
+  .topbar form[role=search] { flex: 1; }
+  .work { padding: 12px 12px 32px; }
+}
 .doc { max-width: 80ch; line-height: 1.55; }
 .doc h2, .doc h3, .doc h4 { margin: 18px 0 6px; }
 .doc p, .doc ul, .doc ol, .doc blockquote, .doc pre, .doc table { margin: 0 0 10px; }

@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from '@solidjs/router';
 import { BASE } from './base';
 import type { JSX } from '@solidjs/web';
-import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type ClusterRef, denied, enc, get, type Me, post, setDenied } from './api';
 import { Assistant } from './assistant';
 import { Drawer, Field, Link, Mark, Notice, refreshEvery, setRefreshEvery, useTask } from './ui';
@@ -74,10 +74,32 @@ export function Shell(props: { children?: JSX.Element }) {
     location.assign(BASE + '/login');
   };
 
+  const links = () => (
+    <Show when={cluster()} fallback={<><Link href="/" end>All clusters</Link><Link href="/alerts">Alerts</Link><Link href="/audit">Audit log</Link><Link href="/requests">Change requests</Link><Link href="/settings">Settings</Link></>}>
+      {(c) => (
+        <>
+          <Errored fallback={() => null}>
+            <Loading>
+              <Show when={!known()}><Link href="/" end>All clusters</Link></Show>
+              <For each={known() ? NAV.filter(([, , needs]) => !needs || clusters().find((x) => x.name === c())?.[needs]) : []}>
+                {([path, label]) => <Link href={'/c/' + enc(c()) + (path && '/' + path)} end={!path}>{label}</Link>}
+              </For>
+            </Loading>
+          </Errored>
+        </>
+      )}
+    </Show>
+  );
+  let drawer!: HTMLDialogElement;
+  const [menuOpen, setMenuOpen] = createSignal(false);
+  // Following a link in the drawer closes it.
+  createEffect(() => loc.pathname, () => void (drawer?.open && drawer.close()));
+
   return (
     <Show when={loc.pathname !== '/login'} fallback={props.children}>
     <div class="frame">
       <header class="topbar">
+        <button class="menu-button" aria-label="Menu" aria-controls="nav-drawer" aria-expanded={menuOpen() ? 'true' : 'false'} onClick={() => (drawer.showModal(), setMenuOpen(true))}>Menu</button>
         <a class="logo" href="/">ottla</a>
         <Show when={cluster()}>
           <Errored fallback={() => <span class="mono">{cluster()}</span>}>
@@ -88,14 +110,14 @@ export function Shell(props: { children?: JSX.Element }) {
                 </select>
                 <Show when={clusters().find((x) => x.name === cluster())?.readOnly}><Mark status="warning">Read-only</Mark></Show>
                 <form role="search" onSubmit={(e) => (e.preventDefault(), nav(`/c/${enc(cluster()!)}/search?q=` + encodeURIComponent(new FormData(e.currentTarget).get('q') as string)))}>
-                  <input type="search" name="q" aria-label="Search this cluster" placeholder="Search topics, groups, schemas, connectors" style={{ width: '320px' }} />
+                  <input type="search" name="q" aria-label="Search this cluster" placeholder="Search topics, groups, schemas, connectors" class="top-search" />
                 </form>
               </Show>
             </Loading>
           </Errored>
         </Show>
         <span class="grow" />
-        <select aria-label="Auto refresh" title="Reloads lists and details on a timer while this tab is in view" value={String(refreshEvery())} onChange={(e) => setRefreshEvery(Number(e.currentTarget.value))}>
+        <select class="wide-only" aria-label="Auto refresh" title="Reloads lists and details on a timer while this tab is in view" value={String(refreshEvery())} onChange={(e) => setRefreshEvery(Number(e.currentTarget.value))}>
           <option value="0">Auto refresh off</option>
           <For each={[5, 10, 30, 60]}>{(s) => <option value={String(s * 1000)}>Refresh every {s} s</option>}</For>
         </select>
@@ -109,28 +131,21 @@ export function Shell(props: { children?: JSX.Element }) {
         <Errored fallback={() => null}>
           <Loading>
             <Show when={me().user}>
-              <span class="mono">{me().user}</span>
+              <span class="mono wide-only">{me().user}</span>
               <Show when={!me().proxy}><button onClick={signOut}>Sign out</button></Show>
             </Show>
           </Loading>
         </Errored>
       </header>
       <nav class="sidebar">
-        <Show when={cluster()} fallback={<><Link href="/" end>All clusters</Link><Link href="/alerts">Alerts</Link><Link href="/audit">Audit log</Link><Link href="/requests">Change requests</Link><Link href="/settings">Settings</Link></>}>
-          {(c) => (
-            <>
-              <Errored fallback={() => null}>
-                <Loading>
-                  <Show when={!known()}><Link href="/" end>All clusters</Link></Show>
-                  <For each={known() ? NAV.filter(([, , needs]) => !needs || clusters().find((x) => x.name === c())?.[needs]) : []}>
-                    {([path, label]) => <Link href={'/c/' + enc(c()) + (path && '/' + path)} end={!path}>{label}</Link>}
-                  </For>
-                </Loading>
-              </Errored>
-            </>
-          )}
-        </Show>
+        {links()}
       </nav>
+      <dialog ref={drawer} id="nav-drawer" class="nav-drawer" aria-label="Navigation" onClose={() => setMenuOpen(false)} onClick={(e) => e.target === drawer && drawer.close()}>
+        <nav class="sidebar">
+          <button class="icon" aria-label="Close menu" autofocus onClick={() => drawer.close()}>×</button>
+          {links()}
+        </nav>
+      </dialog>
       <main class="work">
         <Show when={denied()}>
           {(d) => (
