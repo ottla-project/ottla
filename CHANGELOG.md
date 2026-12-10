@@ -1,0 +1,29 @@
+# Changelog
+
+Each release has a section here; the release workflow publishes it as the release notes.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+## [0.1.0]
+
+The first release.
+
+### Added
+
+- Topics: list, create, clone, recreate, delete, configure, add partitions, purge, change the replication
+  factor, plan and run partition reassignments, sample statistics, catalog metadata and Markdown docs
+- Messages: read forward, backward or live over SSE, across several topics at once; seek by offset or time;
+  CEL filters; SQL over recent records; produce; copy between topics and clusters; CSV and JSON export
+- Serdes: string, base64, hex, integers, UUID, Avro, Protobuf (raw, `.proto` files, Schema Registry, Buf),
+  JSON Schema (validated on produce), MessagePack, CBOR, Smile, XML, MirrorMaker 2 and Kafka's internal
+  topics, and WebAssembly plugins
+- Schema registries: Confluent-compatible (Confluent, Redpanda, Apicurio, Karapace) with contexts, and AWS Glue
+- Consumer groups: classic, consumer, share and streams; members, offsets, lag; reset with preview, delete
+- Cluster: brokers, configs, log directories, KRaft quorum, features, ACLs, SCRAM users, quotas,
+  transactions, client metrics, health checks, Cruise Control
+- Integrations: Kafka Connect, ksqlDB, OpenDataDiscovery, Prometheus, alert webhooks
+- Access: password, LDAP/AD, OIDC (Cognito, Google, GitHub), SAML, proxy headers; roles; API tokens;
+  change approvals; audit log; data masking; read-only clusters
+- Connections: PLAINTEXT, TLS, mTLS, SASL PLAIN, SCRAM, OAUTHBEARER, AWS MSK IAM, GCP and Azure IAM
+- A remote MCP server with OAuth, a command-line client, `ottla apply`, and a terminal UI

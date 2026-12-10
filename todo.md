@@ -13,8 +13,8 @@
 - [x] README
 - [x] LICENSE 파일 (Apache-2.0)
 - [ ] 원격 저장소 연결, CI 첫 실행 (브라우저 테스트 포함, 한 번도 돈 적 없음)
-- [ ] 릴리스 워크플로: 태그 → 바이너리·이미지 게시, CHANGELOG
-- [ ] Helm 차트 게시: 이 레포에서 관리, GHCR에 OCI로 올리는 안 (미확정)
+- [x] 릴리스 워크플로(`.github/workflows/release.yml`): 태그 `v<버전>`이 Cargo.toml·Chart.yaml·CHANGELOG 절과 맞는지 확인 → 바이너리 3종(linux x86_64·aarch64, macOS aarch64, sha256)을 릴리스에, 이미지(amd64·arm64 네이티브 러너, 다이제스트 병합)를 GHCR에. 릴리스에는 캐시 없음. actionlint·zizmor 통과, 버전 확인·노트 추출·차트 패키징은 로컬에서 확인. 실제 실행은 원격 저장소가 생긴 뒤
+- [x] Helm 차트 게시: 릴리스 워크플로가 `oci://ghcr.io/<owner>/charts`로 push, 기본 이미지를 GHCR 이미지로 바꿔 패키징 (미실행)
 - [x] rustfmt: `rustfmt.toml`(`max_width = 200`, `use_small_heuristics = "Max"` — 기존 코드와 차이가 가장 작은 설정)로 일괄 포맷, CI에 `cargo fmt --all --check`
 
 ### 로컬에서 가능한 검증
