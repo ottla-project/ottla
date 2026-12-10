@@ -3,8 +3,9 @@
 //!
 //! An MCP client may present an access token of the [auth.oidc] issuer in place of an API token.
 //! It is taken when it is a JWT signed by one of the issuer's published keys, issued for this
-//! resource, and current. Opaque tokens are not introspected, so an issuer that hands those out
-//! does not work here. Such a token opens /mcp and nothing else.
+//! resource, and current. An opaque token is taken when the issuer says so: by RFC 7662
+//! introspection when `introspect = true`, and for GitHub by its token check for this OAuth app.
+//! Such a token opens /mcp and nothing else, unless `api = true`.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::auth::Auth;
 use crate::error::ApiError;
-use crate::oidc::OidcConfig;
+use crate::oidc::{OidcConfig, Provider};
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -31,6 +32,11 @@ pub struct OauthConfig {
     /// Take these tokens on the REST API too, not only on /mcp.
     #[serde(default)]
     pub api: bool,
+    /// Ask the issuer about tokens that are not JWTs (RFC 7662), as the [auth.oidc] client.
+    #[serde(default)]
+    pub introspect: bool,
+    /// The introspection endpoint, when discovery does not name one.
+    pub introspection_url: Option<String>,
 }
 
 impl OauthConfig {
@@ -73,11 +79,24 @@ impl Keys {
     }
 }
 
+/// How long the issuer's verdict on an opaque token is reused; a taken token no longer than it lives.
+const VERDICT: Duration = Duration::from_secs(60);
+const MAX_VERDICTS: usize = 10_000;
+
+type Who = (String, Vec<String>);
+/// A verdict on a token, until when it holds.
+type Verdict = (Result<Who, String>, Instant);
+
 pub struct Verifier {
     cfg: OauthConfig,
     oidc: OidcConfig,
     http: reqwest::Client,
     keys: tokio::sync::Mutex<Keys>,
+    /// GitHub's API, for its tokens.
+    github: Option<crate::oidc::Oidc>,
+    introspection: tokio::sync::OnceCell<String>,
+    /// By the token's SHA-256: who it is, or why not, until when.
+    verdicts: std::sync::Mutex<std::collections::HashMap<[u8; 32], Verdict>>,
 }
 
 fn trimmed(s: &str) -> &str {
@@ -87,7 +106,8 @@ fn trimmed(s: &str) -> &str {
 impl Verifier {
     pub fn new(cfg: OauthConfig, oidc: OidcConfig) -> Self {
         let http = reqwest::Client::builder().timeout(Duration::from_secs(10)).build().unwrap_or_default();
-        Self { cfg, oidc, http, keys: Default::default() }
+        let github = (oidc.provider == Provider::Github).then(|| crate::oidc::Oidc::new(oidc.clone()));
+        Self { cfg, oidc, http, keys: Default::default(), github, introspection: Default::default(), verdicts: Default::default() }
     }
 
     pub fn api(&self) -> bool {
@@ -100,7 +120,8 @@ impl Verifier {
     }
 
     fn metadata(&self) -> Value {
-        json!({ "resource": self.cfg.resource, "authorization_servers": [self.oidc.issuer], "bearer_methods_supported": ["header"], "scopes_supported": self.oidc.scopes() })
+        let issuer = if self.oidc.provider == Provider::Github { self.oidc.github().0 } else { self.oidc.issuer.clone() };
+        json!({ "resource": self.cfg.resource, "authorization_servers": [issuer], "bearer_methods_supported": ["header"], "scopes_supported": self.oidc.scopes() })
     }
 
     async fn fetch(&self) -> Result<Vec<Jwk>, reqwest::Error> {
@@ -140,8 +161,12 @@ impl Verifier {
     }
 
     /// The user and groups of a bearer token, or why it is not taken.
-    pub async fn verify(&self, token: &str) -> Result<(String, Vec<String>), String> {
-        let header = jsonwebtoken::decode_header(token).map_err(|e| e.to_string())?;
+    pub async fn verify(&self, token: &str) -> Result<Who, String> {
+        let header = match jsonwebtoken::decode_header(token) {
+            Ok(h) => h,
+            Err(_) if self.github.is_some() || self.cfg.introspect => return self.opaque(token).await,
+            Err(e) => return Err(e.to_string()),
+        };
         if !ASYMMETRIC.contains(&header.alg) {
             return Err(format!("algorithm {:?} is not accepted", header.alg));
         }
@@ -157,6 +182,82 @@ impl Verifier {
             }
         }
         Err(why)
+    }
+}
+
+impl Verifier {
+    /// The issuer's verdict on a token that is not a JWT, reused for a while.
+    async fn opaque(&self, token: &str) -> Result<Who, String> {
+        use sha2::Digest;
+        let key: [u8; 32] = sha2::Sha256::digest(token.as_bytes()).into();
+        if let Some((v, _)) = self.verdicts.lock().unwrap_or_else(|e| e.into_inner()).get(&key).filter(|(_, until)| *until > Instant::now()) {
+            return v.clone();
+        }
+        let (verdict, life) = match &self.github {
+            Some(g) => (self.github_check(g, token).await, VERDICT),
+            None => self.introspect(token).await,
+        };
+        let mut all = self.verdicts.lock().unwrap_or_else(|e| e.into_inner());
+        if all.len() >= MAX_VERDICTS {
+            all.retain(|_, (_, until)| *until > Instant::now());
+        }
+        if all.len() < MAX_VERDICTS {
+            all.insert(key, (verdict.clone(), Instant::now() + life.min(VERDICT)));
+        }
+        verdict
+    }
+
+    /// GitHub says whether the token was issued to this OAuth app; a token of another app is not ours to take.
+    async fn github_check(&self, g: &crate::oidc::Oidc, token: &str) -> Result<Who, String> {
+        let api = self.oidc.github().1;
+        let url = format!("{api}/applications/{}/token", self.oidc.client_id);
+        let req = self.http.post(url).basic_auth(&self.oidc.client_id, Some(&self.oidc.client_secret)).header("accept", "application/vnd.github+json").header("user-agent", "ottla");
+        let res = req.json(&json!({ "access_token": token })).send().await.map_err(|e| format!("github token check: {e}"))?;
+        if res.status() == reqwest::StatusCode::NOT_FOUND || res.status() == reqwest::StatusCode::UNPROCESSABLE_ENTITY {
+            return Err("not a token of this app".into());
+        }
+        let body: Value = res.error_for_status().map_err(|e| format!("github token check: {e}"))?.json().await.map_err(|e| e.to_string())?;
+        if body["app"]["client_id"].as_str() != Some(self.oidc.client_id.as_str()) {
+            return Err("not a token of this app".into());
+        }
+        g.github_identity(token).await
+    }
+
+    /// RFC 7662, as the [auth.oidc] client. The verdict lives until the token expires, a minute at most.
+    async fn introspect(&self, token: &str) -> (Result<Who, String>, Duration) {
+        let refused = |e: String| (Err(e), VERDICT);
+        let url = self.introspection.get_or_try_init(|| async {
+            if let Some(u) = &self.cfg.introspection_url {
+                return Ok(u.clone());
+            }
+            let discovery: Value = self.http.get(format!("{}/.well-known/openid-configuration", trimmed(&self.oidc.issuer))).send().await?.error_for_status()?.json().await?;
+            Ok::<_, reqwest::Error>(discovery["introspection_endpoint"].as_str().unwrap_or_default().to_string())
+        });
+        let url = match url.await {
+            Ok(u) if !u.is_empty() => u.clone(),
+            Ok(_) => return refused("the issuer names no introspection endpoint; set mcp.oauth.introspection_url".into()),
+            // Not cached: the issuer may be back next time.
+            Err(e) => return (Err(format!("discovery: {e}")), Duration::ZERO),
+        };
+        let req = self.http.post(url).basic_auth(&self.oidc.client_id, Some(&self.oidc.client_secret)).header("accept", "application/json");
+        let res = match req.form(&[("token", token), ("token_type_hint", "access_token")]).send().await.and_then(|r| r.error_for_status()) {
+            Ok(r) => r,
+            Err(e) => return (Err(format!("introspection: {e}")), Duration::ZERO),
+        };
+        let Ok(mut c) = res.json::<Value>().await else { return refused("introspection: not JSON".into()) };
+        if c["active"] != Value::Bool(true) {
+            return refused("token not active".into());
+        }
+        let left = match c.get("exp").map(Value::as_u64) {
+            None => VERDICT,
+            Some(Some(exp)) if exp > crate::auth::now() => Duration::from_secs(exp - crate::auth::now()),
+            _ => return refused("token expired".into()),
+        };
+        // The issuer's own endpoint vouches for the token; it need not repeat its name.
+        if c.get("iss").is_none() {
+            c["iss"] = json!(self.oidc.issuer);
+        }
+        (self.accept(&c), left)
     }
 }
 
@@ -207,7 +308,7 @@ mod tests {
         tokio::spawn(async move { axum::serve(listener, app).await });
 
         let oidc: OidcConfig = toml::from_str(&format!("issuer = '{issuer}/'\nclient_id = 'ottla'\nclient_secret = 's'\nredirect_url = 'x'")).unwrap();
-        let v = Verifier::new(OauthConfig { resource: "https://ottla.example.com/mcp".into(), audiences: None, api: false }, oidc);
+        let v = Verifier::new(OauthConfig { resource: "https://ottla.example.com/mcp".into(), audiences: None, api: false, introspect: false, introspection_url: None }, oidc);
         let claims = |patch: Value| {
             let mut c = json!({ "iss": issuer, "aud": "https://ottla.example.com/mcp", "exp": now() + 300, "sub": "1", "preferred_username": "amy", "groups": ["ops"] });
             c.as_object_mut().unwrap().extend(patch.as_object().unwrap().clone());
@@ -226,11 +327,84 @@ mod tests {
         assert!(v.verify("ottla_abc").await.is_err());
     }
 
+    #[tokio::test]
+    async fn opaque_tokens_are_asked_about_and_the_answer_reused() {
+        use axum::routing::post;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let asked = Arc::new(AtomicUsize::new(0));
+        let count = asked.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let issuer = format!("http://{}", listener.local_addr().unwrap());
+        let me = issuer.clone();
+        let introspect = move |headers: axum::http::HeaderMap, body: String| async move {
+            count.fetch_add(1, Ordering::SeqCst);
+            // ottla:s
+            assert_eq!(headers["authorization"], "Basic b3R0bGE6cw==");
+            let token = body.split('&').find_map(|p| p.strip_prefix("token=")).unwrap_or_default().to_string();
+            let c = |patch: Value| {
+                let mut c = json!({ "active": true, "aud": "https://ottla.example.com/mcp", "exp": now() + 300, "preferred_username": "amy", "groups": ["ops"] });
+                c.as_object_mut().unwrap().extend(patch.as_object().unwrap().clone());
+                c
+            };
+            Json(match token.as_str() {
+                "good" => c(json!({})),
+                "named" => c(json!({ "iss": me })),
+                "foreign" => c(json!({ "iss": "https://elsewhere" })),
+                "other-aud" => c(json!({ "aud": "someone-else" })),
+                "old" => c(json!({ "exp": now() - 5 })),
+                _ => json!({ "active": false }),
+            })
+        };
+        tokio::spawn(async move { axum::serve(listener, axum::Router::new().route("/introspect", post(introspect))).await });
+        let oidc: OidcConfig = toml::from_str(&format!("issuer = '{issuer}'\nclient_id = 'ottla'\nclient_secret = 's'\nredirect_url = 'x'")).unwrap();
+        let cfg = |introspect| OauthConfig { resource: "https://ottla.example.com/mcp".into(), audiences: None, api: false, introspect, introspection_url: Some(format!("{issuer}/introspect")) };
+        let v = Verifier::new(cfg(true), oidc.clone());
+        assert_eq!(v.verify("good").await.unwrap(), ("amy".to_string(), vec!["ops".to_string()]));
+        assert_eq!(v.verify("good").await.unwrap().0, "amy");
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "the verdict is reused");
+        assert_eq!(v.verify("named").await.unwrap().0, "amy");
+        assert_eq!(v.verify("foreign").await.unwrap_err(), "issuer mismatch");
+        assert_eq!(v.verify("other-aud").await.unwrap_err(), "audience mismatch");
+        assert_eq!(v.verify("old").await.unwrap_err(), "token expired");
+        assert_eq!(v.verify("revoked").await.unwrap_err(), "token not active");
+        // Off unless asked for.
+        assert!(Verifier::new(cfg(false), oidc).verify("good").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn github_tokens_must_be_of_this_app() {
+        use axum::routing::{get, post};
+        let check = |headers: axum::http::HeaderMap, Json(b): Json<Value>| async move {
+            assert_eq!(headers["authorization"], "Basic b3R0bGE6cw==");
+            match b["access_token"].as_str() {
+                Some("gho_ours") => (axum::http::StatusCode::OK, Json(json!({ "app": { "client_id": "ottla" } }))),
+                Some("gho_lying") => (axum::http::StatusCode::OK, Json(json!({ "app": { "client_id": "other" } }))),
+                _ => (axum::http::StatusCode::NOT_FOUND, Json(json!({}))),
+            }
+        };
+        let ours = |h: axum::http::HeaderMap| async move { h["authorization"] == "Bearer gho_ours" || h["authorization"] == "Bearer gho_lying" };
+        let user = move |h: axum::http::HeaderMap| async move { if ours(h).await { Ok(Json(json!({ "login": "amy" }))) } else { Err(axum::http::StatusCode::UNAUTHORIZED) } };
+        let app = axum::Router::new()
+            .route("/applications/ottla/token", post(check))
+            .route("/user", get(user))
+            .route("/user/orgs", get(|| async { Json(json!([{ "login": "acme" }])) }))
+            .route("/user/teams", get(|| async { Json(json!([])) }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let oidc: OidcConfig = toml::from_str(&format!("provider = 'github'\napi_url = '{api}'\nclient_id = 'ottla'\nclient_secret = 's'\nredirect_url = 'x'")).unwrap();
+        let v = Verifier::new(OauthConfig { resource: "https://ottla.example.com/mcp".into(), audiences: None, api: false, introspect: false, introspection_url: None }, oidc);
+        assert_eq!(v.verify("gho_ours").await.unwrap(), ("amy".to_string(), vec!["acme".to_string()]));
+        assert_eq!(v.verify("gho_theirs").await.unwrap_err(), "not a token of this app");
+        assert_eq!(v.verify("gho_lying").await.unwrap_err(), "not a token of this app");
+        assert_eq!(v.metadata()["authorization_servers"], json!(["https://github.com"]));
+    }
+
     #[test]
     fn the_metadata_url_follows_the_resource_path() {
-        let at = |resource: &str| OauthConfig { resource: resource.into(), audiences: None, api: false }.metadata_url();
+        let at = |resource: &str| OauthConfig { resource: resource.into(), audiences: None, api: false, introspect: false, introspection_url: None }.metadata_url();
         assert_eq!(at("https://ottla.example.com/mcp"), "https://ottla.example.com/.well-known/oauth-protected-resource/mcp");
         assert_eq!(at("https://example.com/kafka/mcp/"), "https://example.com/.well-known/oauth-protected-resource/kafka/mcp");
-        assert!(OauthConfig { resource: "ottla/mcp".into(), audiences: None, api: false }.validate().is_err());
+        assert!(OauthConfig { resource: "ottla/mcp".into(), audiences: None, api: false, introspect: false, introspection_url: None }.validate().is_err());
     }
 }

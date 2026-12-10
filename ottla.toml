@@ -179,11 +179,14 @@ bootstrap = "localhost:9092"
 # write = true                       # adds create_topic, produce_message, alter_topic_config,
 #                                    # reset_consumer_group_offsets (nothing that deletes)
 # OAuth for MCP clients, next to API tokens: they sign in through the [auth.oidc] issuer and send its
-# access token, which must be a JWT issued for this resource. Roles apply as for a signed-in user.
+# access token: a JWT issued for this resource, or an opaque token the issuer vouches for (introspect;
+# GitHub tokens are checked to be of this OAuth app). Roles apply as for a signed-in user.
 # [mcp.oauth]
 # resource = "https://ottla.example.com/mcp"   # this server's /mcp URL as clients reach it
 # audiences = ["ottla"]                        # accepted aud values; default: the resource
 # api = true                                   # take these tokens on the REST API too, not only on /mcp
+# introspect = true                            # ask the issuer about opaque tokens (RFC 7662), as the [auth.oidc] client
+# introspection_url = "https://idp/introspect" # when discovery names none
 #
 # An assistant in the UI (header → Assistant). A question, and whatever the model looks up to answer it (topics,
 # groups, schemas, records the asking user may see), is sent to Anthropic's API; nothing is sent without this

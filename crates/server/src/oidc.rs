@@ -108,7 +108,7 @@ impl OidcConfig {
     }
 
     /// GitHub's site and API roots.
-    fn github(&self) -> (String, String) {
+    pub(crate) fn github(&self) -> (String, String) {
         let site = if self.issuer.is_empty() { "https://github.com" } else { self.issuer.trim_end_matches('/') };
         let api = match &self.api_url {
             Some(api) => api.trim_end_matches('/').to_string(),
@@ -201,7 +201,7 @@ impl Oidc {
 
     /// Who an access token belongs to, asked of GitHub's API. Only the first hundred organizations
     /// and teams are read.
-    async fn github_identity(&self, access_token: &str) -> Result<(String, Vec<String>), String> {
+    pub(crate) async fn github_identity(&self, access_token: &str) -> Result<(String, Vec<String>), String> {
         let api = self.cfg.github().1;
         let get = async |path: &str| -> Result<Value, String> {
             let req = self.http.get(format!("{api}{path}")).bearer_auth(access_token).header("accept", "application/vnd.github+json").header("user-agent", "ottla");

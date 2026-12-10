@@ -421,8 +421,7 @@ impl Config {
         crate::alerts::validate(&cfg.alerts, |c| cfg.clusters.iter().any(|x| x.name == c))?;
         if let Some(o) = &cfg.mcp.oauth {
             o.validate()?;
-            let issuer = matches!(&cfg.auth, AuthConfig::Form { oidc: Some(oidc), .. } if oidc.provider != crate::oidc::Provider::Github);
-            anyhow::ensure!(issuer, "mcp.oauth: needs [auth.oidc] with an issuer whose access tokens are JWTs (not GitHub)");
+            anyhow::ensure!(matches!(&cfg.auth, AuthConfig::Form { oidc: Some(_), .. }), "mcp.oauth: needs [auth.oidc]");
         }
         if let AuthConfig::Form { users, tokens, oidc, .. } = &cfg.auth {
             if let Some(o) = oidc {
