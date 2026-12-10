@@ -33,8 +33,9 @@ pub struct Reference {
 pub enum Parsed {
     /// The schema, preceded by the ones it refers to.
     Avro(Vec<Schema>),
-    /// The payload is the JSON itself; the schema only validates.
-    Json,
+    /// The payload is the JSON itself; the schema validates what is produced. Reads do not need the
+    /// validator, so a schema it cannot compile still decodes; the reason is kept for writes.
+    Json(Result<Box<jsonschema::Validator>, String>),
     /// The messages of the schema's own file, in declaration order.
     Protobuf(Vec<MessageDescriptor>),
 }
@@ -107,7 +108,10 @@ impl Parsed {
                 let texts = references.iter().map(|r| r.schema.as_str()).chain([schema]);
                 Schema::parse_list(texts).map(Self::Avro).map_err(|e| e.to_string())
             }
-            "JSON" => Ok(Self::Json),
+            "JSON" => {
+                let root: Json = serde_json::from_str(schema).map_err(|e| format!("not JSON: {e}"))?;
+                Ok(Self::Json(json_validator(&root, references)))
+            }
             "PROTOBUF" => {
                 let mut sources: HashMap<String, String> = references.into_iter().map(|r| (r.name, r.schema)).collect();
                 sources.insert(MAIN.into(), schema.into());
@@ -121,6 +125,14 @@ impl Parsed {
                 Ok(Self::Protobuf(file.messages().collect()))
             }
             other => Err(format!("unsupported schema type {other}")),
+        }
+    }
+
+    /// Why the schema cannot be used to write, when it can only be read with.
+    pub fn problem(&self) -> Option<&str> {
+        match self {
+            Self::Json(Err(e)) => Some(e),
+            _ => None,
         }
     }
 
@@ -142,7 +154,7 @@ impl Parsed {
                 rest.is_empty().then_some(())?;
                 Some(Json::try_from(value).ok()?.to_string())
             }
-            Self::Json => serde_json::from_slice::<Json>(payload).ok().map(|v| v.to_string()),
+            Self::Json(_) => serde_json::from_slice::<Json>(payload).ok().map(|v| v.to_string()),
             Self::Protobuf(messages) => {
                 let mut r = Reader(payload);
                 // Path to the message type: a zigzag count, then that many indexes; a lone 0 is the first message.
@@ -173,7 +185,15 @@ impl Parsed {
                 #[allow(deprecated)]
                 apache_avro::to_avro_datum_schemata(schema, schemas.iter().collect(), resolved).map_err(|e| e.to_string())
             }
-            Self::Json => Ok(value.to_string().into_bytes()),
+            Self::Json(validator) => {
+                let validator = validator.as_ref().map_err(|e| format!("the schema cannot validate: {e}"))?;
+                let errors: Vec<String> =
+                    validator.iter_errors(&value).take(5).map(|e| format!("{}: {e}", Some(e.instance_path().to_string()).filter(|p| !p.is_empty()).unwrap_or("/".into()))).collect();
+                match errors.is_empty() {
+                    true => Ok(value.to_string().into_bytes()),
+                    false => Err(errors.join("; ")),
+                }
+            }
             Self::Protobuf(messages) => {
                 use prost_reflect::prost::Message;
                 let desc = messages.first().ok_or("the schema declares no message")?.clone();
@@ -182,6 +202,21 @@ impl Parsed {
             }
         }
     }
+}
+
+/// Where a reference the root names by a relative `$ref` resolves when the root has no `$id`.
+const JSON_BASE: &str = "json-schema:///";
+
+/// References are registered under their names, which `$ref` uses; nothing is fetched.
+fn json_validator(root: &Json, references: Vec<Reference>) -> Result<Box<jsonschema::Validator>, String> {
+    let mut registry = jsonschema::Registry::new();
+    for r in references {
+        let schema: Json = serde_json::from_str(&r.schema).map_err(|e| format!("reference {}: not JSON: {e}", r.name))?;
+        let uri = if r.name.contains(':') { r.name } else { format!("{JSON_BASE}{}", r.name.trim_start_matches('/')) };
+        registry = registry.add(uri, schema).map_err(|e| e.to_string())?;
+    }
+    let registry = registry.prepare().map_err(|e| e.to_string())?;
+    jsonschema::options().with_registry(&registry).build(root).map(Box::new).map_err(|e| e.to_string())
 }
 
 fn zigzag(n: u64) -> i64 {
@@ -244,6 +279,25 @@ mod tests {
         let p = Parsed::new("JSON", "{}", vec![]).unwrap();
         assert_eq!(p.decode(br#"{ "a": 1 }"#).unwrap(), r#"{"a":1}"#);
         assert_eq!(p.decode(b"nope"), None);
+    }
+
+    #[test]
+    fn json_schema_validates_what_is_written() {
+        let address = r#"{"type":"object","properties":{"city":{"type":"string"}},"required":["city"]}"#;
+        let user = r#"{"type":"object","properties":{"name":{"type":"string"},"home":{"$ref":"address.json"}},"required":["name"]}"#;
+        let p = Parsed::new("JSON", user, vec![Reference { name: "address.json".into(), schema: address.into() }]).unwrap();
+        assert_eq!(p.problem(), None);
+        assert!(p.encode(r#"{"name":"amy","home":{"city":"Seoul"}}"#).is_ok());
+        let missing = p.encode(r#"{"home":{"city":"Seoul"}}"#).unwrap_err();
+        assert!(missing.contains("name"), "{missing}");
+        let nested = p.encode(r#"{"name":"amy","home":{}}"#).unwrap_err();
+        assert!(nested.starts_with("/home"), "{nested}");
+        // Nothing is fetched: the schema still reads, but does not write.
+        let remote = Parsed::new("JSON", r#"{"$ref":"https://example.com/x.json"}"#, vec![]).unwrap();
+        assert!(remote.problem().is_some());
+        assert_eq!(remote.decode(b"{}").as_deref(), Some("{}"));
+        assert!(remote.encode("{}").is_err());
+        assert!(Parsed::new("JSON", "nope", vec![]).is_err());
     }
 
     #[test]

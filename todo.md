@@ -64,7 +64,7 @@
 - [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
 - [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트; ODD Platform으로는 미확인)
 - [ ] 메시지 본문 색인 검색
-- [ ] SR serde의 JSON Schema 발행은 스키마 검증 없이 프레임만 붙임 (`required` 누락도 통과)
+- [x] SR serde의 JSON Schema 발행 검증: `jsonschema`(원격·파일 조회 없음, 참조는 이름으로 등록)로 검사해 위반은 400(경로·사유 5개까지). 컴파일 못 하는 스키마(원격 `$ref` 등)는 읽기만 되고 발행·등록 검사에서 사유 표시. Redpanda SR로 확인
 
 ### 다른 Kafka UI에 있고 ottla에 없는 기능 (2026-12-05 조사)
 

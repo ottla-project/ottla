@@ -9,6 +9,7 @@ apache-avro = { version = "0.23", features = ["snappy"] }
 base64 = "0.22"
 ciborium = "0.2.2"
 encoding_rs = "0.8.44"
+jsonschema = { version = "0.65", default-features = false }
 prost-reflect = { version = "0.16", features = ["serde"] }
 protox = "0.10"
 quick-xml = "0.42.0"
