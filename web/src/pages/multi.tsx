@@ -3,7 +3,7 @@ import { BASE } from '../base';
 import { createSignal, For, onSettled, Show } from 'solid-js';
 import { enc, type Message } from '../api';
 import { Json } from '../code';
-import { Empty, Mark, num, onKey, Page, time, useSearch } from '../ui';
+import { Empty, Mark, num, Disclose, DiscloseHead, Page, time, useSearch } from '../ui';
 
 type Row = Message & { topic: string };
 type Mode = 'backward' | 'forward' | 'tailing';
@@ -132,12 +132,13 @@ export function MultiMessages() {
       <Show when={partial()}><div class="notice">Some partitions did not answer in time. The result is incomplete.</div></Show>
       <Show when={rows().length} fallback={<Show when={!error()}><Empty>{!topics().trim() ? 'Name the topics to read. Records come back merged by time.' : streaming() ? (mode() === 'tailing' ? 'Waiting for new messages…' : 'Loading…') : 'No messages.'}</Empty></Show>}>
         <table>
-          <thead><tr><th>Topic</th><th class="num">Partition</th><th class="num">Offset</th><th>Timestamp</th><th style={{ width: '16%' }}>Key</th><th style={{ width: '40%' }}>Value</th></tr></thead>
+          <thead><tr><DiscloseHead /><th>Topic</th><th class="num">Partition</th><th class="num">Offset</th><th>Timestamp</th><th style={{ width: '16%' }}>Key</th><th style={{ width: '40%' }}>Value</th></tr></thead>
           <tbody>
             <For each={rows()}>
               {(m) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" onClick={() => setOpen(open() === id(m) ? undefined : id(m))} onKeyDown={onKey(() => setOpen(open() === id(m) ? undefined : id(m)))}>
+                  <tr class={['clickable', { open: open() === id(m) }]} onClick={() => setOpen(open() === id(m) ? undefined : id(m))}>
+                    <Disclose open={open() === id(m)} onToggle={() => setOpen(open() === id(m) ? undefined : id(m))} />
                     <td>{m.topic}</td>
                     <td class="num">{m.partition}</td>
                     <td class="num">{num(m.offset)}</td>
@@ -147,7 +148,7 @@ export function MultiMessages() {
                   </tr>
                   <Show when={open() === id(m)}>
                     <tr class="detail">
-                      <td colspan="6">
+                      <td colspan="7">
                         <div class="row">
                           <a class="btn" href={`/c/${enc(params.c!)}/topics/${enc(m.topic)}/messages?mode=forward&partition=${m.partition}&offset=${m.offset}`}>Open in {m.topic}</a>
                           <Show when={m.truncated}><span class="meta">A preview; the topic's own view has the whole record.</span></Show>

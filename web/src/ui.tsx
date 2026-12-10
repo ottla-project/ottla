@@ -70,11 +70,18 @@ export function Mark(props: { status?: Status; children: JSX.Element }) {
 }
 
 /** Key handler for a row that opens on click: Enter and Space do the same, from the row itself only. */
-export const onKey = (toggle: () => void) => (e: KeyboardEvent) => {
-  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-  e.preventDefault();
-  toggle();
-};
+/** The first cell of a row that opens a detail row: a button, which can say whether it is open (a row cannot). */
+export function Disclose(props: { open: boolean; onToggle: () => void }) {
+  return (
+    <td class="disclose">
+      <button class="icon" aria-expanded={props.open ? 'true' : 'false'} aria-label="Details" onClick={(e) => (e.stopPropagation(), props.onToggle())}>{props.open ? '▾' : '▸'}</button>
+    </td>
+  );
+}
+
+/** The header cell over [`Disclose`]. */
+export const DiscloseHead = () => <th class="disclose"><span class="sr-only">Details</span></th>;
+
 
 export function Empty(props: { children: JSX.Element }) {
   return <div class="empty">{props.children}</div>;

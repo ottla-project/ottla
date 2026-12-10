@@ -41,6 +41,9 @@ button.icon { display: inline-flex; align-items: center; justify-content: center
 .sidebar a.active { background: var(--canvas); font-weight: 600; box-shadow: inset 3px 0 0 var(--primary); }
 .work { overflow: auto; padding: 16px 20px 40px; }
 .top-search { width: 320px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+td.disclose, th.disclose { width: 32px; padding-right: 0; }
+td.disclose button { width: 24px; height: 24px; }
 .menu-button, .nav-drawer { display: none; }
 /* Narrow screens: the sidebar becomes a modal drawer behind the Menu button. */
 .nav-drawer { inset: 0 auto 0 0; margin: 0; padding: 0; border: 0; width: min(20em, 85dvw); height: 100dvh; max-height: none; background: var(--block); color: inherit; }

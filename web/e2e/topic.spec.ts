@@ -41,9 +41,11 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   // Times read in UTC.
   await expect(row).toContainText(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/);
 
-  // The row opens from the keyboard too.
-  await row.focus();
+  // The row opens from the keyboard too, by a button that says whether it is open.
+  const details = row.getByRole('button', { name: 'Details' });
+  await details.focus();
   await page.keyboard.press('Enter');
+  await expect(details).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('tr.detail')).toContainText('source: e2e');
   // The JSON value is colored once the lexers load, and the ranges go away with the row.
   const colored = () => page.evaluate(() => CSS.highlights.get('syn-number')?.size);
@@ -313,7 +315,7 @@ test('a topic that does not exist shows the error without its tabs or actions', 
 
 test('every sidebar page of a cluster loads without an error', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}`);
-  const links = page.locator('nav.sidebar a');
+  const links = page.locator('.frame > nav.sidebar a');
   await expect(links.first()).toBeVisible();
   // The test broker has no authorizer, so the ACLs page rightly shows the broker's refusal.
   for (const label of (await links.allTextContents()).filter((l) => l !== 'ACLs')) {

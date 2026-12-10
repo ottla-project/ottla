@@ -3,7 +3,7 @@ import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js'
 import { type BrokerLoad, type BrokerMetrics, type ClusterRef, enc, type Feature, get, type LogDir, type Overview, post, patch, type Quorum, type QuorumMember, type Reassignment } from '../api';
 import { PlanDrawer } from './plan';
 import { ConfigTable } from '../config';
-import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, onKey, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, Disclose, DiscloseHead, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
   const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
@@ -102,12 +102,13 @@ function LogDirs(props: { c: string; broker?: number }) {
       </Show>
       <Show when={dirs().length} fallback={<Empty>No log directories reported.</Empty>}>
         <table>
-          <thead><tr><th class="num">Broker</th><th>Path</th><th class="num">Replicas</th><th class="num">Used by replicas</th><th class="num">Free</th><th class="num">Total</th></tr></thead>
+          <thead><tr><DiscloseHead /><th class="num">Broker</th><th>Path</th><th class="num">Replicas</th><th class="num">Used by replicas</th><th class="num">Free</th><th class="num">Total</th></tr></thead>
           <tbody>
             <For each={dirs()}>
               {(d) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(d) }]} tabindex="0" onClick={() => toggle(d)} onKeyDown={onKey(() => toggle(d))}>
+                  <tr class={['clickable', { open: open() === id(d) }]} onClick={() => toggle(d)}>
+                    <Disclose open={open() === id(d)} onToggle={() => toggle(d)} />
                     <td class="num">{d.broker}</td>
                     <td class="mono">{d.path || '–'} <Show when={d.error}><Mark status="danger">{d.error}</Mark></Show></td>
                     <td class="num">{num(d.replicas.length)}</td>
@@ -117,7 +118,7 @@ function LogDirs(props: { c: string; broker?: number }) {
                   </tr>
                   <Show when={open() === id(d)}>
                     <tr class="detail">
-                      <td colspan="6">
+                      <td colspan="7">
                         <table>
                           <thead><tr><th>Topic</th><th class="num">Partition</th><th class="num">Size</th><th class="num">Offset lag</th><th /></tr></thead>
                           <tbody>

@@ -8,7 +8,7 @@ import { ResourceAcls } from './acls';
 import { PlanDrawer } from './plan';
 import { CodeInput, Json, jsonProblem } from '../code';import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, onKey, Page, recordJson, saveCsv, saveFile, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, Disclose, DiscloseHead, Page, recordJson, saveCsv, saveFile, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -563,14 +563,15 @@ function Messages(props: { c: string; t: Data }) {
       >
         <table>
           <thead>
-            <tr><For each={columns()}>{(c) => <th class={c === 'Partition' || c === 'Offset' ? 'num' : undefined} style={{ width: WIDTH[c] }}>{c}</th>}</For><For each={fields()}>{(f) => <th class="mono">{f}</th>}</For></tr>
+            <tr><DiscloseHead /><For each={columns()}>{(c) => <th class={c === 'Partition' || c === 'Offset' ? 'num' : undefined} style={{ width: WIDTH[c] }}>{c}</th>}</For><For each={fields()}>{(f) => <th class="mono">{f}</th>}</For></tr>
           </thead>
           <tbody ref={view.ref}>
             {gap(view.win().top)}
             <For each={rows().slice(view.win().start, view.win().end)}>
               {(m) => (
                 <>
-                  <tr class={['clickable', { open: open() === id(m) }]} tabindex="0" onClick={() => toggle(m)} onKeyDown={onKey(() => toggle(m))}>
+                  <tr class={['clickable', { open: open() === id(m) }]} onClick={() => toggle(m)}>
+                    <Disclose open={open() === id(m)} onToggle={() => toggle(m)} />
                     <Show when={shows('Partition')}><td class="num">{m.partition}</td></Show>
                     <Show when={shows('Offset')}><td class="num">{num(m.offset)}</td></Show>
                     <Show when={shows('Timestamp')}><td class="mono" style={{ 'white-space': 'nowrap' }}>{time(m.timestamp)}</td></Show>
@@ -581,7 +582,7 @@ function Messages(props: { c: string; t: Data }) {
                   </tr>
                   <Show when={open() === id(m)}>
                     <tr class="detail">
-                      <td colspan={columns().length + fields().length}>
+                      <td colspan={columns().length + fields().length + 1}>
                         <Load>
                           <Detail
                             c={props.c}
