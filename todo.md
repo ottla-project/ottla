@@ -127,7 +127,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] KRaft 쿼럼 상태, finalized feature 보기 — Brokers의 KRaft quorum·Features 탭
 - [x] 상태 점검·권고: 복제·보존 설정 위험, 빈 토픽·오래된 토픽 (Kpow Signals, Conduktor Insights) — 사이드바 Health: 오프라인·ISR 부족·RF 1·min.insync.replicas·unclean election·빈 토픽·멈춘 토픽(6시간 이상, 서버가 본 범위). 설정 검사는 내부 토픽 제외 200개까지
 - [x] 클라이언트 메트릭 (KIP-714) (Conduktor) — Brokers → Client metrics: 구독 목록·생성·설정·삭제(Kafka 4.1에서 확인). 수집된 메트릭 자체는 브로커의 ClientTelemetry 리포터 몫이라 보여 주지 않음
-- [x] Cruise Control 연동 리밸런스 (CMAK 계열, Kafbat 로드맵) — `cruise_control = { url }`: Brokers → Rebalance에서 상태·제안 미리보기(목표 지정)·실행·중단·최근 요청. 202 뒤 User-Task-ID로 다시 묻는 흐름까지 모의 서버로 확인, 실제 Cruise Control로는 미확인
+- [x] Cruise Control 연동 리밸런스 (CMAK 계열, Kafbat 로드맵) — `cruise_control = { url }`: Brokers → Rebalance에서 상태·제안 미리보기(목표 지정)·실행·중단·최근 요청. 202 뒤 User-Task-ID로 다시 묻는 흐름까지 모의 서버로 확인. 실제 Cruise Control(Strimzi 이미지의 CC 3.1 + 메트릭 리포터, Kafka 4.3.2 브로커 3대)로 상태·미리 보기(이동 3건)·실행(완료)·작업 목록 확인, 하드 목표를 빼면 CC의 거절 사유가 그대로 보임
 - [x] Prometheus 서버에 PromQL로 묻는 그래프: `plan.md`에 있었으나 자체 표본으로 대체함 (Kafbat) — `[clusters.prometheus]` + `graphs`, Metrics 화면 아래. 그래프당 8개 시리즈까지
 - [x] 화면 자동 새로 고침 주기 (Kafbat) — 상단 Auto refresh(5·10·30·60초, 탭이 보일 때만). `useReload`를 쓰는 화면만 따라감
 
