@@ -145,6 +145,7 @@ impl Registry {
 
     /// Frames JSON text in the latest schema of `subject`.
     pub async fn encode(&self, subject: &str, json: &str) -> Result<Vec<u8>, String> {
+        let subject = &self.client.qualify(subject);
         let latest = self.client.version(subject, "latest").await.map_err(|e| format!("subject {subject}: {e}"))?;
         let payload = self.parsed(latest.id).await.ok_or_else(|| format!("schema {} of {subject} is not usable", latest.id))?.encode(json)?;
         match &latest.uuid {
@@ -207,5 +208,27 @@ mod tests {
         assert_eq!(registry.decoder(None)(&record, None).as_deref(), Some(r#"{"salary":0}"#));
         // An id the registry does not place is nobody's.
         assert_eq!(registry.decoder(Some(Arc::new(|_: &str| true)))(&[0, 0, 0, 0, 9, 0], None), None);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ids_are_looked_up_in_the_configured_context() {
+        use axum::extract::Query;
+        use std::collections::HashMap;
+        type Q = Query<HashMap<String, String>>;
+        let staging = r#"{"type":"record","name":"S","fields":[{"name":"n","type":"long"}]}"#;
+        let default = r#"{"type":"record","name":"D","fields":[{"name":"m","type":"long"}]}"#;
+        let pick = move |q: Q| async move { Json(json!({"schema": if q.get("subject").map(String::as_str) == Some(":.staging:") { staging } else { default }})) };
+        let subjects = |q: Q| async move { Json(json!([{"subject": format!("{}orders-value", q.get("subject").cloned().unwrap_or_default()), "version": 1}])) };
+        let app = Router::new().route("/schemas/ids/7", get(pick)).route("/schemas/ids/7/versions", get(subjects));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        let cfg = ottla_integr::schema_registry::RegistryConfig { endpoint: ottla_integr::Endpoint { url, username: None, password: None }, context: Some(".staging".into()) };
+        let registry = Arc::new(Registry::new(SchemaRegistry::from_config(&cfg)));
+        let as_who = |subject: &'static str| registry.decoder(Some(Arc::new(move |s: &str| s == subject)))(&[0, 0, 0, 0, 7, 0], None);
+        assert_eq!(as_who("orders-value"), None, "the subject of the id is the qualified one");
+        assert_eq!(as_who(":.staging:orders-value").as_deref(), Some(r#"{"n":0}"#));
+        assert_eq!(registry.client.qualify("orders-value"), ":.staging:orders-value");
+        assert_eq!(registry.client.qualify(":.prod:orders-value"), ":.prod:orders-value");
     }
 }

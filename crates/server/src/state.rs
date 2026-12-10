@@ -158,7 +158,12 @@ impl AppState {
             .map(|((config, proto), wasm)| ClusterEntry {
                 proto,
                 wasm,
-                registry: config.schema_registry.as_ref().map(SchemaRegistry::new).or_else(|| config.glue_schema_registry.as_ref().map(SchemaRegistry::glue)).map(|c| Arc::new(Registry::new(c))),
+                registry: config
+                    .schema_registry
+                    .as_ref()
+                    .map(SchemaRegistry::from_config)
+                    .or_else(|| config.glue_schema_registry.as_ref().map(SchemaRegistry::glue))
+                    .map(|c| Arc::new(Registry::new(c))),
                 connects: config.connect.iter().map(|c| (c.name.clone(), Arc::new(Connect::new(&c.endpoint)))).collect(),
                 ksql: config.ksql.as_ref().map(|e| Arc::new(Ksql::new(e))),
                 config,

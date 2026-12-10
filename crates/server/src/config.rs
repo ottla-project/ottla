@@ -59,7 +59,7 @@ pub struct ClusterConfig {
     /// `[clusters.sasl]` and `[clusters.tls]`.
     #[serde(flatten)]
     pub security: ottla_kafka::Security,
-    pub schema_registry: Option<ottla_integr::Endpoint>,
+    pub schema_registry: Option<ottla_integr::schema_registry::RegistryConfig>,
     /// Kafka Connect clusters, `[[clusters.connect]]`.
     #[serde(default)]
     pub connect: Vec<ConnectConfig>,
@@ -407,6 +407,11 @@ impl Config {
         }
         for role in &cfg.roles {
             role.validate()?;
+        }
+        for c in &cfg.clusters {
+            if let Some(x) = c.schema_registry.as_ref().and_then(|r| r.context.as_deref()) {
+                anyhow::ensure!(ottla_integr::schema_registry::valid_context(x), "clusters.schema_registry.context: {x:?} must start with . and not hold :, e.g. \".staging\"");
+            }
         }
         if let (Some(_), Some(cluster)) = (&cfg.audit.topic, &cfg.audit.cluster) {
             anyhow::ensure!(cfg.clusters.iter().any(|c| c.name == *cluster), "audit.cluster: no cluster named {cluster:?}");

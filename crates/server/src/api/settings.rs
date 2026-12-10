@@ -79,7 +79,7 @@ pub fn cluster(c: &ClusterConfig) -> ClusterSettings {
         tls: c.security.tls.is_some(),
         message_bytes_per_sec: c.message_bytes_per_sec,
         masking_rules: c.masking.len(),
-        schema_registry: c.schema_registry.as_ref().map(endpoint),
+        schema_registry: c.schema_registry.as_ref().map(|r| endpoint(&r.endpoint)),
         connect: c.connect.iter().map(|k| ConnectSettings { name: k.name.clone(), url: k.endpoint.url.clone() }).collect(),
         ksql: c.ksql.as_ref().map(endpoint),
         metrics: c.metrics.as_ref().map(|m| ScrapeSettings { port: m.port, path: m.path.clone(), tls: m.tls, username: m.username.clone() }),

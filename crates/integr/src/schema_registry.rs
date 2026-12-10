@@ -56,15 +56,50 @@ pub struct Compatibility {
     pub messages: Vec<String>,
 }
 
-pub struct SchemaRegistry(Http, Option<Glue>);
+/// `schema_registry = { url, context }`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RegistryConfig {
+    #[serde(flatten)]
+    pub endpoint: Endpoint,
+    /// The context record ids are looked up in (`.staging`); the default one when absent.
+    pub context: Option<String>,
+}
+
+/// A context name ottla can put in a qualified subject: `.` and a name without `:`.
+pub fn valid_context(c: &str) -> bool {
+    c.starts_with('.') && !c.contains(':')
+}
+
+pub struct SchemaRegistry(Http, Option<Glue>, Option<String>);
 
 impl SchemaRegistry {
     pub fn new(endpoint: &Endpoint) -> Self {
-        Self(Http::new(endpoint), None)
+        Self(Http::new(endpoint), None, None)
+    }
+
+    pub fn from_config(cfg: &RegistryConfig) -> Self {
+        let context = cfg.context.clone().filter(|c| c != ".");
+        Self(Http::new(&cfg.endpoint), None, context)
+    }
+
+    /// `subject` qualified with the configured context; as it is when it names one already.
+    pub fn qualify(&self, subject: &str) -> String {
+        match &self.2 {
+            Some(c) if !subject.starts_with(':') => format!(":{c}:{subject}"),
+            _ => subject.to_string(),
+        }
+    }
+
+    /// Asks an id-only API in the configured context.
+    fn in_context(&self, path: String) -> String {
+        match &self.2 {
+            Some(c) => format!("{path}?subject={}", seg(&format!(":{c}:"))),
+            None => path,
+        }
     }
 
     pub fn glue(cfg: &GlueConfig) -> Self {
-        Self(Http::new(&Endpoint { url: String::new(), username: None, password: None }), Some(Glue::new(cfg)))
+        Self(Http::new(&Endpoint { url: String::new(), username: None, password: None }), Some(Glue::new(cfg)), None)
     }
 
     /// The Glue registry behind this, when it is one: its messages are framed differently.
@@ -116,7 +151,7 @@ impl SchemaRegistry {
         if let Some(g) = &self.1 {
             return g.by_id(id).await;
         }
-        self.get(&format!("/schemas/ids/{id}")).await
+        self.get(&self.in_context(format!("/schemas/ids/{id}"))).await
     }
 
     /// The subjects a schema id is registered under.
@@ -125,7 +160,7 @@ impl SchemaRegistry {
         struct Of {
             subject: String,
         }
-        let of: Vec<Of> = self.get(&format!("/schemas/ids/{id}/versions")).await?;
+        let of: Vec<Of> = self.get(&self.in_context(format!("/schemas/ids/{id}/versions"))).await?;
         Ok(of.into_iter().map(|o| o.subject).collect())
     }
 
