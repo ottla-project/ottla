@@ -63,7 +63,7 @@
 - [x] SCRAM 비밀번호 비ASCII 허용: Kafka(`ScramFormatter`)·krafka처럼 SASLprep 없이 UTF-8 그대로 해시. Kafka 4.1에서 한글·악센트 비밀번호로 만든 SHA-256·512 자격을 Java 클라이언트와 ottla(krafka)가 모두 인증
 - [x] MCP OAuth의 불투명 토큰·GitHub: `[mcp.oauth] introspect = true`면 JWT가 아닌 토큰을 RFC 7662로 묻고(`[auth.oidc]` 클라이언트로, iss·aud·exp 확인), GitHub 공급자면 `POST /applications/{client_id}/token`으로 이 앱의 토큰인지 확인 후 조직·팀을 그룹으로. 판정은 토큰 해시로 최대 60초 재사용. 모의 서버로만 확인
 - [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트, 그리고 Redpanda SR의 import 참조 스키마로 실제 ODD Platform에 `value → lines → price → units`까지 확인)
-- [x] 메시지 본문 색인 검색: `[message_index]`(SQLite FTS5 trigram 파일). 토픽마다 파티션별로 이어 읽어 키·값을 색인(토픽 자체 스키마로 디코딩, 마스킹 적용 후), 토픽당 최신 `max_records`만 유지, 토픽 재생성·삭제·대상 제외 시 정리. 상단 검색 결과에 Messages 절(3자 이상 단어 AND, 부분 문자열, 읽기 권한 있는 토픽만, 최신 50건, 일치 부분 강조, 해당 오프셋으로 이동). Kafka 4.1에서 확인: 마스킹된 필드는 검색 안 됨, 한도 초과분 정리
+- [x] 메시지 본문 색인 검색: `[message_index]`(SQLite FTS5 trigram 파일). 권한별 결과는 프록시 인증 사용자 셋으로 확인(각자 읽을 수 있는 토픽만, 보기 권한만이면 0건). 토픽마다 파티션별로 이어 읽어 키·값을 색인(토픽 자체 스키마로 디코딩, 마스킹 적용 후), 토픽당 최신 `max_records`만 유지, 토픽 재생성·삭제·대상 제외 시 정리. 상단 검색 결과에 Messages 절(3자 이상 단어 AND, 부분 문자열, 읽기 권한 있는 토픽만, 최신 50건, 일치 부분 강조, 해당 오프셋으로 이동). Kafka 4.1에서 확인: 마스킹된 필드는 검색 안 됨, 한도 초과분 정리
 - [x] SR serde의 JSON Schema 발행 검증: `jsonschema`(원격·파일 조회 없음, 참조는 이름으로 등록)로 검사해 위반은 400(경로·사유 5개까지). 컴파일 못 하는 스키마(원격 `$ref` 등)는 읽기만 되고 발행·등록 검사에서 사유 표시. Redpanda SR로 확인
 
 ### 다른 Kafka UI에 있고 ottla에 없는 기능 (2026-12-05 조사)
@@ -273,9 +273,9 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 ## 후순위
 - [x] `ottla` CLI: `login`·`context`(토큰은 0600 파일), `clusters`·`topics`·`topic`·`groups`·`group`·`consume`(`--follow`, `--filter`)·`produce`·`api`(임의 경로). 서버와 같은 바이너리, 인자 없으면 서버 실행
-- [ ] 시간대 전환(UTC·현지): 사용자별 설정 페이지를 만들 때 다시 검토. 표시와 입력이 같은 시간대를 따라야 하고, URL의 `ts`·`toTs`는 절대 시각이어야 함 (`3ea5f3c`에 전환 버튼 구현이 있었음)
+- [x] 시간대 전환(UTC·현지): 상단 바 버튼(`UTC`·`+09:00`, 이 브라우저에 저장, 기본 UTC). 표시와 시간 입력(메시지 seek·Until, 복사, 오프셋 리셋)이 같은 시간대를 따르고, 입력은 절대 시각으로 들고 있어 전환해도 의미가 바뀌지 않음. URL의 `ts`·`toTs`는 `…Z` 절대 시각(시간대 없는 옛 링크는 UTC). 세 브라우저 e2e(Asia/Seoul)로 확인
 
 ## 결정
 - 구버전 Kafka(3.9 미만) 미지원
-- 시각은 UTC로 통일 (2026-12-04): 표시는 ISO 8601 `…Z`, 시간 입력(메시지 seek·Until, 오프셋 리셋)도 UTC로 해석하고 옆에 `UTC` 표기. 메시지 seek는 화면에서 확인, 오프셋 리셋도 브라우저 시간대를 Asia/Seoul로 두고 미리 보기로 확인. 시간대 전환은 후순위
+- 시각은 UTC로 통일 (2026-12-04): 표시는 ISO 8601 `…Z`, 시간 입력(메시지 seek·Until, 오프셋 리셋)도 UTC로 해석하고 옆에 `UTC` 표기(상단 바에서 브라우저 시간대로 전환 가능). 메시지 seek는 화면에서 확인, 오프셋 리셋도 브라우저 시간대를 Asia/Seoul로 두고 미리 보기로 확인
 - UI 문구 영어, 라이트·다크 테마 (`DESIGN.md`, 시스템 설정 + 상단 바 전환)

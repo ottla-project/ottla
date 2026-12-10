@@ -8,7 +8,8 @@ import { ResourceAcls } from './acls';
 import { PlanDrawer } from './plan';
 import { CodeInput, Json, jsonProblem } from '../code';import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
-import { bytes, Confirm, Drawer, Empty, Field, Found, instant, Load, Mark, Menu, Notice, num, Disclose, DiscloseHead, Page, recordJson, saveCsv, saveFile, Stat, Tabs, time, useReload, useTask, useVerdict } from '../ui';
+import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Menu, Notice, num, Disclose, DiscloseHead, Page, recordJson, saveCsv, saveFile, Stat, Tabs, time, TimeInput, useReload, zone, useTask, useVerdict } from '../ui';
+import { absolute } from '../zone';
 
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
@@ -273,9 +274,9 @@ function Messages(props: { c: string; t: Data }) {
   const [partition, setPartition] = createSignal(init.get('partition') ?? '');
   const [limit, setLimit] = createSignal(Number(init.get('limit') ?? 100));
   const [seekBy, setSeekBy] = createSignal<SeekBy>(init.has('offset') ? 'offset' : init.has('ts') ? 'timestamp' : '');
-  const [at, setAt] = createSignal(init.get('offset') ?? init.get('ts') ?? '');
+  const [at, setAt] = createSignal(init.get('offset') ?? absolute(init.get('ts') ?? ''));
   const [untilBy, setUntilBy] = createSignal<SeekBy>(init.has('toOffset') ? 'offset' : init.has('toTs') ? 'timestamp' : '');
-  const [until, setUntil] = createSignal(init.get('toOffset') ?? init.get('toTs') ?? '');
+  const [until, setUntil] = createSignal(init.get('toOffset') ?? absolute(init.get('toTs') ?? ''));
   const [keySerde, setKeySerde] = createSignal(init.get('keySerde') ?? '');
   // Plain text to look for in the key or value; a shorthand for the CEL it becomes.
   const [text, setText] = createSignal(init.get('q') ?? '');
@@ -349,7 +350,7 @@ function Messages(props: { c: string; t: Data }) {
     setDone(undefined);
     setError(undefined);
 
-    const point = (by: SeekBy, v: string) => (by && v ? (by === 'offset' ? Number(v) : instant(v)) : NaN);
+    const point = (by: SeekBy, v: string) => (by && v ? (by === 'offset' ? Number(v) : Date.parse(v)) : NaN);
     const seek = point(seekBy(), at());
     const to = mode() === 'tailing' ? NaN : point(untilBy(), until());
     const qs = new URLSearchParams({ mode: mode(), limit: String(limit()) });
@@ -454,8 +455,8 @@ function Messages(props: { c: string; t: Data }) {
           <input type="number" aria-label="Offset" min="0" placeholder="Offset" style={{ width: '120px' }} value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
         </Show>
         <Show when={seekBy() === 'timestamp'}>
-          <input type="datetime-local" aria-label="Time" step="1" title="UTC" value={at()} onInput={(e) => setAt(e.currentTarget.value)} />
-          <span class="meta">UTC</span>
+          <TimeInput label="Time" value={at()} onChange={setAt} />
+          <span class="meta">{zone()}</span>
         </Show>
         <Show when={mode() !== 'tailing'}>
           <select aria-label="Until" value={untilBy()} onChange={(e) => change(() => (setUntil(''), setUntilBy(e.currentTarget.value as SeekBy)))}>
@@ -467,8 +468,8 @@ function Messages(props: { c: string; t: Data }) {
             <input type="number" aria-label="Until offset" min="0" placeholder="Offset" style={{ width: '120px' }} value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
           </Show>
           <Show when={untilBy() === 'timestamp'}>
-            <input type="datetime-local" aria-label="Until time" step="1" title="UTC" value={until()} onInput={(e) => setUntil(e.currentTarget.value)} />
-            <span class="meta">UTC</span>
+            <TimeInput label="Until time" value={until()} onChange={setUntil} />
+            <span class="meta">{zone()}</span>
           </Show>
         </Show>
         <select aria-label="Key serde" class="serde" value={keySerde()} onChange={(e) => change(() => setKeySerde(e.currentTarget.value))}>
@@ -632,7 +633,7 @@ function CopyTo(props: { c: string; t: Data; filter: string; partition: string; 
     setResult(undefined);
     const body = {
       targetCluster: cluster(), targetTopic: target().trim(), filter: filter().trim() || undefined, partitions: partition() === '' ? [] : [Number(partition())],
-      timestamp: from() ? instant(from()) : undefined, toTimestamp: to() ? instant(to()) : undefined, limit: Number(limit()), keepPartition: keepPartition(), keepTimestamp: keepTimestamp(),
+      timestamp: from() ? Date.parse(from()) : undefined, toTimestamp: to() ? Date.parse(to()) : undefined, limit: Number(limit()), keepPartition: keepPartition(), keepTimestamp: keepTimestamp(),
     };
     return task.run(async () => setResult(await post<Copied>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/copy`, body)));
   };
@@ -654,8 +655,8 @@ function CopyTo(props: { c: string; t: Data; filter: string; partition: string; 
             <For each={props.t.partitions}>{(x) => <option value={String(x.id)}>Partition {x.id}</option>}</For>
           </select>
         </Field>
-        <Field label="From time (UTC)" hint="Empty starts at the oldest record"><input type="datetime-local" step="1" value={from()} onInput={(e) => setFrom(e.currentTarget.value)} /></Field>
-        <Field label="Until time (UTC)" hint="Empty stops at the newest record as of now"><input type="datetime-local" step="1" value={to()} onInput={(e) => setTo(e.currentTarget.value)} /></Field>
+        <Field label={`From time (${zone()})`} hint="Empty starts at the oldest record"><TimeInput value={from()} onChange={setFrom} /></Field>
+        <Field label={`Until time (${zone()})`} hint="Empty stops at the newest record as of now"><TimeInput value={to()} onChange={setTo} /></Field>
         <Field label="At most" hint="Records, oldest first"><input type="number" min="1" max="1000000" required value={limit()} onInput={(e) => setLimit(e.currentTarget.value)} /></Field>
         <label class="check"><input type="checkbox" checked={keepTimestamp()} onChange={(e) => setKeepTimestamp(e.currentTarget.checked)} />Keep timestamps</label>{' '}
         <label class="check"><input type="checkbox" checked={keepPartition()} onChange={(e) => setKeepPartition(e.currentTarget.checked)} />Keep partition numbers</label>

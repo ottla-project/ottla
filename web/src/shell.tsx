@@ -6,6 +6,7 @@ import { type ClusterRef, denied, enc, get, type Me, post, setDenied } from './a
 import { Assistant } from './assistant';
 import { Drawer, Field, Link, Mark, Notice, refreshEvery, setRefreshEvery, useTask } from './ui';
 import { nextTheme, theme } from './theme';
+import { toggleZone, zone } from './zone';
 /** `needs` names the integration a cluster must have configured for the entry to show. */
 const NAV: [path: string, label: string, needs?: keyof ClusterRef][] = [
   ['', 'Overview'], ['health', 'Health'], ['brokers', 'Brokers'], ['topics', 'Topics'], ['messages', 'Message search'], ['groups', 'Consumer groups'],
@@ -123,6 +124,7 @@ export function Shell(props: { children?: JSX.Element }) {
         </select>
         <Loading><Show when={assistant().enabled}><button onClick={() => setChatting(true)}>Assistant</button></Show></Loading>
         <button class="icon" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+        <button class="mono" onClick={toggleZone} aria-label={'Time zone: ' + zone()} title="Times are shown and typed in this zone (click to switch between UTC and this browser's zone)">{zone()}</button>
         <button class="icon" onClick={nextTheme} aria-label={'Theme: ' + theme()} title={`Theme: ${theme()} (click to switch)`}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d={THEME_ICON[theme()]} />

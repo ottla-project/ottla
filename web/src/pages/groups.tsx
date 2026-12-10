@@ -4,7 +4,7 @@ import { del, enc, get, type Group, type GroupDetail, type GroupLag, type Member
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
 import { ResourceAcls } from './acls';
-import { saveCsv, instant, Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask } from '../ui';
+import { saveCsv, TimeInput, Confirm, Empty, Field, Found, Load, Mark, Notice, num, Page, Pager, Stat, type Status, Tabs, useReload, useSearch, useTask, zone } from '../ui';
 const STATE: Record<string, Status> = {
   Stable: 'success', Empty: 'neutral', Dead: 'neutral',
   PreparingRebalance: 'running', CompletingRebalance: 'running', Assigning: 'running', Reconciling: 'running',
@@ -173,7 +173,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
   const needsValue = () => ['offset', 'timestamp', 'shift'].includes(to());
   const send = (dryRun: boolean) =>
     task.run(async () => {
-      const v = to() === 'timestamp' ? instant(value()) : Number(value());
+      const v = to() === 'timestamp' ? Date.parse(value()) : Number(value());
       if (needsValue() && Number.isNaN(v)) throw new Error('Enter a value.');
       const body = { topic: topic().trim(), partitions: partitions().split(',').filter((s) => s.trim()).map(Number), to: to(), value: needsValue() ? v : undefined, dryRun };
       (dryRun ? setPreview : setResult)(await post<Record<string, number>>(props.path + '/offsets', body));
@@ -216,9 +216,9 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
         </select>
       </Field>
       <Show when={needsValue()}>
-        <Field label={to() === 'timestamp' ? 'Time (UTC)' : to() === 'shift' ? 'Records (negative rewinds)' : 'Offset'}>
+        <Field label={to() === 'timestamp' ? `Time (${zone()})` : to() === 'shift' ? 'Records (negative rewinds)' : 'Offset'}>
           <Show when={to() === 'timestamp'} fallback={<input type="number" required value={value()} onInput={(e) => setValue(e.currentTarget.value)} />}>
-            <input type="datetime-local" step="1" required value={value()} onInput={(e) => setValue(e.currentTarget.value)} />
+            <TimeInput required value={value()} onChange={setValue} />
           </Show>
         </Field>
       </Show>

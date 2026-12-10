@@ -89,11 +89,7 @@ export function Empty(props: { children: JSX.Element }) {
 
 export const num = (n: number | null | undefined) => (n == null ? '–' : n.toLocaleString('en-US'));
 
-/** Times read as ISO 8601 in UTC: `2026-12-04T12:41:48.643Z`. */
-export const time = (ms: number) => new Date(ms).toISOString();
-
-/** The instant a `datetime-local` value names, taken as UTC like every time shown; NaN when it is empty. */
-export const instant = (wall: string) => (wall ? new Date(wall + 'Z').getTime() : NaN);
+export { TimeInput, time, zone } from './zone';
 
 /** Side panel for a short task that should not leave the list behind it. */
 export function Drawer(props: { title: string; onClose: () => void; children: JSX.Element }) {

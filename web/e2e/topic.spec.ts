@@ -2,6 +2,23 @@ import { expect, test } from '@playwright/test';
 import { CLUSTER } from './env.mjs';
 import { signIn } from './util';
 
+test.describe('in Seoul', () => {
+  test.use({ timezoneId: 'Asia/Seoul' });
+  test('a time is typed in the chosen zone and kept as the same instant in the link', async ({ page }) => {
+    await signIn(page, `/c/${CLUSTER}/topics/__consumer_offsets/messages?ts=2026-01-01T00:00:05Z`);
+    const at = page.getByLabel('Time', { exact: true });
+    await expect(at).toHaveValue('2026-01-01T00:00:05');
+    await page.getByRole('button', { name: 'Time zone: UTC' }).click();
+    await expect(at).toHaveValue('2026-01-01T09:00:05');
+    await expect(page.getByRole('button', { name: 'Time zone: +09:00' })).toBeVisible();
+    await at.fill('2026-01-01T10:00:07');
+    await page.getByRole('button', { name: 'Time zone: +09:00' }).click();
+    await expect(at).toHaveValue('2026-01-01T01:00:07');
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page).toHaveURL(/ts=2026-01-01T01%3A00%3A07\.000Z/);
+  });
+});
+
 test('create a topic, produce to it, read the message back, delete the topic', async ({ page }) => {
   const name = 'e2e-' + Date.now();
   await signIn(page, `/c/${CLUSTER}/topics`);
@@ -38,8 +55,11 @@ test('create a topic, produce to it, read the message back, delete the topic', a
   await expect(row).toContainText('source=e2e');
   await expect(page.getByText('1 messages')).toBeVisible();
 
-  // Times read in UTC.
+  // Times read in UTC until the top bar switches them to the browser's zone.
   await expect(row).toContainText(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/);
+  await page.getByRole('button', { name: 'Time zone: UTC' }).click();
+  await expect(row).toContainText(/\d\d:\d\d:\d\d\.\d{3}[+-]\d\d:\d\d/);
+  await page.getByRole('button', { name: /Time zone: [+-]/ }).click();
 
   // The row opens from the keyboard too, by a button that says whether it is open.
   const details = row.getByRole('button', { name: 'Details' });
