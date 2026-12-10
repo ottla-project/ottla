@@ -26,7 +26,7 @@
 
 ### 보안 감사 run-1 후속 (2026-12-08, `~/security-audit-skill/ottla/run-1`)
 리드 43건(모두 수정 전 커밋에서 재현됨, `VALIDATION.md`)과 deferred 단위 2건을 수정함. 남은 것:
-- [x] 스키마 id를 읽을 컨텍스트 설정: `schema_registry = { url, context = ".staging" }`. id 조회는 `?subject=:.staging:`, 권한 판정은 그 컨텍스트의 한정 subject로, SR serde 발행은 `:.staging:<topic>-value`의 최신 스키마로. Redpanda SR에서 기본 컨텍스트와 id가 겹치는 스키마로 발행·조회 확인
+- [x] 스키마 id를 읽을 컨텍스트 설정: `schema_registry = { url, context = ".staging" }`. id 조회는 `?subject=:.staging:`, 권한 판정은 그 컨텍스트의 한정 subject로, SR serde 발행은 `:.staging:<topic>-value`의 최신 스키마로. Redpanda SR에서 기본 컨텍스트와 id가 겹치는 스키마로 발행·조회 확인. Settings 표와 클러스터 추가 마법사에도 컨텍스트
 
 ### 외부 계정이 필요한 검증
 - [ ] 실제 MSK 브로커의 IAM 수락·정책

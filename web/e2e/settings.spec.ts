@@ -36,9 +36,11 @@ test('check, add a cluster with the wizard, apply, and put the file back', async
   await wizard.getByLabel('Authentication').selectOption('scram-sha-512');
   await wizard.getByLabel('Username').fill('ottla');
   await wizard.getByLabel('Password').fill('${KAFKA_PASSWORD}');
+  await wizard.getByLabel('Schema Registry URL').fill('http://sr:8081');
+  await wizard.getByLabel('Schema context').fill('.staging');
   await wizard.getByRole('button', { name: 'Add to configuration' }).click();
   await expect(wizard).toBeHidden();
-  const block = '[[clusters]]\nname = "spare"\nbootstrap = "127.0.0.1:1"\n[clusters.sasl]\nmechanism = "scram-sha-512"\nusername = "ottla"\npassword = "${KAFKA_PASSWORD}"\n';
+  const block = '[[clusters]]\nname = "spare"\nbootstrap = "127.0.0.1:1"\nschema_registry = { url = "http://sr:8081", context = ".staging" }\n[clusters.sasl]\nmechanism = "scram-sha-512"\nusername = "ottla"\npassword = "${KAFKA_PASSWORD}"\n';
   await expect.poll(text).toBe(original.replace(/\n*$/, '\n\n') + block);
 
   // Saving checks first. The environment variable is not set, so this text does not parse and nothing is asked.

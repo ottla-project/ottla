@@ -8854,6 +8854,13 @@
               }
             ]
           },
+          "schemaContext": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The registry context record ids are read in; the default one when absent."
+          },
           "connect": {
             "type": "array",
             "items": {
@@ -8889,6 +8896,7 @@
           "messageBytesPerSec",
           "maskingRules",
           "schemaRegistry",
+          "schemaContext",
           "connect",
           "ksql",
           "metrics"

@@ -33,7 +33,7 @@ function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void 
     const f = new FormData(e.currentTarget as HTMLFormElement);
     const v = (k: string) => String(f.get(k) ?? '').trim();
     const lines = ['[[clusters]]', 'name = ' + str(v('name')), 'bootstrap = ' + str(v('bootstrap'))];
-    if (v('registry')) lines.push('schema_registry = { url = ' + str(v('registry')) + ' }');
+    if (v('registry')) lines.push('schema_registry = { url = ' + str(v('registry')) + (v('context') ? ', context = ' + str(v('context')) : '') + ' }');
     if (v('ksql')) lines.push('ksql = { url = ' + str(v('ksql')) + ' }');
     if (sasl()) {
       lines.push('[clusters.sasl]', 'mechanism = ' + str(sasl()));
@@ -74,6 +74,7 @@ function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void 
         {pem('Client key', 'clientKey', 'Stored readable by the server only')}
         <Notice error={task.error()} />
         <Field label="Schema Registry URL"><input type="url" class="mono" name="registry" /></Field>
+        <Field label="Schema context" hint="Where record schema ids are looked up; the default context when empty"><input class="mono" name="context" placeholder=".staging" pattern="\.[^:]*" /></Field>
         <Field label="Kafka Connect URL"><input type="url" class="mono" name="connect" /></Field>
         <Field label="ksqlDB URL"><input type="url" class="mono" name="ksql" /></Field>
         <Field label="Broker metrics port" hint="A Prometheus endpoint on each broker, such as a JMX exporter"><input type="number" name="metricsPort" min="1" max="65535" /></Field>
@@ -170,7 +171,7 @@ export function Settings() {
                   <td><a href={`/c/${encodeURIComponent(c.name)}`}>{c.name}</a></td>
                   <td class="mono"><For each={c.bootstrap.split(',')}>{(b) => <div>{b.trim()}</div>}</For></td>
                   <td>{[c.sasl && `${c.sasl.mechanism}${c.sasl.username ? ' as ' + c.sasl.username : ''}`, c.tls && 'TLS'].filter(Boolean).join(' + ') || 'plaintext'}</td>
-                  <td class="mono">{c.schemaRegistry?.url ?? '–'}</td>
+                  <td class="mono">{c.schemaRegistry?.url ?? '–'}{c.schemaContext && <> · {c.schemaContext}</>}</td>
                   <td class="mono"><For each={c.connect} fallback="–">{(k) => <div>{k.name} {k.url}</div>}</For></td>
                   <td class="mono">{c.ksql?.url ?? '–'}</td>
                   <td class="num">{c.maskingRules}</td>

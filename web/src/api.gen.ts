@@ -45,7 +45,7 @@ export type ClusterCheck = { name: string; error: string | null };
 
 export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; cruiseControl: boolean; readOnly: boolean };
 
-export type ClusterSettings = { name: string; bootstrap: string; sasl: SaslSettings | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: EndpointSettings | null; connect: ConnectSettings[]; ksql: EndpointSettings | null; metrics: ScrapeSettings | null };
+export type ClusterSettings = { name: string; bootstrap: string; sasl: SaslSettings | null; tls: boolean; messageBytesPerSec: number; maskingRules: number; schemaRegistry: EndpointSettings | null; schemaContext: string | null; connect: ConnectSettings[]; ksql: EndpointSettings | null; metrics: ScrapeSettings | null };
 
 export type Compatibility = { is_compatible: boolean; messages: string[] };
 

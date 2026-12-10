@@ -56,6 +56,8 @@ pub struct ClusterSettings {
     message_bytes_per_sec: u64,
     masking_rules: usize,
     schema_registry: Option<EndpointSettings>,
+    /// The registry context record ids are read in; the default one when absent.
+    schema_context: Option<String>,
     connect: Vec<ConnectSettings>,
     ksql: Option<EndpointSettings>,
     metrics: Option<ScrapeSettings>,
@@ -80,6 +82,7 @@ pub fn cluster(c: &ClusterConfig) -> ClusterSettings {
         message_bytes_per_sec: c.message_bytes_per_sec,
         masking_rules: c.masking.len(),
         schema_registry: c.schema_registry.as_ref().map(|r| endpoint(&r.endpoint)),
+        schema_context: c.schema_registry.as_ref().and_then(|r| r.context.clone()),
         connect: c.connect.iter().map(|k| ConnectSettings { name: k.name.clone(), url: k.endpoint.url.clone() }).collect(),
         ksql: c.ksql.as_ref().map(endpoint),
         metrics: c.metrics.as_ref().map(|m| ScrapeSettings { port: m.port, path: m.path.clone(), tls: m.tls, username: m.username.clone() }),
