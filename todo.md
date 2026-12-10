@@ -60,7 +60,7 @@
 - [x] Settings: 수정하면 "Save and apply…"가 켜지고, 누르면 Check(파싱 + 클러스터 연결)를 먼저 돌려 통과할 때만 확인 창으로 넘어감(실패는 Check 결과와 같은 자리에 표시, Check 버튼은 미리 보기용으로 유지). 서버의 `PUT /settings/config`도 응답 없는 클러스터가 있으면 400이라 우회 없음. 클러스터 하나가 응답 없으면 무관한 수정도 막힘(그때는 파일 직접 수정) — 불편하면 연결 실패는 경고로 완화. 브라우저 테스트로 확인
 
 ### 알려진 공백
-- [ ] SCRAM 비밀번호 SASLprep (지금은 ASCII만)
+- [x] SCRAM 비밀번호 비ASCII 허용: Kafka(`ScramFormatter`)·krafka처럼 SASLprep 없이 UTF-8 그대로 해시. Kafka 4.1에서 한글·악센트 비밀번호로 만든 SHA-256·512 자격을 Java 클라이언트와 ottla(krafka)가 모두 인증
 - [ ] MCP OAuth의 불투명 토큰(introspection)·GitHub
 - [x] ODD 내보내기의 Protobuf 중첩 필드: 첫 메시지의 필드를 참조(import)까지 컴파일해 8단계까지, list·map·enum·Timestamp 매핑 (단위 테스트; ODD Platform으로는 미확인)
 - [ ] 메시지 본문 색인 검색
@@ -243,7 +243,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 ## 5. 관리
 - [x] 토픽 생성·삭제·설정 변경, 파티션 증가, 레코드 삭제(퍼지) (`Admin` trait, `crates/kafka/src/admin.rs`; 로컬 4.1에서 확인)
 - [x] 브로커 설정, 로그 디렉터리
-- [x] ACL, SCRAM(ASCII 비밀번호만, SASLprep 없음)
+- [x] ACL, SCRAM(SASLprep 없음, Kafka와 같음)
 - [x] 쿼터
 - [x] 파티션 재할당(목록·시작·취소, 선호 리더 선출 API; 브로커 3대에서 실제 이동 확인)
 - [x] 오프셋 리셋(earliest·latest·offset·timestamp·shift), 그룹 삭제

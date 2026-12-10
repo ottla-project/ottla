@@ -671,9 +671,9 @@ impl Admin for KrafkaBackend {
         use pbkdf2::pbkdf2_hmac;
         let m = mechanism(mech)?;
         let rounds = u32::try_from(iterations).ok().filter(|n| (4096..=1_000_000).contains(n)).ok_or_else(|| Error::Invalid("iterations must be between 4096 and 1000000".into()))?;
-        if password.is_empty() || !password.is_ascii() {
-            // Non-ASCII needs SASLprep, which this does not do.
-            return Err(Error::Invalid("password must be non-empty ASCII".into()));
+        // UTF-8 as it is, without SASLprep: what Kafka's own ScramFormatter and its clients hash.
+        if password.is_empty() {
+            return Err(Error::Invalid("password must not be empty".into()));
         }
         let mut salt = vec![0u8; 32];
         getrandom::fill(&mut salt).map_err(|e| Error::Invalid(e.to_string()))?;
