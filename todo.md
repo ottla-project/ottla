@@ -74,8 +74,8 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 #### 토픽
 - [x] 토픽 복제(같은 설정으로 새 토픽)·재생성(삭제 후 다시 생성) (Kafbat) — 토픽 상세의 More 메뉴. 복제는 Create 폼을 원본 설정으로 채움(`?clone=`), 재생성은 `POST .../topics/{name}/recreate`(삭제가 끝날 때까지 생성 재시도)
 - [x] 복제 계수 변경 전용 동작: 지금은 재할당으로만 가능 (Kafbat) — More → Replication factor: 최소 이동으로 안을 만들어 미리 보고 적용
-- [x] 재할당 안 자동 생성: 브로커를 고르면 배치 계산, 여러 토픽 일괄 (CMAK, Redpanda 3단계 마법사) — Brokers → Reassignments → Plan reassignment (`POST .../reassignment-plan`, `PUT .../reassignments`). 토픽 여럿·브로커 선택·RF·균등화. 브로커 1대라 실제 이동은 미확인
-- [x] 레플리카를 다른 로그 디렉터리로 이동 (Kafbat `updateBrokerTopicPartitionLogDir`) — Log dirs의 레플리카 행 Move (`POST .../log-dirs`). 로그 디렉터리가 둘 이상인 브로커가 없어 미확인
+- [x] 재할당 안 자동 생성: 브로커를 고르면 배치 계산, 여러 토픽 일괄 (CMAK, Redpanda 3단계 마법사) — Brokers → Reassignments → Plan reassignment (`POST .../reassignment-plan`, `PUT .../reassignments`). 토픽 여럿·브로커 선택·RF·균등화. Kafka 4.1 브로커 3대에서 RF 1→2 안을 만들어 적용(브로커마다 레플리카 4·선호 리더 2)
+- [x] 레플리카를 다른 로그 디렉터리로 이동 (Kafbat `updateBrokerTopicPartitionLogDir`) — Log dirs의 레플리카 행 Move (`POST .../log-dirs`). 로그 디렉터리 2개인 Kafka 4.1 브로커에서 이동 확인(옛 디렉터리는 `-delete`)
 - [x] 활성 프로듀서 상태 (DescribeProducers) (Kafbat) — 토픽의 Producers 탭
 - [x] 토픽을 쓰는 커넥터 목록 탭 (Kafbat) — 설정의 `topics`·`topic`·`topics.regex`와 워커의 active topics로 판정. cp-kafka-connect 7.9의 MirrorHeartbeat 커넥터로 `heartbeats` 토픽에서 확인
 - [x] 토픽·그룹 상세의 ACL 탭 (AKHQ, Redpanda) — 이름·접두사·`*` 바인딩 표시(읽기 전용)
@@ -267,7 +267,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] Settings 화면: 유효 설정 읽기 전용 표시 (비밀 제외, `GET /api/settings`)
 - [x] 동적 설정 편집, 설정 마법사: `dynamic_config = true`일 때 Settings 화면에서 설정 파일 편집 → 검사(파싱 + 클러스터 연결 시도) → 저장·즉시 적용(상태 통째 교체, 세션·이력 유지, 이전 파일은 `.bak`). 클러스터 추가 마법사는 `[[clusters]]` 블록을 만들어 붙인다. listen 변경만 재시작 필요. API와 브라우저 테스트(`web/e2e/settings.spec.ts`)로 확인. 인증(`[auth]`)이 꺼져 있으면 편집 거부
 - [x] remote MCP: `POST /mcp` Streamable HTTP(JSON 응답), 토큰·세션 인증 + RBAC + 감사, 읽기 도구 10종. 쓰기 도구 4종(`create_topic`·`produce_message`·`alter_topic_config`·`reset_consumer_group_offsets`, 삭제류 없음)은 `[mcp] write = true`일 때만; 로컬 4.1에서 호출·권한 거부·끄기 확인
-- [x] MCP OAuth: 리소스 서버 방식(`[mcp.oauth] resource`·`audiences`). `/mcp`에서 `[auth.oidc]` 발급자의 JWT 액세스 토큰을 JWKS 서명·iss·aud·exp로 검증(비대칭 알고리즘만, 키 회전 시 재조회), 401에 `WWW-Authenticate: Bearer resource_metadata=…`, `/.well-known/oauth-protected-resource[/mcp]`. 토큰은 `/mcp`에서만 통하고 `/api`에는 안 통한다. Dex 2.41(RS256, password grant)로 확인: 수락·위조 거부·aud 불일치 거부. 불투명 토큰·GitHub는 아래 "알려진 공백"에서 추가, 실제 MCP 클라이언트의 전체 흐름(동적 클라이언트 등록 포함)은 미검증
+- [x] MCP OAuth: 리소스 서버 방식(`[mcp.oauth] resource`·`audiences`). `/mcp`에서 `[auth.oidc]` 발급자의 JWT 액세스 토큰을 JWKS 서명·iss·aud·exp로 검증(비대칭 알고리즘만, 키 회전 시 재조회), 401에 `WWW-Authenticate: Bearer resource_metadata=…`, `/.well-known/oauth-protected-resource[/mcp]`. 토큰은 `/mcp`에서만 통하고 `/api`에는 안 통한다. Dex 2.41(RS256, password grant)로 확인: 수락·위조 거부·aud 불일치 거부. 불투명 토큰·GitHub는 아래 "알려진 공백"에서 추가, 실제 MCP 클라이언트의 전체 흐름은 위 "로컬에서 가능한 검증"에서 확인
 - [x] ODD: `[odd]` url/token/topics/interval_secs. 토픽 → KAFKA_TOPIC 데이터셋(레지스트리의 key/value 스키마 필드, Avro·JSON Schema·Protobuf 모두 중첩까지), 커넥터 → JOB(입출력 토픽 계보). 로컬 ODD Platform으로 확인
 - [x] Docker 이미지 (distroless, 54 MB, 로컬 빌드·실행 확인), Helm 차트 (`deploy/helm/ottla`, lint·template, kind 설치 확인)
 
@@ -277,5 +277,5 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 ## 결정
 - 구버전 Kafka(3.9 미만) 미지원
-- 시각은 UTC로 통일 (2026-12-04): 표시는 ISO 8601 `…Z`, 시간 입력(메시지 seek·Until, 오프셋 리셋)도 UTC로 해석하고 옆에 `UTC` 표기. 메시지 seek는 화면에서 확인, 오프셋 리셋은 미확인. 시간대 전환은 후순위
+- 시각은 UTC로 통일 (2026-12-04): 표시는 ISO 8601 `…Z`, 시간 입력(메시지 seek·Until, 오프셋 리셋)도 UTC로 해석하고 옆에 `UTC` 표기. 메시지 seek는 화면에서 확인, 오프셋 리셋도 브라우저 시간대를 Asia/Seoul로 두고 미리 보기로 확인. 시간대 전환은 후순위
 - UI 문구 영어, 라이트·다크 테마 (`DESIGN.md`, 시스템 설정 + 상단 바 전환)
