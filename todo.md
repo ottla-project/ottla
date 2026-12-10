@@ -31,7 +31,7 @@
 ### 외부 계정이 필요한 검증
 - [ ] 실제 MSK 브로커의 IAM 수락·정책
 - [ ] 실제 AD
-- [ ] 실제 IdP가 서명한 OAUTHBEARER 토큰
+- [x] 실제 IdP가 서명한 OAUTHBEARER 토큰: Keycloak 26.4 client credentials 토큰을 `token_command`로 받아 Kafka 4.2(`OAuthBearerValidatorCallbackHandler`, JWKS·aud·iss 검증)에 접속·생성·발행·조회. aud가 다른 토큰은 브로커가 거절(502)
 - [ ] Cognito·Google·GitHub 로그인
 
 ### UI 개선 후보 (2026-12-04 브라우저 점검, 1024×763)
@@ -137,7 +137,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 
 #### 인증·접근
 - [x] SAML (Kpow) — `[auth.saml]`: SP 시작 로그인(Redirect로 요청, POST로 응답), `/api/auth/saml/metadata`. 서명은 xmlsec 없이 직접 검증(배타적 C14N, RSA-SHA256, 설정한 인증서만, 서명된 요소만 신뢰; 래핑·변조·만료·다른 수신자 거부 테스트). signxml·lxml(libxml2)이 서명한 응답과 Keycloak 26 실제 로그인으로 확인. 암호화된 assertion·SLO·IdP 시작 로그인은 미지원
-- [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(실제 IdP 토큰으로는 미검증)
+- [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(Keycloak 26.4의 password grant 토큰으로 확인: 수락, 없음·변조 401)
 - [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
 - [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
 - [x] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses) — 권한이 없어 거부된 변경(403)을 화면에서 요청 → Change requests에서 다른 사람이 승인하면 승인자 권한으로 그 API 호출을 재실행. 본인 요청은 승인 불가. 메모리에만 보관(재시작 시 사라짐), 알림 없음
@@ -170,7 +170,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] krafka 연결: PLAINTEXT (로컬 Kafka 4.1)
 - [x] krafka 연결: SASL PLAIN·SCRAM-SHA-512 (SASL+StandardAuthorizer 컨테이너에서 확인, ACL·SCRAM 관리 포함)
 - [x] krafka 연결: TLS·mTLS (`[clusters.tls]`; Kafka 4.1 SSL 리스너 + 클라이언트 인증서로 확인, CA 누락·인증서 누락은 502로 거절)
-- [x] OAUTHBEARER(`token`·`token_file`·`token_command`): Kafka 4.2.0의 OAUTHBEARER 리스너(서명 없는 JWT 검증기)에서 세 방식 모두 접속·발행 확인, 만료·형식 오류 토큰은 502. 실제 IdP가 서명한 토큰은 미검증
+- [x] OAUTHBEARER(`token`·`token_file`·`token_command`): Kafka 4.2.0의 OAUTHBEARER 리스너(서명 없는 JWT 검증기)에서 세 방식 모두 접속·발행 확인, 만료·형식 오류 토큰은 502. 실제 IdP(Keycloak)가 서명한 토큰은 "외부 계정이 필요한 검증"에서 확인
 - [x] MSK IAM(정적 키·환경 변수) 구현. 로컬 검증: TLS 가짜 브로커로 ottla가 실제로 보내는 `AWS_MSK_IAM` 페이로드(환경 변수 `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`·`AWS_SESSION_TOKEN`, SaslHandshake → SaslAuthenticate)를 잡아 botocore `SigV4QueryAuth`(kafka-cluster, 900초)로 재계산한 서명과 일치 확인. **실제 MSK 브로커의 수락과 IAM 정책은 미검증** — AWS 계정이 생기면 확인. floci는 SASL을 강제하지 않아 검증에 못 쓰고, aws-emulator는 MSK 지원을 확인하지 못함
 - [x] 그룹 없는 컨슈머로 역방향 조회 (assign + seek)
 - [x] SSE 부하, RSS 측정 (release, 50만 건×200 B): CSV 전체 내보내기 113 MB 1.0초, 동시 SSE 30개×1,000건 1.3초, 필터 전체 스캔 1.2초, RSS 유휴 10 MB·최대 26 MB
