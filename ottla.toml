@@ -184,6 +184,8 @@ bootstrap = "localhost:9092"
 # [mcp.oauth]
 # resource = "https://ottla.example.com/mcp"   # this server's /mcp URL as clients reach it
 # audiences = ["ottla"]                        # accepted aud values; default: the resource
+#   Keycloak puts no aud for the resource by itself, and gives clients that register themselves only the
+#   "basic" scope: add an audience mapper (included.custom.audience = the resource) to that scope.
 # api = true                                   # take these tokens on the REST API too, not only on /mcp
 # introspect = true                            # ask the issuer about opaque tokens (RFC 7662), as the [auth.oidc] client
 # introspection_url = "https://idp/introspect" # when discovery names none

@@ -20,7 +20,7 @@
 ### 로컬에서 가능한 검증
 - [x] Helm 차트 클러스터 설치 (kind): 파드 Ready(`/healthz`), 서비스 응답, `existingSecret`의 값으로 `${NAME}` 치환, 설정 변경 시 재배포(checksum). Ingress는 템플릿만 확인
 - [x] 파티션 재할당의 실제 이동 (Kafka 4.1 브로커 3대, 200 MB 파티션): 스로틀 건 상태에서 진행 목록(adding·removing)과 취소, 스로틀 없이 `[2]` → `[1,3]` 이동 완료(로그 디렉터리에 반영), 순서 변경 뒤 선호 리더 선출
-- [ ] 실제 MCP 클라이언트로 OAuth 전체 흐름 (동적 클라이언트 등록 포함)
+- [x] 실제 MCP 클라이언트로 OAuth 전체 흐름: MCP TS SDK 1.32.2 클라이언트 + Keycloak 26.4. 401의 `resource_metadata` → 인가 서버 발견 → 동적 클라이언트 등록 → PKCE 로그인(`resource` 포함, Playwright) → 토큰 → `tools/list`·`list_topics`(RBAC 적용). Keycloak은 자가 등록 클라이언트에 `basic` 스코프만 주므로 거기에 audience 매퍼가 필요(없으면 aud가 없어 401 — 올바른 거절)
 - [x] MM2 serde를 실제 MM2 토픽으로 (cp-kafka-connect 7.9의 MirrorHeartbeat·Source·Checkpoint 커넥터가 쓴 `heartbeats`·`mm2-offset-syncs.*.internal`·`*.checkpoints.internal`의 키·값 해석 확인; heartbeat 커넥터는 ByteArrayConverter여야 원래 형식으로 기록됨)
 - [x] SR serde의 Protobuf·JSON Schema·참조를 실제 레지스트리로 (Redpanda 26.3 SR): Protobuf import 참조·메시지 인덱스 `[1]`·중첩 `[1,0]`, JSON Schema `$ref` 참조, Avro 이름 참조 모두 조회·발행 확인
 
@@ -46,7 +46,7 @@
 - [x] 그래프: 시작 후 두 번째 표본을 5초 뒤에 떠서 "Collecting samples…"가 한 주기(60초) 대신 5초 (첫 표본은 원래 시작 직후)
 - [x] 토픽 Overview의 Messages: 라벨 "Messages (by offset)", 표 머리에도 툴팁
 - [x] 좁은 화면(720px 이하): 사이드바 대신 상단 Menu 버튼이 모달 `<dialog>` 서랍을 엶(링크 이동·Esc·바깥 탭으로 닫힘), 상단 바의 자동 새로 고침·사용자 이름 숨김, 표·상단 바는 가로 스크롤. 390px e2e(axe 포함)로 확인. 스와이프 제스처는 없음
-- [ ] 로그인 화면이 비밀번호 관리자 확장과 충돌하는지 실제 브라우저에서 확인 (자동화 도구에서만 막혔을 수 있음)
+- [ ] 로그인 화면이 비밀번호 관리자 확장과 충돌하는지 실제 브라우저에서 확인 (자동화 도구에서만 막혔을 수 있음). 마크업은 확인함(`autocomplete="username"`·`current-password`, 실제 `<form>` 제출). 확장 설치·계정이 필요해 사람이 확인
 
 ### 구문 강조·편집 검증 (2026-12-04 결정·구현)
 - 하이라이터: `@pierre/highlights` 0.6.0 고정(베타), `/core` + JSON·TOML·Protobuf·SQL만 (gzip 37 kB). WASM은 코드 화면을 처음 열 때 로드, 실패하면 색 없이 표시. CEL은 내장 렉서가 없어 강조 생략
