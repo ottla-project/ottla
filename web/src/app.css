@@ -133,9 +133,6 @@ pre { margin: 0 0 8px; padding: 8px; background: var(--block); font: 12px/1.45 v
 .scrim.center { justify-content: center; align-items: flex-start; padding-top: 16vh; }
 .drawer { width: min(520px, 100vw); height: 100%; background: var(--canvas); border-left: 1px solid var(--ink); padding: 16px 20px; overflow: auto; }
 .drawer h2, .dialog h2 { margin: 0; }
-.chat { display: grid; gap: 10px; margin: 12px 0; }
-.chat .turn.user { justify-self: end; max-width: 85%; padding: 6px 10px; background: var(--block); white-space: pre-wrap; }
-.chat .turn.assistant { padding-left: 10px; border-left: 3px solid var(--line-strong); }
 .dialog { width: min(440px, calc(100vw - 32px)); background: var(--canvas); border: 1px solid var(--ink); padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .field > span:first-child { font-size: 12px; font-weight: 600; }

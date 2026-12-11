@@ -424,92 +424,6 @@
         }
       }
     },
-    "/assistant": {
-      "get": {
-        "tags": [
-          "Assistant"
-        ],
-        "summary": "Whether the assistant is configured",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantInfo"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Assistant"
-        ],
-        "summary": "Ask the assistant; it reads the clusters as the caller",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AssistantAnswer"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AssistantQuestion"
-              }
-            }
-          }
-        }
-      }
-    },
     "/requests": {
       "get": {
         "tags": [
@@ -8411,64 +8325,6 @@
           "partitions"
         ]
       },
-      "AssistantAnswer": {
-        "type": "object",
-        "properties": {
-          "reply": {
-            "type": "string"
-          },
-          "tools": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The tools that were called to answer, in order."
-          }
-        },
-        "required": [
-          "reply",
-          "tools"
-        ]
-      },
-      "AssistantInfo": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "model": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "enabled"
-        ]
-      },
-      "AssistantQuestion": {
-        "type": "object",
-        "properties": {
-          "cluster": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The cluster the user is looking at, if any."
-          },
-          "messages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Turn"
-            },
-            "description": "The conversation so far, ending with the user's question."
-          }
-        },
-        "required": [
-          "messages"
-        ]
-      },
       "AuditEntry": {
         "type": "object",
         "properties": {
@@ -12495,22 +12351,6 @@
         "required": [
           "topic",
           "partition"
-        ]
-      },
-      "Turn": {
-        "type": "object",
-        "properties": {
-          "role": {
-            "type": "string",
-            "description": "user or assistant"
-          },
-          "content": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "role",
-          "content"
         ]
       },
       "Upload": {

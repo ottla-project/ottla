@@ -20,7 +20,6 @@ use crate::state::AppState;
 
 pub(crate) mod admin;
 mod analysis;
-pub(crate) mod assistant;
 pub(crate) mod cluster;
 mod connect;
 mod cruise;
@@ -113,7 +112,6 @@ pub fn router() -> Router<crate::state::Shared> {
         .route("/settings/config", get(settings::config).put(settings::apply))
         .route("/settings/config/check", post(settings::check))
         .route("/settings/files", post(settings::upload))
-        .route("/assistant", get(assistant::info).post(assistant::chat))
         .route("/requests", get(requests::list).post(requests::create))
         .route("/requests/{id}/approve", post(requests::approve))
         .route("/requests/{id}/reject", post(requests::reject))

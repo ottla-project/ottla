@@ -309,20 +309,6 @@ test('preview a rebalance with Cruise Control, start it, stop it', async ({ page
   await expect(page.getByRole('row', { name: /dryrun=true/ })).toContainText('Completed');
 });
 
-test('ask the assistant; it answers from what it looked up as the user', async ({ page }) => {
-  const name = `e2e-ai-${Date.now()}`;
-  await signIn(page, `/c/${CLUSTER}/topics`);
-  expect((await page.request.post(`/api/clusters/${CLUSTER}/topics`, { data: { name, partitions: 1, replicationFactor: 1 } })).ok()).toBe(true);
-  await page.getByRole('button', { name: 'Assistant' }).click();
-  const chat = page.getByRole('dialog', { name: 'Assistant' });
-  await chat.getByLabel('Question').fill('Which topics did the e2e run make?');
-  await chat.getByRole('button', { name: 'Ask' }).click();
-  await expect(chat.locator('.turn.assistant')).toContainText(`Found 1 topic: ${name} (3 messages, model claude-opus-5-5).`);
-  await expect(chat.locator('.turn.assistant strong')).toHaveText('1');
-  await expect(chat.locator('.turn.assistant')).toContainText('Looked at: list_topics');
-  await page.request.delete(`/api/clusters/${CLUSTER}/topics/${name}`);
-});
-
 test('a topic that does not exist shows the error without its tabs or actions', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/topics/no-such-topic`);
   await expect(page.getByRole('alert')).toContainText('not found');

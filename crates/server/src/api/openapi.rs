@@ -14,7 +14,7 @@ use schemars::{JsonSchema, SchemaGenerator};
 use serde_json::{Map, Value, json};
 
 use super::{ClusterRef, FilterText, HistoryReply, ListQuery, MessagesQuery, Overview, Page, SerdeQuery, SeriesReply, Verdict};
-use super::{admin, analysis, assistant, cluster, connect, cruise, ksql, multi, ops, produce, requests, schemas, search, settings, sql};
+use super::{admin, analysis, cluster, connect, cruise, ksql, multi, ops, produce, requests, schemas, search, settings, sql};
 
 /// Takes the generator for responses or the one for requests: an optional field is always
 /// present in what the server writes, and may be left out of what it reads.
@@ -92,8 +92,6 @@ const OPS: &[Op] = &[
     op("get", "/settings", "Settings", "The configuration in effect, without secrets").ok(of::<settings::Settings>),
     op("get", "/settings/config", "Settings", "The configuration file as text; needs dynamic_config").ok(of::<settings::ConfigFile>),
     op("put", "/settings/config", "Settings", "Replace the configuration file and put it in effect").body(of::<settings::ConfigText>).ok(of::<settings::Applied>),
-    op("get", "/assistant", "Assistant", "Whether the assistant is configured").ok(of::<assistant::Info>),
-    op("post", "/assistant", "Assistant", "Ask the assistant; it reads the clusters as the caller").body(of::<assistant::Question>).ok(of::<assistant::Answer>),
     op("get", "/requests", "Requests", "Change requests the caller made or may decide, newest first").ok(of::<Vec<requests::ChangeRequest>>),
     op("post", "/requests", "Requests", "Ask for a change the caller may not make").body(of::<requests::NewRequest>).ok(of::<requests::ChangeRequest>),
     op("post", "/requests/{id}/approve", "Requests", "Make the requested call as the approver").ok(of::<requests::ChangeRequest>),

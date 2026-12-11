@@ -18,12 +18,6 @@ export type Applied = { restartNeeded: boolean };
 
 export type Assignment = { topic: string; partitions: number[] };
 
-export type AssistantAnswer = { reply: string; tools: string[] };
-
-export type AssistantInfo = { enabled: boolean; model?: string | null };
-
-export type AssistantQuestion = { cluster?: string | null; messages: Turn[] };
-
 export type AuditEntry = { ts: number; user: string; cluster: string; resource: string; action: string; name: string; allowed: boolean };
 
 export type AuditSettings = { console: boolean; cluster: string | null; topic: string | null };
@@ -278,8 +272,6 @@ export type Transaction = { id: string; producerId: number; state: string; coord
 export type TransactionDetail = { id: string; state: string; producerId: number; producerEpoch: number; timeoutMs: number; started: number | null; partitions: TransactionPartition[] };
 
 export type TransactionPartition = { topic: string; partition: number };
-
-export type Turn = { role: string; content: string };
 
 export type Upload = { name: string; text: string };
 
