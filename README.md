@@ -14,7 +14,7 @@ Supports Kafka 3.9 and later, including share groups, streams groups and the KIP
 - **Consumer groups**: classic, consumer, share and streams; members, offsets, lag; reset and delete
 - **Cluster**: brokers, configs, log directories, ACLs, SCRAM users, quotas, transactions
 - **Integrations**: Schema Registry, Kafka Connect, ksqlDB, OpenDataDiscovery
-- **Metrics**: `/metrics` for Prometheus, broker JMX exporter scraping, PushGateway, remote write, graphs in the UI
+- **Metrics**: `/metrics` for Prometheus, broker JMX exporter scraping, graphs in the UI
 - **Access**: password, LDAP/AD or OIDC sign-in (Cognito, Google, GitHub); roles; API tokens; audit log; data masking
 - **Connections**: PLAINTEXT, TLS, mTLS, SASL PLAIN, SCRAM, OAUTHBEARER, AWS MSK IAM
 

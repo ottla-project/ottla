@@ -15,7 +15,6 @@ mod msgindex;
 mod oauth;
 mod odd;
 mod oidc;
-mod push;
 mod rbac;
 mod registry;
 mod saml;
@@ -57,7 +56,6 @@ async fn main() -> anyhow::Result<()> {
     let (listen, base) = (cfg.listen.clone(), cfg.base_path.clone());
     let state = state::Shared::new(state::AppState::new(cfg)?);
     stats::spawn(state.clone());
-    push::spawn(state.clone());
     odd::spawn(state.clone());
     msgindex::spawn(state.clone());
 

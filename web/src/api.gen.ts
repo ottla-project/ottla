@@ -200,10 +200,6 @@ export type Produced = { partition: number; offset: number; timestamp: number };
 
 export type Purge = { before?: Record<string, unknown> | null };
 
-export type PushSettings = { pushgateway: PushgatewaySettings | null; remoteWrite: string | null };
-
-export type PushgatewaySettings = { url: string; job: string };
-
 export type Quorum = { leaderId: number | null; leaderEpoch: number; highWatermark: number; voters: QuorumMember[]; observers: QuorumMember[] };
 
 export type QuorumMember = { id: number; logEndOffset: number; lag: number | null; lastFetch: number | null; lastCaughtUp: number | null; endpoints: string[] };
@@ -249,7 +245,7 @@ export type Serde = "base64" | "hex" | "int64" | "uint32" | "uint64" | "uuid" | 
 
 export type Series = { intervalSecs: number; points: Point[] };
 
-export type Settings = { listen: string; dynamicConfig: boolean; auth: AuthSettings; roles: RoleSettings[]; stats: StatsSettings; odd: OddSettings | null; metrics: PushSettings; audit: AuditSettings; mcpWrite: boolean; mcpOauth: string | null; clusters: ClusterSettings[] };
+export type Settings = { listen: string; dynamicConfig: boolean; auth: AuthSettings; roles: RoleSettings[]; stats: StatsSettings; odd: OddSettings | null; audit: AuditSettings; mcpWrite: boolean; mcpOauth: string | null; clusters: ClusterSettings[] };
 
 export type Sizes = { min: number; max: number; sum: number };
 

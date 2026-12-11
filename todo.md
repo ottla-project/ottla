@@ -252,7 +252,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
   - [x] Debezium: `ottla-connect`에 PostgreSQL 커넥터 2.7.4 설치, `ottla-pg`(Postgres 15, `wal_level=logical`, `ottla-redpanda`의 네트워크)의 `orders` 테이블을 `pg-orders` 커넥터로 수집. ottla로 생성 → 상태·태스크·Topics 탭(`dbz.public.orders`)·`database.password` 마스킹, 변경 이벤트(r·u·d·tombstone) 조회와 CEL 필터(`value.op == "u"`) 확인
 - [x] ksqlDB: 문장 실행, 쿼리(1,000행·10초 제한, 응답 형식 2종) (cp-ksqldb-server 7.9에서 확인)
 - [x] 메트릭: 추론 메트릭 노출 (`GET /metrics`, Prometheus 형식, 인증·RBAC 적용)
-- [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율), PushGateway·remote write(`[metrics]`). 모의 exporter + 로컬 PushGateway·Prometheus로 확인. 실제 JMX exporter(jmx_prometheus_javaagent 1.0.1, Kafka 4.2.0, 규칙 `.*`)에서도 확인: 시리즈 1만여 개 재노출, 바이트 처리율이 exporter의 OneMinuteRate와 일치
+- [x] 메트릭: 브로커 Prometheus 엔드포인트 스크래핑(`[clusters.metrics]`; `/metrics` 재노출, Brokers·Metrics 화면의 바이트 처리율). 모의 exporter로 확인. 실제 JMX exporter(jmx_prometheus_javaagent 1.0.1, Kafka 4.2.0, 규칙 `.*`)에서도 확인: 시리즈 1만여 개 재노출, 바이트 처리율이 exporter의 OneMinuteRate와 일치
 - [x] Metrics 화면: 클러스터 지표 추이 6종
 - [x] 그래프: Overview의 초당 유입 메시지·전체 consumer lag, 토픽 상세의 초당 유입 메시지·그룹 상세의 lag (`.../topics/{name}/history`, `.../groups/{id}/history`). 토픽·그룹별 시리즈는 값이 그대로인 구간의 양 끝만 저장. 로컬 4.1에서 확인 (그룹 lag은 권한 밖 토픽 몫도 합산)
 - [x] 통합 검색: 상단 검색창, 토픽·그룹·스키마·커넥터 이름 (여러 단어 AND, 정확·접두·단어 시작·포함 순). `[message_index]`가 있으면 메시지 본문도
@@ -280,3 +280,4 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - 제거 (2026-12-11, 과한 기능 정리):
   - 서버 자체 HTTPS(`[tls]`): TLS는 Ingress·프록시가 맡음. 인증서 갱신에 재시작이 필요했음
   - TUI(`ottla tui`): 웹 UI·CLI와 겹침
+  - PushGateway·remote write(`[metrics]`): Prometheus가 `/metrics`를 수집하면 됨

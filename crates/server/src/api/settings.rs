@@ -155,19 +155,6 @@ pub struct OddSettings {
 }
 
 #[derive(Serialize, Clone, schemars::JsonSchema)]
-pub struct PushgatewaySettings {
-    url: String,
-    job: String,
-}
-
-#[derive(Serialize, Clone, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct PushSettings {
-    pushgateway: Option<PushgatewaySettings>,
-    remote_write: Option<String>,
-}
-
-#[derive(Serialize, Clone, schemars::JsonSchema)]
 pub struct AuditSettings {
     console: bool,
     cluster: Option<String>,
@@ -183,7 +170,6 @@ pub struct Settings {
     roles: Vec<RoleSettings>,
     stats: StatsSettings,
     odd: Option<OddSettings>,
-    metrics: PushSettings,
     audit: AuditSettings,
     /// Whether MCP offers the tools that change things.
     mcp_write: bool,
@@ -235,10 +221,6 @@ pub fn global(cfg: &Config) -> Settings {
         roles: roles.collect(),
         stats: StatsSettings { interval_secs: cfg.stats.interval_secs },
         odd: cfg.odd.as_ref().map(|o| OddSettings { url: o.url.clone(), topics: o.topics.clone(), interval_secs: o.interval_secs }),
-        metrics: PushSettings {
-            pushgateway: cfg.metrics.pushgateway.as_ref().map(|p| PushgatewaySettings { url: p.endpoint.url.clone(), job: p.job.clone() }),
-            remote_write: cfg.metrics.remote_write.as_ref().map(|e| e.url.clone()),
-        },
         audit: AuditSettings { console: cfg.audit.console.unwrap_or(true), cluster: cfg.audit.cluster.clone(), topic: cfg.audit.topic.clone() },
         mcp_write: cfg.mcp.write,
         mcp_oauth: cfg.mcp.oauth.as_ref().map(|o| o.resource.clone()),

@@ -132,7 +132,6 @@ pub struct AppState {
     pub requests: crate::api::requests::Store,
     /// Zero turns the stats scheduler off.
     pub stats_interval: Duration,
-    pub push: crate::push::PushConfig,
     pub odd: Option<crate::odd::OddConfig>,
     pub message_index: Option<crate::msgindex::IndexConfig>,
     /// Whether MCP offers the tools that change things.
@@ -186,7 +185,6 @@ impl AppState {
             alerts: crate::alerts::Alerts::new(cfg.alerts),
             requests: Default::default(),
             stats_interval: Duration::from_secs(cfg.stats.interval_secs),
-            push: cfg.metrics,
             odd: cfg.odd,
             message_index: cfg.message_index,
             mcp_write: cfg.mcp.write,

@@ -11148,46 +11148,6 @@
           }
         }
       },
-      "PushSettings": {
-        "type": "object",
-        "properties": {
-          "pushgateway": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PushgatewaySettings"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "remoteWrite": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "pushgateway",
-          "remoteWrite"
-        ]
-      },
-      "PushgatewaySettings": {
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          },
-          "job": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "url",
-          "job"
-        ]
-      },
       "Quorum": {
         "type": "object",
         "properties": {
@@ -11962,9 +11922,6 @@
               }
             ]
           },
-          "metrics": {
-            "$ref": "#/components/schemas/PushSettings"
-          },
           "audit": {
             "$ref": "#/components/schemas/AuditSettings"
           },
@@ -11994,7 +11951,6 @@
           "roles",
           "stats",
           "odd",
-          "metrics",
           "audit",
           "mcpWrite",
           "mcpOauth",

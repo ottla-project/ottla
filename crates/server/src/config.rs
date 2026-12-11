@@ -28,9 +28,6 @@ pub struct Config {
     pub audit: AuditConfig,
     #[serde(default)]
     pub stats: StatsConfig,
-    /// Where to push metrics.
-    #[serde(default)]
-    pub metrics: crate::push::PushConfig,
     pub odd: Option<crate::odd::OddConfig>,
     /// Full-text index of record keys and values, `[message_index]`; off without it.
     pub message_index: Option<crate::msgindex::IndexConfig>,

@@ -196,13 +196,6 @@ bootstrap = "localhost:9092"
 # [stats]
 # interval_secs = 60                 # 0 turns it off
 #
-# Push the series of /metrics on the stats interval.
-# [metrics.pushgateway]
-# url = "http://pushgateway:9091"
-# job = "ottla"                      # username/password = basic auth
-# [metrics.remote_write]
-# url = "http://prometheus:9090/api/v1/write"
-#
 # OpenDataDiscovery: topics (with the fields of their registry schemas) and connectors (with the topics
 # they read or write) are exported to an ODD Platform.
 # [odd]
