@@ -35,8 +35,8 @@ jobs:
       # The server embeds web/dist, so the frontend builds first.
       - run: pnpm install --frozen-lockfile && pnpm build
         working-directory: web
-      # The API types come from openapi.json, which a Rust test holds against the server.
-      - run: pnpm gen:api && git diff --exit-code src/api.gen.ts
+      # The API client comes from openapi.json, which a Rust test holds against the server.
+      - run: pnpm gen:api && git diff --exit-code src/client
         working-directory: web
       # The action's branches name toolchains, so the pinned release takes the toolchain as an input.
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1

@@ -1,6 +1,6 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import type { Graph } from '../api.gen';
+import type { Graph } from '../client';
 import { enc, get } from '../api';
 import { LineChart, type Point } from '../chart';
 import { Empty, Load, num, Page, Stat } from '../ui';

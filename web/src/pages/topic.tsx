@@ -2,7 +2,7 @@ import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { BASE } from '../base';
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
 import { type ActiveProducer, type ClusterRef, del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicConnector, type TopicGroup } from '../api';
-import type { SqlResult, TopicMeta } from '../api.gen';
+import type { SqlResult, TopicMeta } from '../client';
 import { Markdown } from '../markdown';
 import { ResourceAcls } from './acls';
 import { PlanDrawer } from './plan';

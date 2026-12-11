@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { get } from './api';
-import type { Series } from './api.gen';
+import type { Series } from './client';
 import { Load, num, time } from './ui';
 
 export type Point = { ts: number; v: number };

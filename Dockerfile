@@ -1,8 +1,10 @@
 FROM node:22-bookworm-slim AS web
 WORKDIR /web
 RUN corepack enable
-COPY web/package.json web/pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY web/codegen/package.json codegen/
+# The client is generated and committed; the build needs no codegen.
+RUN pnpm install --frozen-lockfile --filter ottla-web
 COPY web ./
 RUN pnpm build
 

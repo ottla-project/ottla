@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { get, post, put } from '../api';
-import type { Applied, ConfigCheck, ConfigFile, Settings as Data, Uploaded } from '../api.gen';
+import type { Applied, ConfigCheck, ConfigFile, Settings as Data, Uploaded } from '../client';
 import { CodeInput } from '../code';
 import { Confirm, Drawer, Field, Load, Mark, Notice, Page, useReload, useTask } from '../ui';
 

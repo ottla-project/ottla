@@ -2,7 +2,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type ConnectorDetail, type ConnectorRow, del, enc, get, post, put } from '../api';
 import { CodeInput, jsonProblem } from '../code';
-import type { ConfigProblem, ConnectorOffsets, ConnectorPlugin, PluginSetting } from '../api.gen';
+import type { ConfigProblem, ConnectorOffsets, ConnectorPlugin, PluginSetting } from '../client';
 import { Confirm, Drawer, Empty, Found, Field, Load, Mark, Notice, num, Page, saveCsv, Stat, type Status, Tabs, useReload, useTask } from '../ui';
 
 const STATE: Record<string, Status> = { RUNNING: 'success', PAUSED: 'neutral', STOPPED: 'neutral', FAILED: 'danger', UNASSIGNED: 'warning', RESTARTING: 'running' };

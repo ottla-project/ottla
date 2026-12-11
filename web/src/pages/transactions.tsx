@@ -1,7 +1,7 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { enc, get } from '../api';
-import type { Transaction, TransactionDetail } from '../api.gen';
+import type { Transaction, TransactionDetail } from '../client';
 import { Empty, Load, Mark, num, Page, Stat, type Status, time } from '../ui';
 
 const STATE: Record<string, Status> = {

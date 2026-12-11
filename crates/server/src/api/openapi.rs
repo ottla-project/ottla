@@ -1,7 +1,7 @@
 //! The API described as OpenAPI 3.1, from the same types the handlers use.
 //!
 //! `OPS` lists every route; a test holds it against the router. `ottla openapi` prints the
-//! document, and `web/src/api.gen.ts` is generated from it (`pnpm gen:api`).
+//! document, and the web client in `web/src/client` is generated from it (`pnpm gen:api`, Hey API).
 
 use std::collections::{BTreeMap, HashMap};
 

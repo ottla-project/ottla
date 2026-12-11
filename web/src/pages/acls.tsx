@@ -1,7 +1,7 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
 import { type Acl, del, enc, get, post, put, type ScramUser } from '../api';
-import type { AclPlan } from '../api.gen';
+import type { AclPlan } from '../client';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, Page, saveCsv, Tabs, useReload, useSearch, useTask } from '../ui';
 
 const RESOURCES = ['TOPIC', 'GROUP', 'CLUSTER', 'TRANSACTIONAL_ID', 'DELEGATION_TOKEN', 'USER'];

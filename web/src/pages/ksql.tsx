@@ -2,7 +2,7 @@ import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { enc, get, post } from '../api';
 import { Code, CodeInput } from '../code';
-import type { KsqlObjects, KsqlResult as Result } from '../api.gen';
+import type { KsqlObjects, KsqlResult as Result } from '../client';
 import { Confirm, Empty, Load, Mark, Notice, num, Page, Tabs, useReload, useTask } from '../ui';
 
 

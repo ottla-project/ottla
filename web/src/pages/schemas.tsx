@@ -3,7 +3,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js';
 import { del, enc, get, type Page as Paged, post, put, type SchemaDetail, type SchemaVersion } from '../api';
 import { Code, CodeInput, jsonProblem } from '../code';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, useReload, useTask, useVerdict } from '../ui';
-import type { Verdict } from '../api.gen';
+import type { Verdict } from '../client';
 
 const LEVELS = ['BACKWARD', 'BACKWARD_TRANSITIVE', 'FORWARD', 'FORWARD_TRANSITIVE', 'FULL', 'FULL_TRANSITIVE', 'NONE'];
 const TYPES = ['AVRO', 'JSON', 'PROTOBUF'];

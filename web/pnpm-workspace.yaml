@@ -1,0 +1,3 @@
+# codegen has a package of its own: Hey API drives the TypeScript compiler API, which TypeScript 7 no longer has.
+packages:
+  - codegen

@@ -1,7 +1,7 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, For, Show } from 'solid-js';
 import { enc, get } from '../api';
-import type { AlertRule, AuditEntry, Health as Report } from '../api.gen';
+import type { AlertRule, AuditEntry, Health as Report } from '../client';
 import { Empty, Load, Mark, num, Page, saveCsv, Stat, type Status, time, useReload, useSearch } from '../ui';
 
 const SEVERITY: Record<string, Status> = { critical: 'danger', warning: 'warning', info: 'neutral' };

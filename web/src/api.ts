@@ -1,15 +1,26 @@
 import { BASE, strip } from './base';
-// Wire types come from the server's OpenAPI document; regenerate with `pnpm gen:api`.
+import { client } from './client/client.gen';
+// The client and wire types come from the server's OpenAPI document; regenerate with `pnpm gen:api`.
+export * from './client';
 export type {
   Acl, Broker, ClusterRef, ConfigEntry, ConnectorDetail, ConnectorRow, ConnectorTask, Group, GroupDetail, GroupLag, GroupMember, GroupOffset, LogDir, Me, MemberTasks, Message,
   ActiveProducer, BrokerLoad, Feature, PlannedMove, Quorum, QuorumMember, TopicConnector,
   MessageHit, Overview, Partition, Quota, Reassignment, SchemaDetail, SchemaVersion, ScramUser, Subtopology, Topic, TopicGroup, TopicSummary, Topology,
-} from './api.gen';
-export type { BrokerSummary as BrokerMetrics } from './api.gen';
+} from './client';
+export type { BrokerSummary as BrokerMetrics } from './client';
 
 /** The `done` event of a message stream. */
 export type MessagesDone = { cursor: Record<string, number>; more: boolean; partial: boolean; scanned: number };
 export type Page<T> = { total: number; items: T[] };
+
+client.interceptors.response.use((res) => {
+  if (res.status !== 401 || strip(location.pathname) === '/login') return res;
+  // Session missing or expired: sign in, then come back here.
+  location.assign(BASE + '/login?next=' + enc(strip(location.pathname) + location.search));
+  return new Promise<Response>(() => {});
+});
+// What the server answers on failure is `{ error }`.
+client.interceptors.error.use((e, res) => (e instanceof Error ? e : new Error((e as { error?: string } | undefined)?.error || res?.statusText || String(e))));
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(BASE + '/api' + path, init);

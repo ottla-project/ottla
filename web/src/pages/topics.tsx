@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import type { CatalogEntry } from '../api.gen';
+import type { CatalogEntry } from '../client';
 import { type ConfigEntry, del, enc, get, type Page as Paged, post, type Topic, type TopicSummary } from '../api';
 import { BY_OFFSET } from './topic';
 import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, saveCsv, unitHint, useReload, useSearch, useTask } from '../ui';

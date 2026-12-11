@@ -115,7 +115,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cd web
 pnpm dev          # frontend with hot reload
-pnpm gen:api      # regenerate src/api.gen.ts after changing the API
+pnpm gen:api      # regenerate the API client in src/client after changing the API
 pnpm e2e          # browser tests; needs a broker at $E2E_BOOTSTRAP (default localhost:9092)
 ```
 
