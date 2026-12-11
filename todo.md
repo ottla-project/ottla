@@ -140,7 +140,6 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(Keycloak 26.4의 password grant 토큰으로 확인: 수락, 없음·변조 401)
 - [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
 - [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
-- [x] 변경 승인 흐름: 요청 → 승인 → 적용 (Kpow staged mutations, Klaw, Lenses) — 권한이 없어 거부된 변경(403)을 화면에서 요청 → Change requests에서 다른 사람이 승인하면 승인자 권한으로 그 API 호출을 재실행. 본인 요청은 승인 불가. 메모리에만 보관(재시작 시 사라짐), 알림 없음
 - [x] 기한 있는 임시 권한 (Kpow) — `[[roles]] expires = "…Z"`
 - [x] 감사 로그 조회 화면: 지금은 콘솔·토픽으로만 남김 (Kpow, Conduktor) — Audit log: 메모리의 최근 5,000건, 검색·거부만 보기·CSV. 재시작하면 비워짐
 - [x] GCP·Azure IAM 전용 설정 (Kafbat) — `sasl = { mechanism = "gcp-iam" }`(메타데이터 서버 또는 서비스 계정 키), `"azure-iam"`(앱 등록·워크로드 ID·관리 ID). 토큰은 만료 직전까지 재사용. 각 토큰 엔드포인트를 흉내 낸 서버로 요청 모양·서명을 확인, 실제 GCP·Azure 브로커로는 미확인
@@ -281,3 +280,4 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
   - TUI(`ottla tui`): 웹 UI·CLI와 겹침
   - PushGateway·remote write(`[metrics]`): Prometheus가 `/metrics`를 수집하면 됨
   - UI 안의 AI 도우미(`[assistant]`): MCP 서버에 사용자의 Claude를 붙이면 같은 일. 실제 API로는 미확인이었음
+  - 변경 승인 흐름(Change requests): 메모리에만 보관·알림 없음, 승인자 권한으로 API를 재실행하는 구조가 민감

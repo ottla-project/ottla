@@ -24,6 +24,6 @@ The first release.
   transactions, client metrics, health checks, Cruise Control
 - Integrations: Kafka Connect, ksqlDB, OpenDataDiscovery, Prometheus, alert webhooks
 - Access: password, LDAP/AD, OIDC (Cognito, Google, GitHub), SAML, proxy headers; roles; API tokens;
-  change approvals; audit log; data masking; read-only clusters
+  audit log; data masking; read-only clusters
 - Connections: PLAINTEXT, TLS, mTLS, SASL PLAIN, SCRAM, OAUTHBEARER, AWS MSK IAM, GCP and Azure IAM
-- A remote MCP server with OAuth, a command-line client, `ottla apply`, and a terminal UI
+- A remote MCP server with OAuth, a command-line client and `ottla apply`

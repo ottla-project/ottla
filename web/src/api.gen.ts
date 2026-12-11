@@ -33,8 +33,6 @@ export type BrokerSummary = { broker: number; error: string | null; series: numb
 
 export type CatalogEntry = { topics: string; owner: string | null; description: string | null; labels: string[] };
 
-export type ChangeRequest = { id: number; ts: number; user: string; cluster: string; method: string; path: string; body: unknown; reason: string; status: Status; decidedBy: string | null; note: string | null };
-
 export type ClusterCheck = { name: string; error: string | null };
 
 export type ClusterRef = { name: string; bootstrap: string; schemaRegistry: boolean; connect: boolean; ksql: boolean; cruiseControl: boolean; messageIndex: boolean; readOnly: boolean };
@@ -81,8 +79,6 @@ export type ConnectorWorker = { state: string; worker_id: string; trace?: string
 export type Copied = { copied: number; scanned: number; more: boolean; partial: boolean };
 
 export type CopyRequest = { targetCluster?: string | null; targetTopic: string; partitions?: number[]; offset?: number | null; timestamp?: number | null; toOffset?: number | null; toTimestamp?: number | null; filter?: string | null; limit?: number | null; keepPartition?: boolean; keepTimestamp?: boolean };
-
-export type Decision = { note?: string | null };
 
 export type EndpointSettings = { url: string; username: string | null };
 
@@ -153,8 +149,6 @@ export type MessageHit = { topic: string; partition: number; offset: number; tim
 export type Move = { topic: string; partition: number; replicas: number[] };
 
 export type NewConnector = { name: string; config: unknown };
-
-export type NewRequest = { method: string; path: string; body?: unknown; reason?: string };
 
 export type NewSchema = { schemaType?: string; schema: string; references?: Reference[] };
 
@@ -248,8 +242,6 @@ export type SqlBody = { sql: string };
 export type SqlResult = { columns: string[]; rows: unknown[][]; cut: boolean; loaded: number; more: boolean };
 
 export type StatsSettings = { intervalSecs: number };
-
-export type Status = "pending" | "applied" | "rejected" | "withdrawn" | "applying" | "failed";
 
 export type Subtopology = { id: string; sourceTopics: string[]; repartitionSourceTopics: string[]; repartitionSinkTopics: string[]; changelogTopics: string[] };
 

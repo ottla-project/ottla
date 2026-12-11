@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn changes_are_taken_from_this_site_only() {
-        let post = |h: &[(&'static str, &'static str)]| ask(Method::POST, "/api/requests/1/approve", h, false);
+        let post = |h: &[(&'static str, &'static str)]| ask(Method::POST, "/api/clusters/c/topics", h, false);
         assert!(post(&[("host", "ottla.corp")]), "a script sends neither header");
         assert!(post(&[("host", "ottla.corp"), ("origin", "https://ottla.corp")]));
         assert!(post(&[("host", "backend:8080"), ("x-forwarded-host", "ottla.corp"), ("origin", "https://ottla.corp")]));

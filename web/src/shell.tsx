@@ -2,8 +2,8 @@ import { useLocation, useNavigate } from '@solidjs/router';
 import { BASE } from './base';
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { type ClusterRef, denied, enc, get, type Me, post, setDenied } from './api';
-import { Drawer, Field, Link, Mark, Notice, refreshEvery, setRefreshEvery, useTask } from './ui';
+import { type ClusterRef, enc, get, type Me, post } from './api';
+import { Drawer, Link, Mark, refreshEvery, setRefreshEvery } from './ui';
 import { nextTheme, theme } from './theme';
 import { toggleZone, zone } from './zone';
 /** `needs` names the integration a cluster must have configured for the entry to show. */
@@ -37,20 +37,6 @@ export function Shell(props: { children?: JSX.Element }) {
   const known = () => clusters().some((x) => x.name === cluster());
   const me = createMemo(() => get<Me>('/auth/me'));
   const [help, setHelp] = createSignal(false);
-  // A refused change can be handed to someone who may make it.
-  const [asking, setAsking] = createSignal(false);
-  const [asked, setAsked] = createSignal(false);
-  const ask = useTask();
-  const request = (e: SubmitEvent) => {
-    e.preventDefault();
-    const reason = String(new FormData(e.currentTarget as HTMLFormElement).get('reason') ?? '');
-    ask.run(async () => {
-      await post('/requests', { ...denied()!, reason });
-      setDenied(undefined);
-      setAsking(false);
-      setAsked(true);
-    });
-  };
   let going = false;
   // Keys typed into a field belong to the field.
   window.addEventListener('keydown', (e) => {
@@ -73,7 +59,7 @@ export function Shell(props: { children?: JSX.Element }) {
   };
 
   const links = () => (
-    <Show when={cluster()} fallback={<><Link href="/" end>All clusters</Link><Link href="/alerts">Alerts</Link><Link href="/audit">Audit log</Link><Link href="/requests">Change requests</Link><Link href="/settings">Settings</Link></>}>
+    <Show when={cluster()} fallback={<><Link href="/" end>All clusters</Link><Link href="/alerts">Alerts</Link><Link href="/audit">Audit log</Link><Link href="/settings">Settings</Link></>}>
       {(c) => (
         <>
           <Errored fallback={() => null}>
@@ -145,32 +131,8 @@ export function Shell(props: { children?: JSX.Element }) {
         </nav>
       </dialog>
       <main class="work">
-        <Show when={denied()}>
-          {(d) => (
-            <div class="notice warning row" role="status">
-              <span>You may not make this change yourself: <span class="mono">{d().method} {d().path}</span></span>
-              <span class="grow" />
-              <button onClick={() => (setAsked(false), setAsking(true))}>Ask for approval</button>
-              <button onClick={() => setDenied(undefined)}>Dismiss</button>
-            </div>
-          )}
-        </Show>
-        <Show when={asked()}><div class="notice row" role="status"><span>Requested. It waits under <a href="/requests">Change requests</a>.</span><span class="grow" /><button onClick={() => setAsked(false)}>Dismiss</button></div></Show>
         {props.children}
       </main>
-      <Show when={asking() && denied()}>
-        {(d) => (
-          <Drawer title="Ask for approval" onClose={() => setAsking(false)}>
-            <form class="form" onSubmit={request}>
-              <div class="mono">{d().method} {d().path}</div>
-              <Show when={d().body != null}><pre>{JSON.stringify(d().body, null, 2)}</pre></Show>
-              <Field label="Reason" hint="Shown to whoever decides"><input type="text" name="reason" required autofocus /></Field>
-              <Notice error={ask.error()} />
-              <div class="row"><button type="submit" class="primary" disabled={ask.busy()}>Send request</button></div>
-            </form>
-          </Drawer>
-        )}
-      </Show>
       <Show when={help()}>
         <Drawer title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <table>

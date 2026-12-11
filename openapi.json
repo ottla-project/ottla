@@ -424,201 +424,6 @@
         }
       }
     },
-    "/requests": {
-      "get": {
-        "tags": [
-          "Requests"
-        ],
-        "summary": "Change requests the caller made or may decide, newest first",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ChangeRequest"
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Requests"
-        ],
-        "summary": "Ask for a change the caller may not make",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChangeRequest"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/requests/{id}/approve": {
-      "post": {
-        "tags": [
-          "Requests"
-        ],
-        "summary": "Make the requested call as the approver",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChangeRequest"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/requests/{id}/reject": {
-      "post": {
-        "tags": [
-          "Requests"
-        ],
-        "summary": "Turn a request down, or withdraw one's own",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChangeRequest"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Decision"
-              }
-            }
-          }
-        }
-      }
-    },
     "/settings/files": {
       "post": {
         "tags": [
@@ -8611,67 +8416,6 @@
           "labels"
         ]
       },
-      "ChangeRequest": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "uint64",
-            "minimum": 0
-          },
-          "ts": {
-            "type": "integer",
-            "format": "uint64",
-            "minimum": 0,
-            "description": "Epoch seconds."
-          },
-          "user": {
-            "type": "string"
-          },
-          "cluster": {
-            "type": "string"
-          },
-          "method": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string",
-            "description": "The API path, without `/api`."
-          },
-          "body": true,
-          "reason": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/Status"
-          },
-          "decidedBy": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "ts",
-          "user",
-          "cluster",
-          "method",
-          "path",
-          "body",
-          "reason",
-          "status",
-          "decidedBy",
-          "note"
-        ]
-      },
       "ClusterCheck": {
         "type": "object",
         "properties": {
@@ -9354,18 +9098,6 @@
         "required": [
           "targetTopic"
         ]
-      },
-      "Decision": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why, for the requester."
-          }
-        }
       },
       "EndpointSettings": {
         "type": "object",
@@ -10332,28 +10064,6 @@
         "required": [
           "name",
           "config"
-        ]
-      },
-      "NewRequest": {
-        "type": "object",
-        "properties": {
-          "method": {
-            "type": "string",
-            "description": "POST, PUT, PATCH or DELETE."
-          },
-          "path": {
-            "type": "string",
-            "description": "A path under `/clusters/`, with its query string."
-          },
-          "body": true,
-          "reason": {
-            "type": "string",
-            "default": ""
-          }
-        },
-        "required": [
-          "method",
-          "path"
         ]
       },
       "NewSchema": {
@@ -11900,29 +11610,6 @@
         },
         "required": [
           "intervalSecs"
-        ]
-      },
-      "Status": {
-        "oneOf": [
-          {
-            "type": "string",
-            "enum": [
-              "pending",
-              "applied",
-              "rejected",
-              "withdrawn"
-            ]
-          },
-          {
-            "type": "string",
-            "const": "applying",
-            "description": "Being replayed right now."
-          },
-          {
-            "type": "string",
-            "const": "failed",
-            "description": "Approved, but the call failed; `note` says why."
-          }
         ]
       },
       "Subtopology": {

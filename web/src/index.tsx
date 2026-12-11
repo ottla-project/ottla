@@ -15,7 +15,6 @@ import { Search } from './pages/search';
 import { Settings } from './pages/settings';
 import { Login } from './pages/login';
 import { Alerts, Audit, Health } from './pages/ops';
-import { Requests } from './pages/requests';
 import { Overview } from './pages/overview';
 import { Quotas } from './pages/quotas';
 import { Planned } from './pages/planned';
@@ -45,7 +44,6 @@ const Router = createRouter({
     { path: '/settings', component: Settings },
     { path: '/alerts', component: Alerts },
     { path: '/audit', component: Audit },
-    { path: '/requests', component: Requests },
     { path: '/c/:c/health', component: Health },
     { path: '/c/:c/schemas', component: Schemas },
     { path: '/c/:c/schemas/:subject', component: Schema },
