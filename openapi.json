@@ -21,6 +21,7 @@
   "paths": {
     "/auth/login": {
       "post": {
+        "operationId": "login",
         "tags": [
           "Auth"
         ],
@@ -70,6 +71,7 @@
     },
     "/auth/logout": {
       "post": {
+        "operationId": "logout",
         "tags": [
           "Auth"
         ],
@@ -102,6 +104,7 @@
     },
     "/auth/me": {
       "get": {
+        "operationId": "getMe",
         "tags": [
           "Auth"
         ],
@@ -141,6 +144,7 @@
     },
     "/auth/oidc/login": {
       "get": {
+        "operationId": "oidcLogin",
         "tags": [
           "Auth"
         ],
@@ -173,6 +177,7 @@
     },
     "/auth/oidc/callback": {
       "get": {
+        "operationId": "oidcCallback",
         "tags": [
           "Auth"
         ],
@@ -205,6 +210,7 @@
     },
     "/settings": {
       "get": {
+        "operationId": "getSettings",
         "tags": [
           "Settings"
         ],
@@ -244,6 +250,7 @@
     },
     "/settings/config": {
       "get": {
+        "operationId": "getConfigFile",
         "tags": [
           "Settings"
         ],
@@ -281,6 +288,7 @@
         }
       },
       "put": {
+        "operationId": "putConfigFile",
         "tags": [
           "Settings"
         ],
@@ -330,6 +338,7 @@
     },
     "/settings/files": {
       "post": {
+        "operationId": "uploadFile",
         "tags": [
           "Settings"
         ],
@@ -379,6 +388,7 @@
     },
     "/settings/config/check": {
       "post": {
+        "operationId": "checkConfig",
         "tags": [
           "Settings"
         ],
@@ -428,6 +438,7 @@
     },
     "/clusters": {
       "get": {
+        "operationId": "listClusters",
         "tags": [
           "Clusters"
         ],
@@ -470,6 +481,7 @@
     },
     "/clusters/{c}": {
       "get": {
+        "operationId": "getOverview",
         "tags": [
           "Clusters"
         ],
@@ -518,6 +530,7 @@
     },
     "/clusters/{c}/history": {
       "get": {
+        "operationId": "getClusterHistory",
         "tags": [
           "Clusters"
         ],
@@ -566,6 +579,7 @@
     },
     "/clusters/{c}/broker-metrics": {
       "get": {
+        "operationId": "getBrokerMetrics",
         "tags": [
           "Brokers"
         ],
@@ -617,6 +631,7 @@
     },
     "/clusters/{c}/search": {
       "get": {
+        "operationId": "search",
         "tags": [
           "Clusters"
         ],
@@ -674,6 +689,7 @@
     },
     "/clusters/{c}/search/messages": {
       "get": {
+        "operationId": "searchMessages",
         "tags": [
           "Messages"
         ],
@@ -734,6 +750,7 @@
     },
     "/clusters/{c}/topics": {
       "get": {
+        "operationId": "listTopics",
         "tags": [
           "Topics"
         ],
@@ -834,6 +851,7 @@
         }
       },
       "post": {
+        "operationId": "createTopic",
         "tags": [
           "Topics"
         ],
@@ -885,6 +903,7 @@
     },
     "/clusters/{c}/topics/{name}": {
       "get": {
+        "operationId": "getTopic",
         "tags": [
           "Topics"
         ],
@@ -939,6 +958,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteTopic",
         "tags": [
           "Topics"
         ],
@@ -988,6 +1008,7 @@
     },
     "/clusters/{c}/topics/{name}/partitions": {
       "post": {
+        "operationId": "addPartitions",
         "tags": [
           "Topics"
         ],
@@ -1047,6 +1068,7 @@
     },
     "/clusters/{c}/topics/{name}/partitions/{partition}/elect": {
       "post": {
+        "operationId": "electLeader",
         "tags": [
           "Topics"
         ],
@@ -1104,6 +1126,7 @@
     },
     "/clusters/{c}/topics/{name}/config": {
       "get": {
+        "operationId": "getTopicConfig",
         "tags": [
           "Topics"
         ],
@@ -1161,6 +1184,7 @@
         }
       },
       "patch": {
+        "operationId": "patchTopicConfig",
         "tags": [
           "Topics"
         ],
@@ -1226,6 +1250,7 @@
     },
     "/clusters/{c}/topics/{name}/groups": {
       "get": {
+        "operationId": "getTopicGroups",
         "tags": [
           "Topics"
         ],
@@ -1285,6 +1310,7 @@
     },
     "/clusters/{c}/topics/{name}/analysis": {
       "get": {
+        "operationId": "analyzeTopic",
         "tags": [
           "Topics"
         ],
@@ -1354,6 +1380,7 @@
     },
     "/clusters/{c}/topics/{name}/messages": {
       "get": {
+        "operationId": "streamMessages",
         "tags": [
           "Messages"
         ],
@@ -1760,6 +1787,7 @@
         }
       },
       "post": {
+        "operationId": "produce",
         "tags": [
           "Messages"
         ],
@@ -1824,6 +1852,7 @@
         }
       },
       "delete": {
+        "operationId": "purgeMessages",
         "tags": [
           "Messages"
         ],
@@ -1883,6 +1912,7 @@
     },
     "/clusters/{c}/messages": {
       "get": {
+        "operationId": "streamMultiMessages",
         "tags": [
           "Messages"
         ],
@@ -2292,6 +2322,7 @@
     },
     "/clusters/{c}/topics/{name}/copy": {
       "post": {
+        "operationId": "copyMessages",
         "tags": [
           "Messages"
         ],
@@ -2358,6 +2389,7 @@
     },
     "/filter/check": {
       "post": {
+        "operationId": "checkFilter",
         "tags": [
           "Messages"
         ],
@@ -2407,6 +2439,7 @@
     },
     "/clusters/{c}/topics/{name}/messages/export": {
       "get": {
+        "operationId": "exportMessages",
         "tags": [
           "Messages"
         ],
@@ -2815,6 +2848,7 @@
     },
     "/clusters/{c}/topics/{name}/messages/{partition}/{offset}": {
       "get": {
+        "operationId": "getMessage",
         "tags": [
           "Messages"
         ],
@@ -3112,6 +3146,7 @@
     },
     "/clusters/{c}/groups": {
       "get": {
+        "operationId": "listGroups",
         "tags": [
           "Groups"
         ],
@@ -3163,6 +3198,7 @@
     },
     "/clusters/{c}/topics/{name}/history": {
       "get": {
+        "operationId": "getTopicHistory",
         "tags": [
           "Topics"
         ],
@@ -3219,6 +3255,7 @@
     },
     "/clusters/{c}/groups/{id}/history": {
       "get": {
+        "operationId": "getGroupHistory",
         "tags": [
           "Groups"
         ],
@@ -3275,6 +3312,7 @@
     },
     "/clusters/{c}/group-lags": {
       "get": {
+        "operationId": "getGroupLags",
         "tags": [
           "Groups"
         ],
@@ -3326,6 +3364,7 @@
     },
     "/clusters/{c}/groups/{id}": {
       "get": {
+        "operationId": "getGroup",
         "tags": [
           "Groups"
         ],
@@ -3380,6 +3419,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteGroup",
         "tags": [
           "Groups"
         ],
@@ -3429,6 +3469,7 @@
     },
     "/clusters/{c}/groups/{id}/offsets": {
       "post": {
+        "operationId": "resetOffsets",
         "tags": [
           "Groups"
         ],
@@ -3500,6 +3541,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteOffsets",
         "tags": [
           "Groups"
         ],
@@ -3557,6 +3599,7 @@
     },
     "/clusters/{c}/cruise-control/state": {
       "get": {
+        "operationId": "getCruiseState",
         "tags": [
           "Clusters"
         ],
@@ -3603,6 +3646,7 @@
     },
     "/clusters/{c}/cruise-control/tasks": {
       "get": {
+        "operationId": "getCruiseTasks",
         "tags": [
           "Clusters"
         ],
@@ -3649,6 +3693,7 @@
     },
     "/clusters/{c}/cruise-control/rebalance": {
       "post": {
+        "operationId": "rebalance",
         "tags": [
           "Clusters"
         ],
@@ -3705,6 +3750,7 @@
     },
     "/clusters/{c}/cruise-control/stop": {
       "post": {
+        "operationId": "stopCruise",
         "tags": [
           "Clusters"
         ],
@@ -3751,6 +3797,7 @@
     },
     "/clusters/{c}/client-metrics": {
       "get": {
+        "operationId": "listClientMetrics",
         "tags": [
           "Clusters"
         ],
@@ -3802,6 +3849,7 @@
     },
     "/clusters/{c}/client-metrics/{name}/config": {
       "get": {
+        "operationId": "getClientMetricsConfig",
         "tags": [
           "Clusters"
         ],
@@ -3859,6 +3907,7 @@
         }
       },
       "patch": {
+        "operationId": "patchClientMetricsConfig",
         "tags": [
           "Clusters"
         ],
@@ -3924,6 +3973,7 @@
     },
     "/clusters/{c}/groups/{id}/config": {
       "get": {
+        "operationId": "getGroupConfig",
         "tags": [
           "Groups"
         ],
@@ -3981,6 +4031,7 @@
         }
       },
       "patch": {
+        "operationId": "patchGroupConfig",
         "tags": [
           "Groups"
         ],
@@ -4046,6 +4097,7 @@
     },
     "/clusters/{c}/brokers/{id}/config": {
       "get": {
+        "operationId": "getBrokerConfig",
         "tags": [
           "Brokers"
         ],
@@ -4103,6 +4155,7 @@
         }
       },
       "patch": {
+        "operationId": "patchBrokerConfig",
         "tags": [
           "Brokers"
         ],
@@ -4168,6 +4221,7 @@
     },
     "/clusters/{c}/log-dirs": {
       "get": {
+        "operationId": "listLogDirs",
         "tags": [
           "Brokers"
         ],
@@ -4217,6 +4271,7 @@
         }
       },
       "post": {
+        "operationId": "moveReplica",
         "tags": [
           "Brokers"
         ],
@@ -4268,6 +4323,7 @@
     },
     "/clusters/{c}/reassignments": {
       "get": {
+        "operationId": "listReassignments",
         "tags": [
           "Brokers"
         ],
@@ -4317,6 +4373,7 @@
         }
       },
       "post": {
+        "operationId": "reassign",
         "tags": [
           "Brokers"
         ],
@@ -4366,6 +4423,7 @@
         }
       },
       "put": {
+        "operationId": "reassignMany",
         "tags": [
           "Brokers"
         ],
@@ -4420,6 +4478,7 @@
     },
     "/clusters/{c}/reassignment-plan": {
       "post": {
+        "operationId": "planReassignment",
         "tags": [
           "Brokers"
         ],
@@ -4481,6 +4540,7 @@
     },
     "/clusters/{c}/broker-load": {
       "get": {
+        "operationId": "getBrokerLoad",
         "tags": [
           "Brokers"
         ],
@@ -4532,6 +4592,7 @@
     },
     "/clusters/{c}/quorum": {
       "get": {
+        "operationId": "getQuorum",
         "tags": [
           "Brokers"
         ],
@@ -4580,6 +4641,7 @@
     },
     "/clusters/{c}/features": {
       "get": {
+        "operationId": "listFeatures",
         "tags": [
           "Brokers"
         ],
@@ -4631,6 +4693,7 @@
     },
     "/clusters/{c}/topic-sizes": {
       "get": {
+        "operationId": "getTopicSizes",
         "tags": [
           "Topics"
         ],
@@ -4683,6 +4746,7 @@
     },
     "/clusters/{c}/topics/{name}/producers": {
       "get": {
+        "operationId": "getTopicProducers",
         "tags": [
           "Topics"
         ],
@@ -4742,6 +4806,7 @@
     },
     "/clusters/{c}/topics/{name}/connectors": {
       "get": {
+        "operationId": "getTopicConnectors",
         "tags": [
           "Topics"
         ],
@@ -4801,6 +4866,7 @@
     },
     "/clusters/{c}/topics/{name}/recreate": {
       "post": {
+        "operationId": "recreateTopic",
         "tags": [
           "Topics"
         ],
@@ -4850,6 +4916,7 @@
     },
     "/clusters/{c}/acls": {
       "get": {
+        "operationId": "listAcls",
         "tags": [
           "Security"
         ],
@@ -4899,6 +4966,7 @@
         }
       },
       "post": {
+        "operationId": "createAcl",
         "tags": [
           "Security"
         ],
@@ -4948,6 +5016,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteAcl",
         "tags": [
           "Security"
         ],
@@ -4999,6 +5068,7 @@
     },
     "/clusters/{c}/scram": {
       "get": {
+        "operationId": "listScramUsers",
         "tags": [
           "Security"
         ],
@@ -5050,6 +5120,7 @@
     },
     "/clusters/{c}/scram/{user}": {
       "put": {
+        "operationId": "putScramUser",
         "tags": [
           "Security"
         ],
@@ -5107,6 +5178,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteScramUser",
         "tags": [
           "Security"
         ],
@@ -5164,6 +5236,7 @@
     },
     "/clusters/{c}/quotas": {
       "get": {
+        "operationId": "listQuotas",
         "tags": [
           "Security"
         ],
@@ -5213,6 +5286,7 @@
         }
       },
       "post": {
+        "operationId": "setQuota",
         "tags": [
           "Security"
         ],
@@ -5264,6 +5338,7 @@
     },
     "/clusters/{c}/transactions": {
       "get": {
+        "operationId": "listTransactions",
         "tags": [
           "Transactions"
         ],
@@ -5315,6 +5390,7 @@
     },
     "/clusters/{c}/transactions/{id}": {
       "get": {
+        "operationId": "getTransaction",
         "tags": [
           "Transactions"
         ],
@@ -5371,6 +5447,7 @@
     },
     "/clusters/{c}/schemas": {
       "get": {
+        "operationId": "listSchemas",
         "tags": [
           "Schemas"
         ],
@@ -5473,6 +5550,7 @@
     },
     "/audit": {
       "get": {
+        "operationId": "listAudit",
         "tags": [
           "Server"
         ],
@@ -5550,6 +5628,7 @@
     },
     "/alerts": {
       "get": {
+        "operationId": "listAlerts",
         "tags": [
           "Server"
         ],
@@ -5592,6 +5671,7 @@
     },
     "/clusters/{c}/health": {
       "get": {
+        "operationId": "getHealth",
         "tags": [
           "Clusters"
         ],
@@ -5640,6 +5720,7 @@
     },
     "/clusters/{c}/graphs": {
       "get": {
+        "operationId": "getGraphs",
         "tags": [
           "Clusters"
         ],
@@ -5705,6 +5786,7 @@
     },
     "/clusters/{c}/catalog": {
       "get": {
+        "operationId": "getCatalog",
         "tags": [
           "Topics"
         ],
@@ -5756,6 +5838,7 @@
     },
     "/clusters/{c}/topics/{name}/meta": {
       "get": {
+        "operationId": "getTopicMeta",
         "tags": [
           "Topics"
         ],
@@ -5812,6 +5895,7 @@
     },
     "/clusters/{c}/topics/{name}/sql": {
       "post": {
+        "operationId": "queryTopic",
         "tags": [
           "Messages"
         ],
@@ -6230,6 +6314,7 @@
     },
     "/clusters/{c}/schema-contexts": {
       "get": {
+        "operationId": "listSchemaContexts",
         "tags": [
           "Schemas"
         ],
@@ -6281,6 +6366,7 @@
     },
     "/clusters/{c}/acl-sync": {
       "post": {
+        "operationId": "syncAcls",
         "tags": [
           "Security"
         ],
@@ -6339,6 +6425,7 @@
     },
     "/clusters/{c}/ksql/objects": {
       "get": {
+        "operationId": "getKsqlObjects",
         "tags": [
           "ksqlDB"
         ],
@@ -6387,6 +6474,7 @@
     },
     "/clusters/{c}/connect/{connect}/plugins/{class}/config": {
       "get": {
+        "operationId": "getPluginConfig",
         "tags": [
           "Connect"
         ],
@@ -6454,6 +6542,7 @@
     },
     "/clusters/{c}/connect/{connect}/connectors/{name}/offsets": {
       "get": {
+        "operationId": "getConnectorOffsets",
         "tags": [
           "Connect"
         ],
@@ -6516,6 +6605,7 @@
         }
       },
       "delete": {
+        "operationId": "resetConnectorOffsets",
         "tags": [
           "Connect"
         ],
@@ -6573,6 +6663,7 @@
     },
     "/clusters/{c}/schemas/{subject}": {
       "get": {
+        "operationId": "getSubject",
         "tags": [
           "Schemas"
         ],
@@ -6627,6 +6718,7 @@
         }
       },
       "post": {
+        "operationId": "registerSchema",
         "tags": [
           "Schemas"
         ],
@@ -6691,6 +6783,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteSubject",
         "tags": [
           "Schemas"
         ],
@@ -6750,6 +6843,7 @@
     },
     "/clusters/{c}/schemas/{subject}/check": {
       "post": {
+        "operationId": "checkSchema",
         "tags": [
           "Schemas"
         ],
@@ -6816,6 +6910,7 @@
     },
     "/clusters/{c}/schemas/{subject}/compatibility": {
       "put": {
+        "operationId": "setSubjectCompatibility",
         "tags": [
           "Schemas"
         ],
@@ -6875,6 +6970,7 @@
     },
     "/clusters/{c}/schemas/{subject}/versions/{version}": {
       "delete": {
+        "operationId": "deleteSchemaVersion",
         "tags": [
           "Schemas"
         ],
@@ -6932,6 +7028,7 @@
     },
     "/clusters/{c}/schema-compatibility": {
       "get": {
+        "operationId": "getDefaultCompatibility",
         "tags": [
           "Schemas"
         ],
@@ -6978,6 +7075,7 @@
         }
       },
       "put": {
+        "operationId": "setDefaultCompatibility",
         "tags": [
           "Schemas"
         ],
@@ -7029,6 +7127,7 @@
     },
     "/clusters/{c}/schema-parse": {
       "post": {
+        "operationId": "parseSchema",
         "tags": [
           "Schemas"
         ],
@@ -7087,6 +7186,7 @@
     },
     "/clusters/{c}/connect": {
       "get": {
+        "operationId": "listConnectors",
         "tags": [
           "Connect"
         ],
@@ -7135,6 +7235,7 @@
     },
     "/clusters/{c}/connect-clusters": {
       "get": {
+        "operationId": "listConnectClusters",
         "tags": [
           "Connect"
         ],
@@ -7186,6 +7287,7 @@
     },
     "/clusters/{c}/connect/{connect}/plugins": {
       "get": {
+        "operationId": "listPlugins",
         "tags": [
           "Connect"
         ],
@@ -7245,6 +7347,7 @@
     },
     "/clusters/{c}/connect/{connect}/validate": {
       "post": {
+        "operationId": "validateConnector",
         "tags": [
           "Connect"
         ],
@@ -7317,6 +7420,7 @@
     },
     "/clusters/{c}/connect/{connect}/connectors": {
       "post": {
+        "operationId": "createConnector",
         "tags": [
           "Connect"
         ],
@@ -7376,6 +7480,7 @@
     },
     "/clusters/{c}/connect/{connect}/connectors/{name}": {
       "get": {
+        "operationId": "getConnector",
         "tags": [
           "Connect"
         ],
@@ -7438,6 +7543,7 @@
         }
       },
       "delete": {
+        "operationId": "deleteConnector",
         "tags": [
           "Connect"
         ],
@@ -7495,6 +7601,7 @@
     },
     "/clusters/{c}/connect/{connect}/connectors/{name}/config": {
       "put": {
+        "operationId": "putConnectorConfig",
         "tags": [
           "Connect"
         ],
@@ -7565,6 +7672,7 @@
     },
     "/clusters/{c}/connect/{connect}/connectors/{name}/tasks/{task}/restart": {
       "post": {
+        "operationId": "restartTask",
         "tags": [
           "Connect"
         ],
@@ -7630,6 +7738,7 @@
     },
     "/clusters/{c}/connect/{connect}/connectors/{name}/{action}": {
       "post": {
+        "operationId": "connectorAction",
         "tags": [
           "Connect"
         ],
@@ -7695,6 +7804,7 @@
     },
     "/clusters/{c}/ksql": {
       "get": {
+        "operationId": "getKsqlInfo",
         "tags": [
           "ksqlDB"
         ],
@@ -7741,6 +7851,7 @@
         }
       },
       "post": {
+        "operationId": "runKsql",
         "tags": [
           "ksqlDB"
         ],
