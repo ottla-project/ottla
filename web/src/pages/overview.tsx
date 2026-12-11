@@ -1,14 +1,12 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, For, Show } from 'solid-js';
-import { enc, get, type Overview as Data } from '../api';
+import { enc, getClusterHistory, getOverview, type Overview as Data } from '../api';
 import { LineChart, rate } from '../chart';
 import { Load, Mark, num, Page, Stat } from '../ui';
 
-type Sample = { ts: number; endOffsets: number; lag: number };
-
 /** Sampled by the server; the produce rate is the growth of the end offsets between samples. */
 function Graphs(props: { c: string }) {
-  const h = createMemo(() => get<{ intervalSecs: number; samples: Sample[] }>(`/clusters/${enc(props.c)}/history`));
+  const h = createMemo(() => getClusterHistory({ path: { c: props.c } }));
   return (
     <Load>
       <Show when={h().intervalSecs}>
@@ -43,7 +41,7 @@ function BrokerTable(props: { c: string; o: Data }) {
 
 export function Overview() {
   const params = useParams();
-  const o = createMemo(() => get<Data>('/clusters/' + enc(params.c!)));
+  const o = createMemo(() => getOverview({ path: { c: params.c! } }));
   return (
     <Page crumbs={params.c} title="Overview">
       <Load>

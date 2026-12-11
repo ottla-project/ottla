@@ -1,8 +1,7 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { BASE } from '../base';
 import { createEffect, createMemo, createSignal, flush, For, onSettled, Show } from 'solid-js';
-import { type ActiveProducer, type ClusterRef, del, enc, get, type Message, type MessagesDone, post, type Topic as Data, type TopicConnector, type TopicGroup } from '../api';
-import type { SqlResult, TopicMeta } from '../client';
+import { addPartitions, analyzeTopic, getTopicConfig, patchTopicConfig, checkFilter, copyMessages, deleteTopic, enc, getMessage, getTopic, getTopicConnectors, getTopicGroups, getTopicHistory, getTopicMeta, getTopicProducers, listClusters, type GetMessageData, type Message, type MessagesDone, type Produced, produce, purgeMessages, queryTopic, recreateTopic, type Copied, type Serde, type Sizes, type SqlResult, type Topic as Data, type TopicAnalysis, type TopicMeta } from '../api';
 import { Markdown } from '../markdown';
 import { ResourceAcls } from './acls';
 import { PlanDrawer } from './plan';
@@ -14,7 +13,7 @@ import { absolute } from '../zone';
 /** Why a count from offsets can differ from the records a read returns. */
 export const BY_OFFSET = 'End offset minus start offset. Transaction markers and records removed by compaction still count, so reading the topic can return fewer.';
 
-function Partitions(props: { t: Data; path: string }) {
+function Partitions(props: { t: Data; c: string }) {
   const sum = (f: (x: Data['partitions'][number]) => number) => props.t.partitions.reduce((a, x) => a + f(x), 0);
   return (
     <>
@@ -24,7 +23,7 @@ function Partitions(props: { t: Data; path: string }) {
         <Stat label="Out of sync" value={num(sum((x) => x.replicas.length - x.isr.length))} />
         <Stat label="Messages (by offset)" title={BY_OFFSET} value={num(sum((x) => (x.endOffset ?? 0) - (x.startOffset ?? 0)))} />
       </div>
-      <SeriesChart path={props.path + '/history'} title="Messages in per second" unit="/s" rate />
+      <SeriesChart load={() => getTopicHistory({ path: { c: props.c, name: props.t.name } })} title="Messages in per second" unit="/s" rate />
       <table>
         <thead>
           <tr><th class="num">Partition</th><th class="num">Leader</th><th>Replicas</th><th>ISR</th><th class="num">Start offset</th><th class="num">End offset</th><th class="num" title={BY_OFFSET}>Messages</th></tr>
@@ -50,9 +49,9 @@ function Partitions(props: { t: Data; path: string }) {
 }
 
 /** The list carries previews; a cut record is fetched whole when its row opens. */
-function Detail(props: { c: string; topic: string; m: Message; serde: Record<string, string | boolean | undefined>; onAgain: (m: Message) => void }) {
+function Detail(props: { c: string; topic: string; m: Message; serde: GetMessageData['query']; onAgain: (m: Message) => void }) {
   const full = createMemo(() =>
-    props.m.truncated ? get<Message>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/messages/${props.m.partition}/${props.m.offset}`, props.serde) : props.m,
+    props.m.truncated ? getMessage({ path: { c: props.c, name: props.topic, partition: props.m.partition, offset: props.m.offset }, query: props.serde }) : props.m,
   );
   const json = () => JSON.stringify(recordJson(props.topic, full()), null, 2);
   const [copied, setCopied] = createSignal('');
@@ -112,8 +111,6 @@ type Tuning = { encoding?: string; hexUpper?: boolean; hexSep?: string };
 /** What a new record starts from when it repeats one that was read. */
 type Again = { partition: number; key: string | null; value: string | null; headers: string; keySerde: string; valueSerde: string };
 
-type Produced = { partition: number; offset: number; timestamp: number };
-
 function Produce(props: { c: string; t: Data; init?: Again; tuning: Tuning; onClose: () => void; onDone: () => void }) {
   const i = props.init;
   const [partition, setPartition] = createSignal(i ? String(i.partition) : '');
@@ -141,12 +138,12 @@ function Produce(props: { c: string; t: Data; init?: Again; tuning: Tuning; onCl
         key: noKey() ? null : key(),
         value: tombstone() ? null : value(),
         headers: hs,
-        keySerde: keySerde() || undefined,
-        valueSerde: valueSerde() || undefined,
+        keySerde: (keySerde() || undefined) as Serde | undefined,
+        valueSerde: (valueSerde() || undefined) as Serde | undefined,
         encoding: props.tuning.encoding,
         hexSep: props.tuning.hexSep,
       };
-      setLast(await post<Produced>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/messages`, body));
+      setLast(await produce({ path: { c: props.c, name: props.t.name }, body }));
     });
     if (!ok) return;
     props.onDone();
@@ -292,7 +289,7 @@ function Messages(props: { c: string; t: Data }) {
   const [again, setAgain] = createSignal<Again>();
   const [copying, setCopying] = createSignal(false);
   const writable = (serde: string) => (WRITABLE.some(([v]) => v === serde) ? serde : '');
-  const serde = () => ({ keySerde: keySerde(), valueSerde: valueSerde(), ...tuning() });
+  const serde = () => ({ keySerde: keySerde(), valueSerde: valueSerde(), ...tuning() }) as GetMessageData['query'];
   /** The CEL the text box and the filter box make together. */
   const cel = () => {
     const needle = JSON.stringify(text().trim());
@@ -300,7 +297,7 @@ function Messages(props: { c: string; t: Data }) {
   };
   // A filter the server cannot compile holds Run back, with the compiler's message.
   let filterInput!: HTMLInputElement;
-  const badFilter = useVerdict(() => filter().trim() || undefined, () => post('/filter/check', { filter: filter() }));
+  const badFilter = useVerdict(() => filter().trim() || undefined, () => checkFilter({ body: { filter: filter() } }));
   createEffect(badFilter, (m) => void filterInput?.setCustomValidity(m ?? ''));
 
   const [rows, setRows] = createSignal<Message[]>([]);
@@ -612,11 +609,9 @@ function Messages(props: { c: string; t: Data }) {
   );
 }
 
-type Copied = { copied: number; scanned: number; more: boolean; partial: boolean };
-
 /** Copies records, as the bytes they are, to another topic of this or another cluster. */
 function CopyTo(props: { c: string; t: Data; filter: string; partition: string; onClose: () => void }) {
-  const clusters = createMemo(() => get<ClusterRef[]>('/clusters'));
+  const clusters = createMemo(() => listClusters());
   const [cluster, setCluster] = createSignal(props.c);
   const [target, setTarget] = createSignal('');
   const [filter, setFilter] = createSignal(props.filter);
@@ -635,7 +630,7 @@ function CopyTo(props: { c: string; t: Data; filter: string; partition: string; 
       targetCluster: cluster(), targetTopic: target().trim(), filter: filter().trim() || undefined, partitions: partition() === '' ? [] : [Number(partition())],
       timestamp: from() ? Date.parse(from()) : undefined, toTimestamp: to() ? Date.parse(to()) : undefined, limit: Number(limit()), keepPartition: keepPartition(), keepTimestamp: keepTimestamp(),
     };
-    return task.run(async () => setResult(await post<Copied>(`/clusters/${enc(props.c)}/topics/${enc(props.t.name)}/copy`, body)));
+    return task.run(async () => setResult(await copyMessages({ path: { c: props.c, name: props.t.name }, body })));
   };
   return (
     <Drawer title="Copy records to a topic" onClose={props.onClose}>
@@ -675,7 +670,7 @@ function CopyTo(props: { c: string; t: Data; filter: string; partition: string; 
 }
 
 function Consumers(props: { c: string; topic: string }) {
-  const groups = createMemo(() => get<TopicGroup[]>(`/clusters/${enc(props.c)}/topics/${enc(props.topic)}/groups`));
+  const groups = createMemo(() => getTopicGroups({ path: { c: props.c, name: props.topic } }));
   return (
     <Load>
       <Show when={groups().length} fallback={<Empty>No group has committed offsets for this topic.</Empty>}>
@@ -698,8 +693,8 @@ function Consumers(props: { c: string; topic: string }) {
   );
 }
 
-function Producers(props: { path: string }) {
-  const list = createMemo(() => get<ActiveProducer[]>(props.path + '/producers'));
+function Producers(props: { c: string; name: string }) {
+  const list = createMemo(() => getTopicProducers({ path: { c: props.c, name: props.name } }));
   return (
     <Load>
       <Show when={list().length} fallback={<Empty>No active producers. A partition forgets an idempotent producer once its records expire.</Empty>}>
@@ -725,8 +720,8 @@ function Producers(props: { path: string }) {
   );
 }
 
-function Connectors(props: { c: string; path: string }) {
-  const list = createMemo(() => get<TopicConnector[]>(props.path + '/connectors'));
+function Connectors(props: { c: string; name: string }) {
+  const list = createMemo(() => getTopicConnectors({ path: { c: props.c, name: props.name } }));
   return (
     <Load>
       <Show when={list().length} fallback={<Empty>No connector reads or writes this topic.</Empty>}>
@@ -750,12 +745,12 @@ function Connectors(props: { c: string; path: string }) {
   );
 }
 
-function AddPartitions(props: { path: string; current: number; onClose: () => void; onDone: () => void }) {
+function AddPartitions(props: { c: string; name: string; current: number; onClose: () => void; onDone: () => void }) {
   const [total, setTotal] = createSignal(String(props.current + 1));
   const task = useTask();
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (await task.run(() => post(props.path + '/partitions', { total: Number(total()) }))) props.onDone();
+    if (await task.run(() => addPartitions({ path: { c: props.c, name: props.name }, body: { total: Number(total()) } }))) props.onDone();
   };
   return (
     <Drawer title="Add partitions" onClose={props.onClose}>
@@ -771,19 +766,10 @@ function AddPartitions(props: { path: string; current: number; onClose: () => vo
   );
 }
 
-type Sizes = { min: number; max: number; sum: number };
-type AnalysisData = {
-  messages: number; cut: boolean; partial: boolean; minTimestamp: number | null; maxTimestamp: number | null;
-  nullKeys: number; nullValues: number; withHeaders: number; keySize: Sizes; valueSize: Sizes;
-  distinctKeys: number; distinctKeysCapped: boolean; topKeys: [string, number][];
-  partitions: Record<string, { messages: number; bytes: number; minOffset: number; maxOffset: number }>;
-  hourly: Record<string, number>;
-};
-
-function Analysis(props: { path: string }) {
+function Analysis(props: { c: string; name: string }) {
   const [sample, setSample] = createSignal(10000);
   const [version, reload] = useReload();
-  const data = createMemo(() => (version(), get<AnalysisData>(props.path + '/analysis', { sample: String(sample()) })));
+  const data = createMemo(() => (version(), analyzeTopic({ path: { c: props.c, name: props.name }, query: { sample: sample() } })));
   const size = (s: Sizes, n: number) => (n ? `${bytes(s.min)} / ${bytes(Math.round(s.sum / n))} / ${bytes(s.max)}` : '–');
   const peak = () => Math.max(1, ...Object.values(data().hourly));
   return (
@@ -852,7 +838,7 @@ function Analysis(props: { path: string }) {
 const cellText = (v: unknown) => (v == null ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /** One SELECT over the newest records of the topic, loaded into a table for the query. */
-function Sql(props: { path: string; topic: string }) {
+function Sql(props: { c: string; topic: string }) {
   const [sql, setSql] = createSignal('SELECT partition, offset, key, value\nFROM messages\nORDER BY timestamp DESC\nLIMIT 50');
   const [records, setRecords] = createSignal('10000');
   const [serde, setSerde] = createSignal('');
@@ -860,8 +846,7 @@ function Sql(props: { path: string; topic: string }) {
   const task = useTask();
   const run = () => {
     setResult(undefined);
-    const qs = new URLSearchParams({ limit: records(), ...(serde() ? { valueSerde: serde() } : {}) });
-    return task.run(async () => void setResult(await post<SqlResult>(`${props.path}/sql?${qs}`, { sql: sql() })));
+    return task.run(async () => void setResult(await queryTopic({ path: { c: props.c, name: props.topic }, query: { limit: Number(records()), valueSerde: (serde() || undefined) as Serde | undefined }, body: { sql: sql() } })));
   };
   return (
     <>
@@ -904,15 +889,15 @@ export function Topic() {
   const params = useParams();
   const nav = useNavigate();
   const base = () => `/c/${enc(params.c!)}/topics`;
-  const path = () => `/clusters/${enc(params.c!)}/topics/${enc(params.name!)}`;
+  const at = () => ({ path: { c: params.c!, name: params.name! } });
   const [version, reload] = useReload();
-  const topic = createMemo(() => (version(), get<Data>(path())));
+  const topic = createMemo(() => (version(), getTopic(at())));
   const [dialog, setDialog] = createSignal<'partitions' | 'purge' | 'delete' | 'replication' | 'recreate'>();
   // The Connectors tab shows only where a Connect cluster is configured.
-  const connect = createMemo(() => get<ClusterRef[]>('/clusters').then((l) => !!l.find((x) => x.name === params.c)?.connect, () => false));
+  const connect = createMemo(() => listClusters().then((l) => !!l.find((x) => x.name === params.c)?.connect, () => false));
   const close = () => setDialog(undefined);
   // What the catalog says; a topic it does not know has nothing to show.
-  const meta = createMemo(() => get<TopicMeta>(path() + '/meta').catch((): TopicMeta => ({ owner: null, description: null, labels: [], docs: null })));
+  const meta = createMemo(() => getTopicMeta(at()).catch((): TopicMeta => ({ owner: null, description: null, labels: [], docs: null })));
   return (
     <Found crumbs={<a href={base()}>Topics</a>} title={params.name} ready={topic}>
     <Page
@@ -940,36 +925,36 @@ export function Topic() {
         </div>
       </Show>
       <Show when={params.tab === 'docs' && meta().docs}>{(d) => <Markdown text={d()} />}</Show>
-      <Show when={params.tab === 'sql'}><Sql path={path()} topic={params.name!} /></Show>
+      <Show when={params.tab === 'sql'}><Sql c={params.c!} topic={params.name!} /></Show>
       <Show when={dialog() === 'recreate'}>
-        <Confirm title="Recreate topic" expect={params.name!} action="Recreate" onClose={close} onConfirm={() => post(path() + '/recreate').then(reload)}>
+        <Confirm title="Recreate topic" expect={params.name!} action="Recreate" onClose={close} onConfirm={() => recreateTopic(at()).then(reload)}>
           <div>Deletes the topic and creates it again with the same partitions, replication and configs. Its records, and the offsets groups hold for it, are gone.</div>
         </Confirm>
       </Show>
       <Show when={dialog() === 'purge'}>
-        <Confirm title="Purge topic" expect={params.name!} action="Purge" onClose={close} onConfirm={() => del(path() + '/messages').then(reload)}>
+        <Confirm title="Purge topic" expect={params.name!} action="Purge" onClose={close} onConfirm={() => purgeMessages({ ...at(), body: {} }).then(reload)}>
           <div>Deletes every record in every partition. Offsets keep counting from where they were.</div>
         </Confirm>
       </Show>
       <Show when={dialog() === 'delete'}>
-        <Confirm title="Delete topic" expect={params.name!} action="Delete" onClose={close} onConfirm={() => del(path()).then(() => nav(base()))}>
+        <Confirm title="Delete topic" expect={params.name!} action="Delete" onClose={close} onConfirm={() => deleteTopic(at()).then(() => nav(base()))}>
           <div>Deletes the topic and all of its records. This cannot be undone.</div>
         </Confirm>
       </Show>
       <Show when={params.tab === 'consumers'}><Consumers c={params.c!} topic={params.name!} /></Show>
-      <Show when={params.tab === 'producers'}><Producers path={path()} /></Show>
-      <Show when={params.tab === 'connectors'}><Connectors c={params.c!} path={path()} /></Show>
+      <Show when={params.tab === 'producers'}><Producers c={params.c!} name={params.name!} /></Show>
+      <Show when={params.tab === 'connectors'}><Connectors c={params.c!} name={params.name!} /></Show>
       <Show when={params.tab === 'acls'}><ResourceAcls c={params.c!} type="TOPIC" name={params.name!} /></Show>
-      <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
-      <Show when={params.tab === 'analysis'}><Analysis path={path()} /></Show>
+      <Show when={params.tab === 'config'}><ConfigTable load={() => getTopicConfig(at())} save={(body) => patchTopicConfig({ ...at(), body })} /></Show>
+      <Show when={params.tab === 'analysis'}><Analysis c={params.c!} name={params.name!} /></Show>
       <Load>
         <Show when={dialog() === 'partitions'}>
-          <AddPartitions path={path()} current={topic().partitions.length} onClose={close} onDone={() => (close(), reload())} />
+          <AddPartitions c={params.c!} name={params.name!} current={topic().partitions.length} onClose={close} onDone={() => (close(), reload())} />
         </Show>
         <Show when={dialog() === 'replication'}>
           <PlanDrawer c={params.c!} topic={params.name!} factor={topic().partitions[0]?.replicas.length} onClose={close} onDone={() => (close(), reload())} />
         </Show>
-        <Show when={!params.tab}><Partitions t={topic()} path={path()} /></Show>
+        <Show when={!params.tab}><Partitions t={topic()} c={params.c!} /></Show>
         <Show when={params.tab === 'messages'}><Messages c={params.c!} t={topic()} /></Show>
       </Load>
     </Page>

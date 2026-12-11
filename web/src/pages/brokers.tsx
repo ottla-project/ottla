@@ -1,18 +1,18 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { type BrokerLoad, type BrokerMetrics, type ClusterRef, enc, type Feature, get, type LogDir, type Overview, post, patch, type Quorum, type QuorumMember, type Reassignment } from '../api';
+import { enc, getBrokerConfig, getBrokerLoad, getBrokerMetrics, getClientMetricsConfig, getCruiseState, getCruiseTasks, getOverview, getQuorum, listClientMetrics, listClusters, listFeatures, listLogDirs, listReassignments, type LogDir, moveReplica, patchBrokerConfig, patchClientMetricsConfig, type QuorumMember, reassign, type Reassignment, rebalance, stopCruise } from '../api';
 import { PlanDrawer } from './plan';
 import { ConfigTable } from '../config';
 import { bytes, Confirm, Drawer, Empty, Field, Found, Load, Mark, Notice, num, Disclose, DiscloseHead, Page, saveCsv, Stat, Tabs, time, useReload, useTask } from '../ui';
 
 function List(props: { c: string }) {
-  const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c)));
+  const o = createMemo(() => getOverview({ path: { c: props.c } }));
   // Empty unless the cluster's brokers are scraped ([clusters.metrics]).
-  const scraped = createMemo(() => get<BrokerMetrics[]>(`/clusters/${enc(props.c)}/broker-metrics`));
+  const scraped = createMemo(() => getBrokerMetrics({ path: { c: props.c } }));
   const of = (id: number) => scraped().find((m) => m.broker === id);
   const rate = (v: number | null | undefined) => (v == null ? '–' : bytes(Math.round(v)) + '/s');
   // Counts every topic's replicas, so it loads beside the list.
-  const load = createMemo(() => get<BrokerLoad[]>(`/clusters/${enc(props.c)}/broker-load`));
+  const load = createMemo(() => getBrokerLoad({ path: { c: props.c } }));
   const share = (id: number, count: 'replicas' | 'leaders', skew: 'replicaSkew' | 'leaderSkew') => (
     <td class="num">
       <Errored fallback={() => '–'}>
@@ -25,7 +25,7 @@ function List(props: { c: string }) {
     </td>
   );
   const exportCsv = () =>
-    get<BrokerLoad[]>(`/clusters/${enc(props.c)}/broker-load`).catch(() => [] as BrokerLoad[]).then((l) => {
+    getBrokerLoad({ path: { c: props.c } }).catch(() => []).then((l) => {
       const of = (id: number) => l.find((x) => x.broker === id);
       const head = ['id', 'host', 'port', 'rack', 'controller', 'replicas', 'leaders', 'out_of_sync', 'replica_skew_percent', 'leader_skew_percent'];
       saveCsv('brokers-' + props.c, head, o().brokers.map((b) => [b.id, b.host, b.port, b.rack, b.id === o().controllerId, of(b.id)?.replicas, of(b.id)?.leaders, of(b.id)?.outOfSync, of(b.id)?.replicaSkew, of(b.id)?.leaderSkew]));
@@ -67,7 +67,7 @@ function MoveReplica(props: { c: string; r: Replica; dirs: string[]; onClose: ()
   const submit = async (e: Event) => {
     e.preventDefault();
     const { broker, topic, partition } = props.r;
-    if (await task.run(() => post(`/clusters/${enc(props.c)}/log-dirs`, { broker, topic, partition, path: path() }))) props.onDone();
+    if (await task.run(() => moveReplica({ path: { c: props.c }, body: { broker, topic, partition, path: path() } }))) props.onDone();
   };
   return (
     <Drawer title="Move replica" onClose={props.onClose}>
@@ -90,7 +90,7 @@ function LogDirs(props: { c: string; broker?: number }) {
   const [moving, setMoving] = createSignal<Replica>();
   /** The broker's other healthy directories: where a replica could go. */
   const others = (broker: number, path: string) => all().filter((d) => d.broker === broker && d.path !== path && !d.error).map((d) => d.path);
-  const all = createMemo(() => (version(), get<LogDir[]>(`/clusters/${enc(props.c)}/log-dirs`)));
+  const all = createMemo(() => (version(), listLogDirs({ path: { c: props.c } })));
   const dirs = () => all().filter((d) => props.broker === undefined || d.broker === props.broker);
   const [open, setOpen] = createSignal<string>();
   const id = (d: LogDir) => d.broker + ':' + d.path;
@@ -148,7 +148,7 @@ function LogDirs(props: { c: string; broker?: number }) {
   );
 }
 
-function Reassign(props: { path: string; onClose: () => void; onDone: () => void }) {
+function Reassign(props: { c: string; onClose: () => void; onDone: () => void }) {
   const [topic, setTopic] = createSignal('');
   const [partition, setPartition] = createSignal('0');
   const [replicas, setReplicas] = createSignal('');
@@ -156,7 +156,7 @@ function Reassign(props: { path: string; onClose: () => void; onDone: () => void
   const submit = async (e: Event) => {
     e.preventDefault();
     const ids = replicas().split(',').filter((s) => s.trim()).map(Number);
-    if (await task.run(() => post(props.path, { topic: topic().trim(), partition: Number(partition()), replicas: ids }))) props.onDone();
+    if (await task.run(() => reassign({ path: { c: props.c }, body: { topic: topic().trim(), partition: Number(partition()), replicas: ids } }))) props.onDone();
   };
   return (
     <Drawer title="Reassign partition" onClose={props.onClose}>
@@ -174,13 +174,12 @@ function Reassign(props: { path: string; onClose: () => void; onDone: () => void
 }
 
 function Reassignments(props: { c: string }) {
-  const path = () => `/clusters/${enc(props.c)}/reassignments`;
   const [version, reload] = useReload();
-  const list = createMemo(() => (version(), get<Reassignment[]>(path())));
+  const list = createMemo(() => (version(), listReassignments({ path: { c: props.c } })));
   const [adding, setAdding] = createSignal(false);
   const [planning, setPlanning] = createSignal(false);
   const task = useTask();
-  const cancel = (r: Reassignment) => task.run(() => post(path(), { topic: r.topic, partition: r.partition, replicas: null }).then(reload));
+  const cancel = (r: Reassignment) => task.run(() => reassign({ path: { c: props.c }, body: { topic: r.topic, partition: r.partition, replicas: null } }).then(reload));
   return (
     <>
       <div class="row">
@@ -189,7 +188,7 @@ function Reassignments(props: { c: string }) {
         <button onClick={reload}>Refresh</button>
       </div>
       <Show when={planning()}><PlanDrawer c={props.c} onClose={() => setPlanning(false)} onDone={() => (setPlanning(false), reload())} /></Show>
-      <Show when={adding()}><Reassign path={path()} onClose={() => setAdding(false)} onDone={() => (setAdding(false), reload())} /></Show>
+      <Show when={adding()}><Reassign c={props.c} onClose={() => setAdding(false)} onDone={() => (setAdding(false), reload())} /></Show>
       <Notice error={task.error()} />
       <Load>
         <Show when={list().length} fallback={<Empty>No reassignment in progress.</Empty>}>
@@ -217,7 +216,7 @@ function Reassignments(props: { c: string }) {
 }
 
 function QuorumView(props: { c: string }) {
-  const q = createMemo(() => get<Quorum>(`/clusters/${enc(props.c)}/quorum`));
+  const q = createMemo(() => getQuorum({ path: { c: props.c } }));
   const members = (title: string, list: QuorumMember[]) => (
     <Show when={list.length}>
       <h3>{title}</h3>
@@ -257,7 +256,7 @@ function QuorumView(props: { c: string }) {
 }
 
 function Features(props: { c: string }) {
-  const list = createMemo(() => get<Feature[]>(`/clusters/${enc(props.c)}/features`));
+  const list = createMemo(() => listFeatures({ path: { c: props.c } }));
   return (
     <Load>
       <Show when={list().length} fallback={<Empty>The broker reports no features.</Empty>}>
@@ -285,16 +284,15 @@ type Json = Record<string, any>;
 
 /** Cruise Control: what a rebalance would move, and starting or stopping one. */
 function Rebalance(props: { c: string }) {
-  const base = () => `/clusters/${enc(props.c)}/cruise-control`;
   const [version, reload] = useReload();
-  const state = createMemo(() => (version(), get<Json>(base() + '/state')));
-  const tasks = createMemo(() => (version(), get<Json>(base() + '/tasks').then((t) => (t.userTasks ?? []) as Json[], () => [] as Json[])));
+  const state = createMemo(() => (version(), getCruiseState({ path: { c: props.c } }) as Promise<Json>));
+  const tasks = createMemo(() => (version(), (getCruiseTasks({ path: { c: props.c } }) as Promise<Json>).then((t) => (t.userTasks ?? []) as Json[], () => [] as Json[])));
   const [plan, setPlan] = createSignal<Json>();
   const [goals, setGoals] = createSignal('');
   const [confirming, setConfirming] = createSignal(false);
   const task = useTask();
   const body = (dryRun: boolean) => ({ dryRun, goals: goals().split(',').map((g) => g.trim()).filter(Boolean) });
-  const preview = () => task.run(async () => void setPlan(await post<Json>(base() + '/rebalance', body(true))));
+  const preview = () => task.run(async () => void setPlan((await rebalance({ path: { c: props.c }, body: body(true) })) as Json));
   const busy = () => (state().ExecutorState?.state ?? 'NO_TASK_IN_PROGRESS') !== 'NO_TASK_IN_PROGRESS';
   return (
     <>
@@ -308,7 +306,7 @@ function Rebalance(props: { c: string }) {
         <div class="row">
           <input type="text" class="mono" aria-label="Goals" placeholder="Goals, comma-separated; Cruise Control's defaults when empty" style={{ width: '460px' }} value={goals()} onInput={(e) => setGoals(e.currentTarget.value)} />
           <button class="primary" disabled={task.busy()} onClick={preview}>{task.busy() ? 'Computing…' : 'Preview rebalance'}</button>
-          <Show when={busy()}><button disabled={task.busy()} onClick={() => task.run(() => post(base() + '/stop').then(reload))}>Stop execution</button></Show>
+          <Show when={busy()}><button disabled={task.busy()} onClick={() => task.run(() => stopCruise({ path: { c: props.c } }).then(reload))}>Stop execution</button></Show>
           <span class="grow" />
           <button onClick={reload}>Refresh</button>
         </div>
@@ -335,7 +333,7 @@ function Rebalance(props: { c: string }) {
         )}
       </Show>
       <Show when={confirming()}>
-        <Confirm title="Rebalance cluster" action="Rebalance" onClose={() => setConfirming(false)} onConfirm={() => post(base() + '/rebalance', body(false)).then(() => (setPlan(undefined), reload()))}>
+        <Confirm title="Rebalance cluster" action="Rebalance" onClose={() => setConfirming(false)} onConfirm={() => rebalance({ path: { c: props.c }, body: body(false) }).then(() => (setPlan(undefined), reload()))}>
           <div>Cruise Control computes the moves again and starts making them. Moving replicas loads the brokers until it is done; Stop execution ends it early.</div>
         </Confirm>
       </Show>
@@ -354,9 +352,8 @@ function Rebalance(props: { c: string }) {
 
 /** KIP-714 subscriptions: which client metrics the brokers ask clients to push, how often, and from whom. */
 function ClientMetrics(props: { c: string }) {
-  const base = () => `/clusters/${enc(props.c)}/client-metrics`;
   const [version, reload] = useReload();
-  const names = createMemo(() => (version(), get<string[]>(base())));
+  const names = createMemo(() => (version(), listClientMetrics({ path: { c: props.c } })));
   const [open, setOpen] = createSignal<string>();
   const [adding, setAdding] = createSignal(false);
   const [form, setForm] = createSignal({ name: '', interval: '60000', metrics: '*', match: '' });
@@ -365,14 +362,14 @@ function ClientMetrics(props: { c: string }) {
   const create = () =>
     task.run(async () => {
       const f = form();
-      await patch(`${base()}/${enc(f.name)}/config`, { 'interval.ms': f.interval, metrics: f.metrics, ...(f.match ? { match: f.match } : {}) });
+      await patchClientMetricsConfig({ path: { c: props.c, name: f.name }, body: { 'interval.ms': f.interval, metrics: f.metrics, ...(f.match ? { match: f.match } : {}) } });
       setAdding(false);
       setOpen(f.name);
       reload();
     });
   const remove = (name: string) =>
     task.run(async () => {
-      await patch(`${base()}/${enc(name)}/config`, { 'interval.ms': null, metrics: null, match: null });
+      await patchClientMetricsConfig({ path: { c: props.c, name }, body: { 'interval.ms': null, metrics: null, match: null } });
       setOpen(undefined);
       reload();
     });
@@ -411,7 +408,7 @@ function ClientMetrics(props: { c: string }) {
             </tbody>
           </table>
         </Show>
-        <Show when={open()}>{(n) => <><h2>{n()}</h2><ConfigTable path={`${base()}/${enc(n())}/config`} /></>}</Show>
+        <Show when={open()}>{(n) => <><h2>{n()}</h2><ConfigTable load={() => getClientMetricsConfig({ path: { c: props.c, name: n() } })} save={(body) => patchClientMetricsConfig({ path: { c: props.c, name: n() }, body })} /></>}</Show>
       </Load>
     </>
   );
@@ -421,7 +418,7 @@ function ClientMetrics(props: { c: string }) {
 export function Brokers() {
   const params = useParams();
   // The Rebalance tab shows only where Cruise Control is configured.
-  const cruise = createMemo(() => get<ClusterRef[]>('/clusters').then((l) => !!l.find((x) => x.name === params.c)?.cruiseControl, () => false));
+  const cruise = createMemo(() => listClusters().then((l) => !!l.find((x) => x.name === params.c)?.cruiseControl, () => false));
   return (
     <Page crumbs={params.c} title="Brokers">
       <Tabs base={`/c/${enc(params.c!)}/brokers`} items={[['', 'Brokers'], ['~logdirs', 'Log dirs'], ['~reassignments', 'Reassignments'], ['~quorum', 'KRaft quorum'], ['~features', 'Features'], ['~client-metrics', 'Client metrics'], ...(cruise() ? [['~rebalance', 'Rebalance'] as [string, string]] : [])]} />
@@ -440,7 +437,7 @@ export function Broker() {
   const params = useParams();
   const base = () => `/c/${enc(params.c!)}/brokers`;
   const known = createMemo(() =>
-    get<Overview>('/clusters/' + enc(params.c!)).then((o) => {
+    getOverview({ path: { c: params.c! } }).then((o) => {
       if (!o.brokers.some((b) => String(b.id) === params.id)) throw new Error(`Broker ${params.id} is not in the cluster.`);
       return true;
     }),
@@ -449,7 +446,7 @@ export function Broker() {
     <Found crumbs={<a href={base()}>Brokers</a>} title={'Broker ' + params.id} ready={known}>
     <Page crumbs={<a href={base()}>Brokers</a>} title={'Broker ' + params.id}>
       <Tabs base={base() + '/' + params.id} items={[['', 'Config'], ['logdirs', 'Log dirs']]} />
-      <Show when={params.tab === 'logdirs'} fallback={<ConfigTable path={`/clusters/${enc(params.c!)}/brokers/${params.id}/config`} />}>
+      <Show when={params.tab === 'logdirs'} fallback={<ConfigTable load={() => getBrokerConfig({ path: { c: params.c!, id: Number(params.id) } })} save={(body) => patchBrokerConfig({ path: { c: params.c!, id: Number(params.id) }, body })} />}>
         <LogDirs c={params.c!} broker={Number(params.id)} />
       </Show>
     </Page>

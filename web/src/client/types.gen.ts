@@ -738,6 +738,7 @@ export type Move = {
 
 export type NewConnector = {
     name: string;
+    config: unknown;
 };
 
 export type NewSchema = {

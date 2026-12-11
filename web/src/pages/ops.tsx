@@ -1,7 +1,6 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, For, Show } from 'solid-js';
-import { enc, get } from '../api';
-import type { AlertRule, AuditEntry, Health as Report } from '../client';
+import { type AlertRule, enc, getHealth, listAlerts, listAudit } from '../api';
 import { Empty, Load, Mark, num, Page, saveCsv, Stat, type Status, time, useReload, useSearch } from '../ui';
 
 const SEVERITY: Record<string, Status> = { critical: 'danger', warning: 'warning', info: 'neutral' };
@@ -15,7 +14,7 @@ export function Health() {
   const params = useParams();
   const [version, reload] = useReload();
   const [sp, setSp] = useSearch();
-  const report = createMemo(() => (version(), get<Report>(`/clusters/${enc(params.c!)}/health`)));
+  const report = createMemo(() => (version(), getHealth({ path: { c: params.c! } })));
   const count = (s: string) => report().findings.filter((f) => f.severity === s).length;
   const shown = () => report().findings.filter((f) => !sp().get('severity') || f.severity === sp().get('severity'));
   return (
@@ -67,7 +66,7 @@ const KINDS: Record<string, (r: AlertRule) => string> = {
 /** The alert rules of the configuration, and what each has firing. */
 export function Alerts() {
   const [version, reload] = useReload();
-  const rules = createMemo(() => (version(), get<AlertRule[]>('/alerts')));
+  const rules = createMemo(() => (version(), listAlerts()));
   return (
     <Page title="Alerts" actions={<button onClick={reload}>Refresh</button>}>
       <Load>
@@ -111,7 +110,7 @@ export function Alerts() {
 export function Audit() {
   const [version, reload] = useReload();
   const [sp, setSp] = useSearch();
-  const entries = createMemo(() => (version(), get<AuditEntry[]>('/audit', { q: sp().get('q') ?? '', denied: sp().get('denied') ? true : undefined, limit: 500 })));
+  const entries = createMemo(() => (version(), listAudit({ query: { q: sp().get('q') ?? '', denied: sp().get('denied') ? true : undefined, limit: 500 } })));
   let timer: ReturnType<typeof setTimeout> | undefined;
   const search = (q: string) => {
     clearTimeout(timer);

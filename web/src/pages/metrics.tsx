@@ -1,17 +1,14 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import type { Graph } from '../client';
-import { enc, get } from '../api';
+import { getClusterHistory, getGraphs, type Sample } from '../api';
 import { LineChart, type Point } from '../chart';
 import { Empty, Load, num, Page, Stat } from '../ui';
 
-type Sample = { ts: number; brokers: number; topics: number; partitions: number; outOfSyncReplicas: number; offlinePartitions: number; endOffsets: number; groups: number; lag: number; bytesInPerSec?: number; bytesOutPerSec?: number };
-
 export function Metrics() {
   const params = useParams();
-  const h = createMemo(() => get<{ intervalSecs: number; samples: Sample[] }>(`/clusters/${enc(params.c!)}/history`));
+  const h = createMemo(() => getClusterHistory({ path: { c: params.c! } }));
   const [minutes, setMinutes] = createSignal(60);
-  const graphs = createMemo(() => get<Graph[]>(`/clusters/${enc(params.c!)}/graphs`, { minutes: minutes() }));
+  const graphs = createMemo(() => getGraphs({ path: { c: params.c! }, query: { minutes: minutes() } }));
   const last = () => h().samples[h().samples.length - 1];
   const series = (f: (s: Sample) => number): Point[] => h().samples.map((s) => ({ ts: s.ts, v: f(s) }));
   const rate = (): Point[] => h().samples.slice(1).map((s, i) => ({ ts: s.ts, v: Math.max(0, s.endOffsets - h().samples[i].endOffsets) / Math.max(1, (s.ts - h().samples[i].ts) / 1000) }));

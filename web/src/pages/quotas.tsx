@@ -1,12 +1,12 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { enc, get, post, type Quota } from '../api';
+import { listQuotas, type Quota, setQuota } from '../api';
 import { Drawer, Empty, Field, Load, Notice, num, Page, useReload, useTask } from '../ui';
 
 const KEYS = ['producer_byte_rate', 'consumer_byte_rate', 'request_percentage', 'controller_mutation_rate', 'connection_creation_rate'];
 const entity = (q: Quota) => Object.entries(q.entity).map(([t, n]) => `${t}=${n ?? '<default>'}`).join(', ');
 
-function SetQuota(props: { path: string; from?: Quota; onClose: () => void; onDone: () => void }) {
+function SetQuota(props: { c: string; from?: Quota; onClose: () => void; onDone: () => void }) {
   const first = Object.entries(props.from?.entity ?? { user: '' })[0];
   const [type, setType] = createSignal(first[0]);
   const [name, setName] = createSignal(first[1] ?? '');
@@ -17,7 +17,7 @@ function SetQuota(props: { path: string; from?: Quota; onClose: () => void; onDo
     // Empty removes a quota that was set, and leaves alone one that was not.
     const changed = KEYS.filter((k) => values()[k] !== String(props.from?.values[k] ?? ''));
     const body = { entity: props.from?.entity ?? { [type()]: name().trim() || null }, values: Object.fromEntries(changed.map((k) => [k, values()[k] === '' ? null : Number(values()[k])])) };
-    if (await task.run(() => post(props.path, body))) props.onDone();
+    if (await task.run(() => setQuota({ path: { c: props.c }, body }))) props.onDone();
   };
   return (
     <Drawer title={props.from ? 'Edit quota' : 'Set quota'} onClose={props.onClose}>
@@ -46,14 +46,13 @@ function SetQuota(props: { path: string; from?: Quota; onClose: () => void; onDo
 
 export function Quotas() {
   const params = useParams();
-  const path = () => `/clusters/${enc(params.c!)}/quotas`;
   const [version, reload] = useReload();
-  const quotas = createMemo(() => (version(), get<Quota[]>(path())));
+  const quotas = createMemo(() => (version(), listQuotas({ path: { c: params.c! } })));
   const [editing, setEditing] = createSignal<Quota | true>();
   return (
     <Page crumbs={params.c} title="Quotas" actions={<button class="primary" onClick={() => setEditing(true)}>Set quota</button>}>
       <Show when={editing()}>
-        {(q) => <SetQuota path={path()} from={q() === true ? undefined : (q() as Quota)} onClose={() => setEditing(undefined)} onDone={() => (setEditing(undefined), reload())} />}
+        {(q) => <SetQuota c={params.c!} from={q() === true ? undefined : (q() as Quota)} onClose={() => setEditing(undefined)} onDone={() => (setEditing(undefined), reload())} />}
       </Show>
       <Load>
         <Show when={quotas().length} fallback={<Empty>No client quotas are set.</Empty>}>

@@ -1,7 +1,6 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import type { CatalogEntry } from '../client';
-import { type ConfigEntry, del, enc, get, type Page as Paged, post, type Topic, type TopicSummary } from '../api';
+import { type CatalogEntry, createTopic, deleteTopic, enc, getCatalog, getTopic, getTopicConfig, getTopicSizes, listTopics, purgeMessages, type TopicSummary } from '../api';
 import { BY_OFFSET } from './topic';
 import { bytes, Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Pager, saveCsv, unitHint, useReload, useSearch, useTask } from '../ui';
 
@@ -29,7 +28,7 @@ function Create(props: { c: string; init?: Init; onClose: () => void; onDone: (n
         if (i < 1) throw new Error(`Config line needs "name=value": ${line}`);
         configs[line.slice(0, i).trim()] = line.slice(i + 1).trim();
       }
-      return post(`/clusters/${enc(props.c)}/topics`, { name: name().trim(), partitions: Number(partitions()), replicationFactor: Number(rf()), configs });
+      return createTopic({ path: { c: props.c }, body: { name: name().trim(), partitions: Number(partitions()), replicationFactor: Number(rf()), configs } });
     });
     if (ok) props.onDone(name().trim());
   };
@@ -70,23 +69,23 @@ export function Topics() {
   // `?clone=<topic>` opens the form filled from that topic.
   createEffect(() => sp().get('clone'), (from) => {
     if (!from) return;
-    const path = `/clusters/${enc(params.c!)}/topics/${enc(from)}`;
-    Promise.all([get<Topic>(path), get<ConfigEntry[]>(path + '/config')]).then(([t, cfg]) => {
+    const path = { c: params.c!, name: from };
+    Promise.all([getTopic({ path }), getTopicConfig({ path })]).then(([t, cfg]) => {
       const configs = Object.fromEntries(cfg.filter((e) => e.source === 'topic' && e.value != null).map((e) => [e.name, e.value!]));
       setCreating({ from, partitions: t.partitions.length, rf: t.partitions[0]?.replicas.length ?? 1, configs });
     }, () => {});
     setSp({ clone: undefined });
   });
-  const sizes = createMemo(() => get<Record<string, number>>(`/clusters/${enc(params.c!)}/topic-sizes`));
+  const sizes = createMemo(() => getTopicSizes({ path: { c: params.c! } }));
   const [marked, setPicked] = createSignal<string[]>([]);
   // Only what the list shows counts: a topic that a new search or page hid is no longer picked.
   const picked = () => marked().filter((n) => topics().items.some((x) => x.name === n));
   const [bulk, setBulk] = createSignal<'Delete' | 'Purge'>();
   const exporting = useTask();
   /** Runs on every picked topic and reports the ones that failed. */
-  const each = async (f: (path: string) => Promise<unknown>) => {
+  const each = async (f: (path: { c: string; name: string }) => Promise<unknown>) => {
     const failed: string[] = [];
-    for (const n of picked()) await f(`/clusters/${enc(params.c!)}/topics/${enc(n)}`).catch((e) => failed.push(n + ': ' + e.message));
+    for (const n of picked()) await f({ c: params.c!, name: n }).catch((e) => failed.push(n + ': ' + e.message));
     setPicked([]);
     reload();
     if (failed.length) throw new Error(failed.join(' · '));
@@ -95,20 +94,20 @@ export function Topics() {
     exporting.run(async () => {
       const rows: TopicSummary[] = [];
       for (let p = 0, total = 1; rows.length < total; p++) {
-        const r = await get<Paged<TopicSummary>>(`/clusters/${enc(params.c!)}/topics`, { q: sp().get('q') ?? '', page: p, internal: internal(), size: 500 });
+        const r = await listTopics({ path: { c: params.c! }, query: { q: sp().get('q') ?? '', page: p, internal: internal(), size: 500 } });
         if (!r.items.length) break;
         rows.push(...r.items);
         total = r.total;
       }
-      const size = await get<Record<string, number>>(`/clusters/${enc(params.c!)}/topic-sizes`).catch(() => ({}) as Record<string, number>);
+      const size = await getTopicSizes({ path: { c: params.c! } }).catch(() => ({}) as Record<string, number>);
       const head = ['name', 'partitions', 'replication_factor', 'out_of_sync_replicas', 'offline_partitions', 'messages', 'size_bytes'];
       saveCsv('topics-' + params.c, head, rows.map((t) => [t.name, t.partitions, t.replicationFactor, t.outOfSyncReplicas, t.offlinePartitions, t.messages, size[t.name]]));
     });
   const topics = createMemo(() =>
-    (version(), get<Paged<TopicSummary>>(`/clusters/${enc(params.c!)}/topics`, { q: sp().get('q') ?? '', page: page(), internal: internal(), size: SIZE, ...(sp().get('label') ? { label: sp().get('label')! } : {}) })),
+    (version(), listTopics({ path: { c: params.c! }, query: { q: sp().get('q') ?? '', page: page(), internal: internal(), size: SIZE, label: sp().get('label') ?? undefined } })),
   );
   // The catalog's entries are globs; the first that matches a topic describes it.
-  const catalog = createMemo(() => get<CatalogEntry[]>(`/clusters/${enc(params.c!)}/catalog`).catch((): CatalogEntry[] => []));
+  const catalog = createMemo(() => getCatalog({ path: { c: params.c! } }).catch((): CatalogEntry[] => []));
   const described = (name: string) => catalog().find((e) => new RegExp('^' + e.topics.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(name));
   const labels = () => [...new Set(catalog().flatMap((e) => e.labels))].sort();
 
@@ -127,7 +126,7 @@ export function Topics() {
       </Show>
       <Show when={bulk()}>
         {(what) => (
-          <Confirm title={`${what()} ${picked().length} topics`} expect={`${picked().length} topics`} action={what()} onClose={() => setBulk(undefined)} onConfirm={() => each((path) => del(what() === 'Delete' ? path : path + '/messages'))}>
+          <Confirm title={`${what()} ${picked().length} topics`} expect={`${picked().length} topics`} action={what()} onClose={() => setBulk(undefined)} onConfirm={() => each((path) => (what() === 'Delete' ? deleteTopic({ path }) : purgeMessages({ path, body: {} })))}>
             <div>{what() === 'Delete' ? 'Deletes these topics and all of their records. This cannot be undone.' : 'Deletes every record of these topics. Offsets keep counting from where they were.'}</div>
             <div class="mono">{picked().join(', ')}</div>
           </Confirm>

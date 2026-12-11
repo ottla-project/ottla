@@ -1,7 +1,6 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { type Acl, del, enc, get, post, put, type ScramUser } from '../api';
-import type { AclPlan } from '../client';
+import { type Acl, type AclPlan, createAcl, deleteAcl, deleteScramUser, enc, listAcls, listScramUsers, putScramUser, syncAcls } from '../api';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, Page, saveCsv, Tabs, useReload, useSearch, useTask } from '../ui';
 
 const RESOURCES = ['TOPIC', 'GROUP', 'CLUSTER', 'TRANSACTIONAL_ID', 'DELEGATION_TOKEN', 'USER'];
@@ -17,13 +16,13 @@ function Select(props: { label: string; value: string; options: string[]; set: (
   );
 }
 
-function CreateAcl(props: { path: string; onClose: () => void; onDone: () => void }) {
+function CreateAcl(props: { c: string; onClose: () => void; onDone: () => void }) {
   const [acl, setAcl] = createSignal<Acl>({ resourceType: 'TOPIC', resourceName: '', patternType: 'LITERAL', principal: 'User:', host: '*', operation: 'READ', permission: 'ALLOW' });
   const set = (k: keyof Acl) => (v: string) => setAcl({ ...acl(), [k]: v });
   const task = useTask();
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (await task.run(() => post(props.path, acl()))) props.onDone();
+    if (await task.run(() => createAcl({ path: { c: props.c }, body: acl() }))) props.onDone();
   };
   return (
     <Drawer title="Create ACL" onClose={props.onClose}>
@@ -74,7 +73,7 @@ function CreateBundle(props: { c: string; onClose: () => void; onDone: () => voi
   const task = useTask();
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (await task.run(() => post(`/clusters/${enc(props.c)}/acl-sync`, { acls: acls() }))) props.onDone();
+    if (await task.run(() => syncAcls({ path: { c: props.c }, body: { acls: acls() } }))) props.onDone();
   };
   const text = (label: string, k: 'principal' | 'host' | 'topics' | 'group' | 'txId' | 'outputs', hint?: string, required = false) => (
     <Field label={label} hint={hint}><input type="text" class="mono" required={required} value={f()[k]} onInput={(e) => set(k)(e.currentTarget.value)} /></Field>
@@ -139,7 +138,7 @@ function SyncCsv(props: { c: string; onClose: () => void; onDone: () => void }) 
   const [plan, setPlan] = createSignal<AclPlan>();
   const task = useTask();
   // Passed in where they were just set: a signal reads its old value until the next flush.
-  const send = (dryRun: boolean, list = acls(), del = remove()) => post<AclPlan>(`/clusters/${enc(props.c)}/acl-sync`, { acls: list, delete: del, dryRun });
+  const send = (dryRun: boolean, list = acls(), del = remove()) => syncAcls({ path: { c: props.c }, body: { acls: list!, delete: del, dryRun } });
   const toggle = (del: boolean) => (setRemove(del), task.run(async () => setPlan(acls() ? await send(true, acls(), del) : undefined)));
   const read = (file: File | undefined) =>
     task.run(async () => {
@@ -186,7 +185,7 @@ const COLUMNS: (keyof Acl)[] = ['principal', 'resourceType', 'resourceName', 'pa
 
 /** The bindings that apply to one topic or group: its own, prefixes of its name, and the wildcard. */
 export function ResourceAcls(props: { c: string; type: 'TOPIC' | 'GROUP'; name: string }) {
-  const acls = createMemo(() => get<Acl[]>(`/clusters/${enc(props.c)}/acls`));
+  const acls = createMemo(() => listAcls({ path: { c: props.c } }));
   const hits = () => acls().filter((a) => a.resourceType === props.type && (a.patternType === 'PREFIXED' ? props.name.startsWith(a.resourceName) : a.resourceName === props.name || a.resourceName === '*'));
   return (
     <Errored fallback={(err) => failed(err())}>
@@ -216,9 +215,8 @@ export function ResourceAcls(props: { c: string; type: 'TOPIC' | 'GROUP'; name: 
 }
 
 function Acls(props: { c: string; principal?: string }) {
-  const path = () => `/clusters/${enc(props.c)}/acls`;
   const [version, reload] = useReload();
-  const acls = createMemo(() => (version(), get<Acl[]>(path())));
+  const acls = createMemo(() => (version(), listAcls({ path: { c: props.c } })));
   const [q, setQ] = createSignal('');
   const [creating, setCreating] = createSignal<'one' | 'bundle' | 'csv'>();
   const [removing, setRemoving] = createSignal<Acl>();
@@ -234,12 +232,12 @@ function Acls(props: { c: string; principal?: string }) {
         <button onClick={() => setCreating('bundle')}>Create for a client…</button>
         <button class="primary" onClick={() => setCreating('one')}>Create ACL</button>
       </div>
-      <Show when={creating() === 'one'}><CreateAcl path={path()} onClose={() => setCreating(undefined)} onDone={done} /></Show>
+      <Show when={creating() === 'one'}><CreateAcl c={props.c} onClose={() => setCreating(undefined)} onDone={done} /></Show>
       <Show when={creating() === 'bundle'}><CreateBundle c={props.c} onClose={() => setCreating(undefined)} onDone={done} /></Show>
       <Show when={creating() === 'csv'}><SyncCsv c={props.c} onClose={() => setCreating(undefined)} onDone={done} /></Show>
       <Show when={removing()}>
         {(a) => (
-          <Confirm title="Delete ACL" action="Delete" onClose={() => setRemoving(undefined)} onConfirm={() => del(path(), a()).then(reload)}>
+          <Confirm title="Delete ACL" action="Delete" onClose={() => setRemoving(undefined)} onConfirm={() => deleteAcl({ path: { c: props.c }, body: a() }).then(reload)}>
             <div class="mono">{a().permission} {a().principal} {a().operation} on {a().resourceType} {a().resourceName} ({a().patternType})</div>
           </Confirm>
         )}
@@ -270,14 +268,14 @@ function Acls(props: { c: string; principal?: string }) {
   );
 }
 
-function SetScram(props: { path: string; onClose: () => void; onDone: () => void }) {
+function SetScram(props: { c: string; onClose: () => void; onDone: () => void }) {
   const [user, setUser] = createSignal('');
   const [mechanism, setMechanism] = createSignal('SCRAM-SHA-512');
   const [password, setPassword] = createSignal('');
   const task = useTask();
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (await task.run(() => put(`${props.path}/${enc(user().trim())}`, { mechanism: mechanism(), password: password() }))) props.onDone();
+    if (await task.run(() => putScramUser({ path: { c: props.c, user: user().trim() }, body: { mechanism: mechanism(), password: password() } }))) props.onDone();
   };
   return (
     <Drawer title="Set SCRAM credential" onClose={props.onClose}>
@@ -293,18 +291,17 @@ function SetScram(props: { path: string; onClose: () => void; onDone: () => void
 }
 
 function Scram(props: { c: string }) {
-  const path = () => `/clusters/${enc(props.c)}/scram`;
   const [version, reload] = useReload();
-  const users = createMemo(() => (version(), get<ScramUser[]>(path())));
+  const users = createMemo(() => (version(), listScramUsers({ path: { c: props.c } })));
   const [setting, setSetting] = createSignal(false);
   const [removing, setRemoving] = createSignal<{ user: string; mechanism: string }>();
   return (
     <>
       <div class="row"><span class="grow" /><button class="primary" onClick={() => setSetting(true)}>Set credential</button></div>
-      <Show when={setting()}><SetScram path={path()} onClose={() => setSetting(false)} onDone={() => (setSetting(false), reload())} /></Show>
+      <Show when={setting()}><SetScram c={props.c} onClose={() => setSetting(false)} onDone={() => (setSetting(false), reload())} /></Show>
       <Show when={removing()}>
         {(r) => (
-          <Confirm title="Delete SCRAM credential" expect={r().user} action="Delete" onClose={() => setRemoving(undefined)} onConfirm={() => del(`${path()}/${enc(r().user)}?mechanism=${r().mechanism}`).then(reload)}>
+          <Confirm title="Delete SCRAM credential" expect={r().user} action="Delete" onClose={() => setRemoving(undefined)} onConfirm={() => deleteScramUser({ path: { c: props.c, user: r().user }, query: { mechanism: r().mechanism } }).then(reload)}>
             <div>{r().user} can no longer sign in with {r().mechanism}.</div>
           </Confirm>
         )}
@@ -334,7 +331,7 @@ function Scram(props: { c: string }) {
 
 /** Who holds bindings, and how many of each kind. */
 function Principals(props: { c: string }) {
-  const acls = createMemo(() => get<Acl[]>(`/clusters/${enc(props.c)}/acls`));
+  const acls = createMemo(() => listAcls({ path: { c: props.c } }));
   const [sp, setSp] = useSearch();
   const rows = () => {
     const by = new Map<string, Acl[]>();

@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from '@solidjs/router';
 import { BASE } from './base';
 import type { JSX } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { type ClusterRef, enc, get, type Me, post } from './api';
+import { type ClusterRef, enc, getMe, listClusters, logout } from './api';
 import { Drawer, Link, Mark, refreshEvery, setRefreshEvery } from './ui';
 import { nextTheme, theme } from './theme';
 import { toggleZone, zone } from './zone';
@@ -33,9 +33,9 @@ export function Shell(props: { children?: JSX.Element }) {
     const m = loc.pathname.match(/^\/c\/([^/]+)/);
     return m ? decodeURIComponent(m[1]) : undefined;
   });
-  const clusters = createMemo(() => get<ClusterRef[]>('/clusters'));
+  const clusters = createMemo(() => listClusters());
   const known = () => clusters().some((x) => x.name === cluster());
-  const me = createMemo(() => get<Me>('/auth/me'));
+  const me = createMemo(() => getMe());
   const [help, setHelp] = createSignal(false);
   let going = false;
   // Keys typed into a field belong to the field.
@@ -54,7 +54,7 @@ export function Shell(props: { children?: JSX.Element }) {
     else going = e.key === 'g';
   });
   const signOut = async () => {
-    await post('/auth/logout');
+    await logout();
     location.assign(BASE + '/login');
   };
 

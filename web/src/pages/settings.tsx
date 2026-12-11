@@ -1,6 +1,5 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { get, post, put } from '../api';
-import type { Applied, ConfigCheck, ConfigFile, Settings as Data, Uploaded } from '../client';
+import { type Applied, checkConfig, type ConfigCheck, getConfigFile, getSettings, putConfigFile, uploadFile } from '../api';
 import { CodeInput } from '../code';
 import { Confirm, Drawer, Field, Load, Mark, Notice, Page, useReload, useTask } from '../ui';
 
@@ -17,7 +16,7 @@ function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void 
     const file = input.files?.[0];
     if (!file) return;
     task.run(async () => {
-      const { path } = await post<Uploaded>('/settings/files', { name: file.name, text: await file.text() });
+      const { path } = await uploadFile({ body: { name: file.name, text: await file.text() } });
       (input.form!.elements.namedItem(field) as HTMLInputElement).value = path;
       input.value = '';
     });
@@ -85,7 +84,7 @@ function AddCluster(props: { onAdd: (toml: string) => void; onClose: () => void 
 }
 
 function Editor(props: { onApplied: () => void }) {
-  const file = createMemo(() => get<ConfigFile>('/settings/config'));
+  const file = createMemo(() => getConfigFile());
   // Undefined until edited, so the loaded text shows through.
   const [draft, setDraft] = createSignal<string>();
   const text = () => draft() ?? file().text;
@@ -95,7 +94,7 @@ function Editor(props: { onApplied: () => void }) {
   const [applied, setApplied] = createSignal<Applied>();
   const task = useTask();
   const passes = async () => {
-    const r = await post<ConfigCheck>('/settings/config/check', { text: text() });
+    const r = await checkConfig({ body: { text: text() } });
     setResult(r);
     return !r.error && r.clusters.every((c) => !c.error);
   };
@@ -103,7 +102,7 @@ function Editor(props: { onApplied: () => void }) {
   // Saving checks first; what fails shows the same way as after Check, and nothing is asked.
   const save = () => task.run(async () => void ((await passes()) && setConfirming(true)));
   const apply = async () => {
-    setApplied(await put<Applied>('/settings/config', { text: text() }));
+    setApplied(await putConfigFile({ body: { text: text() } }));
     props.onApplied();
   };
   return (
@@ -138,7 +137,7 @@ function Editor(props: { onApplied: () => void }) {
 
 export function Settings() {
   const [version, reload] = useReload();
-  const s = createMemo(() => (version(), get<Data>('/settings')));
+  const s = createMemo(() => (version(), getSettings()));
   return (
     <Page title="Settings">
       <div class="meta">The configuration in effect, from ottla.toml. Secrets are not shown.</div>

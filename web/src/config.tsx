@@ -1,12 +1,14 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { type ConfigEntry, get, patch } from './api';
+import type { ConfigEntry } from './api';
 import { Empty, Load, Mark, Notice, unitHint, useReload, useTask } from './ui';
 
-function Row(props: { e: ConfigEntry; path: string; editable: boolean; onChange: () => void }) {
+type Changes = Record<string, string | null>;
+
+function Row(props: { e: ConfigEntry; save: (changes: Changes) => Promise<unknown>; editable: boolean; onChange: () => void }) {
   const [draft, setDraft] = createSignal<string>();
   const task = useTask();
   const save = async (value: string | null) => {
-    if (await task.run(() => patch(props.path, { [props.e.name]: value }))) {
+    if (await task.run(() => props.save({ [props.e.name]: value }))) {
       setDraft(undefined);
       props.onChange();
     }
@@ -38,10 +40,10 @@ function Row(props: { e: ConfigEntry; path: string; editable: boolean; onChange:
   );
 }
 
-/** Config entries of a topic, broker or group at `path`, edited one entry at a time. */
-export function ConfigTable(props: { path: string; editable?: boolean }) {
+/** Config entries of a topic, broker or group, edited one entry at a time. */
+export function ConfigTable(props: { load: () => Promise<ConfigEntry[]>; save: (changes: Changes) => Promise<unknown>; editable?: boolean }) {
   const [version, reload] = useReload();
-  const entries = createMemo(() => (version(), get<ConfigEntry[]>(props.path)));
+  const entries = createMemo(() => (version(), props.load()));
   const [q, setQ] = createSignal('');
   const [changed, setChanged] = createSignal(false);
   const shown = () => entries().filter((e) => e.name.includes(q().toLowerCase()) && (!changed() || !e.isDefault));
@@ -55,7 +57,7 @@ export function ConfigTable(props: { path: string; editable?: boolean }) {
         <Show when={shown().length} fallback={<Empty>No entries match.</Empty>}>
           <table>
             <thead><tr><th style={{ width: '36%' }}>Name</th><th>Value</th><th style={{ width: '1%' }}>Source</th><th style={{ width: '1%' }} /></tr></thead>
-            <tbody><For each={shown()}>{(e) => <Row e={e} path={props.path} editable={props.editable ?? true} onChange={reload} />}</For></tbody>
+            <tbody><For each={shown()}>{(e) => <Row e={e} save={props.save} editable={props.editable ?? true} onChange={reload} />}</For></tbody>
           </table>
         </Show>
       </Load>

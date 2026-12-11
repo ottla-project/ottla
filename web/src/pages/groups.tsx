@@ -1,6 +1,6 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, Errored, For, Loading, Show } from 'solid-js';
-import { del, enc, get, type Group, type GroupDetail, type GroupLag, type MemberTasks, post, type Topology } from '../api';
+import { deleteGroup, deleteOffsets, enc, getGroup, getGroupConfig, getGroupHistory, getGroupLags, type Group, type GroupDetail, listGroups, type MemberTasks, type OffsetReset, patchGroupConfig, resetOffsets, type Topology } from '../api';
 import { ConfigTable } from '../config';
 import { SeriesChart } from '../chart';
 import { ResourceAcls } from './acls';
@@ -35,9 +35,9 @@ export function Groups() {
       <For each={values(of)}>{(v) => <option value={v}>{v}</option>}</For>
     </select>
   );
-  const groups = createMemo(() => get<Group[]>(`/clusters/${enc(params.c!)}/groups`));
+  const groups = createMemo(() => listGroups({ path: { c: params.c! } }));
   // Lag costs a request round per group, so it loads beside the list instead of holding it up.
-  const lags = createMemo(() => get<Record<string, GroupLag>>(`/clusters/${enc(params.c!)}/group-lags`));
+  const lags = createMemo(() => getGroupLags({ path: { c: params.c! } }));
   return (
     <Page crumbs={params.c} title="Consumer groups">
       <Load>
@@ -47,7 +47,7 @@ export function Groups() {
             {select('type', 'All types', type)}
             {select('state', 'All states', state)}
             <span class="grow" />
-            <button onClick={() => get<Record<string, GroupLag>>(`/clusters/${enc(params.c!)}/group-lags`).then((l) => saveCsv('groups-' + params.c, ['group', 'type', 'state', 'lag', 'coordinator'], shown().map((g) => [g.id, type(g), state(g), l[g.id]?.lag, g.coordinator])))}>Export CSV</button>
+            <button onClick={() => getGroupLags({ path: { c: params.c! } }).then((l) => saveCsv('groups-' + params.c, ['group', 'type', 'state', 'lag', 'coordinator'], shown().map((g) => [g.id, type(g), state(g), l[g.id]?.lag, g.coordinator])))}>Export CSV</button>
           </div>
           <Show when={shown().length} fallback={<Empty>No groups match.</Empty>}>
           <table>
@@ -159,11 +159,11 @@ function Members(props: { g: GroupDetail }) {
   );
 }
 
-function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
+function Reset(props: { c: string; id: string; g: GroupDetail; onDone: () => void }) {
   const topics = () => [...new Set(props.g.offsets.map((o) => o.topic))];
   const [topic, setTopic] = createSignal(topics()[0] ?? '');
   const [partitions, setPartitions] = createSignal('');
-  const [to, setTo] = createSignal('earliest');
+  const [to, setTo] = createSignal<OffsetReset['to']>('earliest');
   const [value, setValue] = createSignal('');
   const [result, setResult] = createSignal<Record<string, number>>();
   const [preview, setPreview] = createSignal<Record<string, number>>();
@@ -175,8 +175,8 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
     task.run(async () => {
       const v = to() === 'timestamp' ? Date.parse(value()) : Number(value());
       if (needsValue() && Number.isNaN(v)) throw new Error('Enter a value.');
-      const body = { topic: topic().trim(), partitions: partitions().split(',').filter((s) => s.trim()).map(Number), to: to(), value: needsValue() ? v : undefined, dryRun };
-      (dryRun ? setPreview : setResult)(await post<Record<string, number>>(props.path + '/offsets', body));
+      const body = { topic: topic().trim(), partitions: partitions().split(',').filter((s) => s.trim()).map(Number), to: to(), value: needsValue() ? v : undefined, dryRun } as OffsetReset;
+      (dryRun ? setPreview : setResult)(await resetOffsets({ path: { c: props.c, id: props.id }, body }));
     });
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -193,7 +193,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
   return (
     <>
       <Show when={forgetting()}>
-        <Confirm title="Delete offsets" expect={topic().trim()} action="Delete" onClose={() => setForgetting(false)} onConfirm={() => del(`${props.path}/offsets?topic=${enc(topic().trim())}`).then(props.onDone)}>
+        <Confirm title="Delete offsets" expect={topic().trim()} action="Delete" onClose={() => setForgetting(false)} onConfirm={() => deleteOffsets({ path: { c: props.c, id: props.id }, query: { topic: topic().trim() } }).then(props.onDone)}>
           <div>Deletes what the group has stored for this topic; it starts over there. Kafka refuses while the group still reads the topic.</div>
         </Confirm>
       </Show>
@@ -207,7 +207,7 @@ function Reset(props: { path: string; g: GroupDetail; onDone: () => void }) {
       </Field>
       <Field label="Partitions" hint="Comma-separated; empty for all"><input type="text" class="mono" value={partitions()} onInput={(e) => setPartitions(e.currentTarget.value)} /></Field>
       <Field label="Reset to">
-        <select value={to()} onChange={(e) => (setValue(''), setTo(e.currentTarget.value))}>
+        <select value={to()} onChange={(e) => (setValue(''), setTo(e.currentTarget.value as OffsetReset['to']))}>
           <option value="earliest">Earliest</option>
           <option value="latest">Latest</option>
           <option value="offset">Offset</option>
@@ -259,16 +259,15 @@ export function GroupPage() {
   const params = useParams();
   const nav = useNavigate();
   const base = () => `/c/${enc(params.c!)}/groups`;
-  const path = () => `/clusters/${enc(params.c!)}/groups/${enc(params.id!)}`;
   const [version, reload] = useReload();
   const [deleting, setDeleting] = createSignal(false);
-  const group = createMemo(() => (version(), get<GroupDetail>(path())));
+  const group = createMemo(() => (version(), getGroup({ path: { c: params.c!, id: params.id! } })));
   const lag = () => group().offsets.reduce((a, o) => a + (o.lag ?? 0), 0);
   return (
     <Found crumbs={<a href={base()}>Consumer groups</a>} title={params.id} ready={group}>
     <Page crumbs={<a href={base()}>Consumer groups</a>} title={params.id} actions={<button onClick={() => setDeleting(true)}>Delete</button>}>
       <Show when={deleting()}>
-        <Confirm title="Delete consumer group" expect={params.id!} action="Delete" onClose={() => setDeleting(false)} onConfirm={() => del(path()).then(() => nav(base()))}>
+        <Confirm title="Delete consumer group" expect={params.id!} action="Delete" onClose={() => setDeleting(false)} onConfirm={() => deleteGroup({ path: { c: params.c!, id: params.id! } }).then(() => nav(base()))}>
           <div>Deletes the group and its offsets. Kafka refuses while the group has members.</div>
         </Confirm>
       </Show>
@@ -281,11 +280,11 @@ export function GroupPage() {
           <Stat label="Coordinator" value={group().coordinator} />
         </div>
         <Tabs base={base() + '/' + enc(params.id!)} items={[['', 'Offsets & lag'], ['members', 'Members'], ...(group().topology ? [['topology', 'Topology'] as [string, string]] : []), ['reset', 'Reset offsets'], ['config', 'Config'], ['acls', 'ACLs']]} />
-        <Show when={!params.tab}><SeriesChart path={path() + '/history'} title="Lag" /><Offsets c={params.c!} g={group()} /></Show>
+        <Show when={!params.tab}><SeriesChart load={() => getGroupHistory({ path: { c: params.c!, id: params.id! } })} title="Lag" /><Offsets c={params.c!} g={group()} /></Show>
         <Show when={params.tab === 'members'}><Members g={group()} /></Show>
         <Show when={params.tab === 'topology' && group().topology}>{(t) => <TopologyView c={params.c!} t={t()} />}</Show>
-        <Show when={params.tab === 'reset'}><Reset path={path()} g={group()} onDone={reload} /></Show>
-        <Show when={params.tab === 'config'}><ConfigTable path={path() + '/config'} /></Show>
+        <Show when={params.tab === 'reset'}><Reset c={params.c!} id={params.id!} g={group()} onDone={reload} /></Show>
+        <Show when={params.tab === 'config'}><ConfigTable load={() => getGroupConfig({ path: { c: params.c!, id: params.id! } })} save={(body) => patchGroupConfig({ path: { c: params.c!, id: params.id! }, body })} /></Show>
         <Show when={params.tab === 'acls'}><ResourceAcls c={params.c!} type="GROUP" name={params.id!} /></Show>
       </Load>
     </Page>

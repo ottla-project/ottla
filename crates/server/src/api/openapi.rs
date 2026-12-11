@@ -252,6 +252,20 @@ fn parameters(o: &Op, g: &mut SchemaGenerator) -> Vec<Value> {
     in_path.chain(in_query).collect()
 }
 
+/// A property of any value is `true` to schemars and `{}` here: the same schema, but client generators drop `true` properties.
+fn any_properties(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            if let Some(Value::Object(props)) = m.get_mut("properties") {
+                props.values_mut().filter(|p| **p == Value::Bool(true)).for_each(|p| *p = json!({}));
+            }
+            m.values_mut().for_each(any_properties);
+        }
+        Value::Array(l) => l.iter_mut().for_each(any_properties),
+        _ => {}
+    }
+}
+
 /// Component names may not hold what Rust's generic names do.
 fn clean_names(v: &mut Value) {
     match v {
@@ -306,6 +320,7 @@ pub fn document() -> Value {
         },
     });
     clean_names(&mut doc);
+    any_properties(&mut doc);
     doc
 }
 

@@ -1,8 +1,8 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { enc, get, post } from '../api';
+import { enc, getKsqlObjects, runKsql } from '../api';
 import { Code, CodeInput } from '../code';
-import type { KsqlObjects, KsqlResult as Result } from '../client';
+import type { KsqlResult as Result } from '../api';
 import { Confirm, Empty, Load, Mark, Notice, num, Page, Tabs, useReload, useTask } from '../ui';
 
 
@@ -34,14 +34,14 @@ const LISTS = {
 /** What the server has: streams, tables, or the queries that keep running. */
 function Objects(props: { c: string; kind: keyof typeof LISTS }) {
   const [version, reload] = useReload();
-  const objects = createMemo(() => (version(), get<KsqlObjects>(`/clusters/${enc(props.c)}/ksql/objects`)));
+  const objects = createMemo(() => (version(), getKsqlObjects({ path: { c: props.c } })));
   const [ending, setEnding] = createSignal<string>();
   const list = () => LISTS[props.kind];
   return (
     <Load>
       <Show when={ending()}>
         {(id) => (
-          <Confirm title="Terminate query" action="Terminate" onClose={() => setEnding(undefined)} onConfirm={() => post(`/clusters/${enc(props.c)}/ksql`, { ksql: `TERMINATE ${id()};` }).then(reload)}>
+          <Confirm title="Terminate query" action="Terminate" onClose={() => setEnding(undefined)} onConfirm={() => runKsql({ path: { c: props.c }, body: { ksql: `TERMINATE ${id()};` } }).then(reload)}>
             <div>Stops <span class="mono">{id()}</span>. What it has written stays in its sink topic.</div>
           </Confirm>
         )}
@@ -75,7 +75,7 @@ export function Ksql() {
   const run = (text = sql()) => {
     setSql(text);
     setResult(undefined);
-    return task.run(async () => setResult(await post<Result>(`/clusters/${enc(params.c!)}/ksql`, { ksql: text })));
+    return task.run(async () => setResult(await runKsql({ path: { c: params.c! }, body: { ksql: text } })));
   };
   return (
     <Page crumbs={params.c} title="ksqlDB">

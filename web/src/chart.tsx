@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { get } from './api';
 import type { Series } from './client';
 import { Load, num, time } from './ui';
 
@@ -16,8 +15,8 @@ export const rate = (points: Point[]): Point[] =>
   });
 
 /** One topic's or group's sampled series; nothing when sampling is off. */
-export function SeriesChart(props: { path: string; title: string; unit?: string; rate?: boolean }) {
-  const s = createMemo(() => get<Series>(props.path));
+export function SeriesChart(props: { load: () => Promise<Series>; title: string; unit?: string; rate?: boolean }) {
+  const s = createMemo(() => props.load());
   return (
     <Load>
       <Show when={s().intervalSecs}>

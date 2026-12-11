@@ -1,14 +1,14 @@
 import { useLocation } from '@solidjs/router';
 import { BASE, strip } from '../base';
 import { createMemo, createSignal, Loading, Show } from 'solid-js';
-import { get, type Me, post } from '../api';
+import { getMe, login } from '../api';
 
 export function Login() {
   const loc = useLocation();
   document.title = 'Sign in | ottla';
   const query = new URLSearchParams(loc.search);
   const [error, setError] = createSignal<string | undefined>(query.get('error') === 'sso' ? 'Single sign-on failed.' : undefined);
-  const me = createMemo(() => get<Me>('/auth/me'));
+  const me = createMemo(() => getMe());
   const [busy, setBusy] = createSignal(false);
 
   const submit = async (e: SubmitEvent) => {
@@ -17,7 +17,7 @@ export function Login() {
     setBusy(true);
     setError(undefined);
     try {
-      await post('/auth/login', { username: form.get('username'), password: form.get('password') });
+      await login({ body: { username: form.get('username') as string, password: form.get('password') as string } });
       // Same-site paths only, so a crafted link cannot bounce the user elsewhere. Browsers read \ as /
       // and drop tabs and line breaks, so the URL is resolved before it is believed.
       const next = new URLSearchParams(loc.search).get('next') ?? '/';

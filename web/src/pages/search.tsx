@@ -1,9 +1,7 @@
 import { useLocation, useParams } from '@solidjs/router';
 import { createMemo, For, Show } from 'solid-js';
-import { type ClusterRef, enc, get, type MessageHit } from '../api';
+import { enc, listClusters, type MessageHit, search, searchMessages } from '../api';
 import { Empty, Load, Notice, Page, time } from '../ui';
-
-type Hits = { topics: string[]; groups: string[]; schemas: string[]; connectors: [string, string][] };
 
 function Section(props: { title: string; items: [label: string, href: string][] }) {
   return (
@@ -44,11 +42,11 @@ export function Search() {
   const params = useParams();
   const loc = useLocation();
   const q = () => new URLSearchParams(loc.search).get('q') ?? '';
-  const hits = createMemo(() => get<Hits>(`/clusters/${enc(params.c!)}/search`, { q: q() }));
-  const indexed = createMemo(() => get<ClusterRef[]>('/clusters').then((l) => !!l.find((x) => x.name === params.c)?.messageIndex, () => false));
+  const hits = createMemo(() => search({ path: { c: params.c! }, query: { q: q() } }));
+  const indexed = createMemo(() => listClusters().then((l) => !!l.find((x) => x.name === params.c)?.messageIndex, () => false));
   const messages = createMemo(() =>
     indexed() && q().trim()
-      ? get<MessageHit[]>(`/clusters/${enc(params.c!)}/search/messages`, { q: q() }).then((h) => ({ h, error: undefined }), (e: Error) => ({ h: [] as MessageHit[], error: e.message }))
+      ? searchMessages({ path: { c: params.c! }, query: { q: q() } }).then((h) => ({ h, error: undefined }), (e: Error) => ({ h: [] as MessageHit[], error: e.message }))
       : { h: [] as MessageHit[], error: undefined },
   );
   const base = () => `/c/${enc(params.c!)}`;

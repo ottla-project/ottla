@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { enc, get, type Overview, type PlannedMove, post, put } from '../api';
+import { getOverview, planReassignment, type PlannedMove, reassignMany } from '../api';
 import { Drawer, Empty, Field, Load, Notice, num, useTask } from '../ui';
 
 /**
@@ -7,7 +7,7 @@ import { Drawer, Empty, Field, Load, Notice, num, useTask } from '../ui';
  * With `topic` it only changes that topic's replication factor.
  */
 export function PlanDrawer(props: { c: string; topic?: string; factor?: number; onClose: () => void; onDone: () => void }) {
-  const brokers = createMemo(() => get<Overview>('/clusters/' + enc(props.c)).then((o) => o.brokers.map((b) => b.id)));
+  const brokers = createMemo(() => getOverview({ path: { c: props.c } }).then((o) => o.brokers.map((b) => b.id)));
   const [topics, setTopics] = createSignal('');
   const [out, setOut] = createSignal<number[]>([]);
   const [factor, setFactor] = createSignal(props.factor ? String(props.factor) : '');
@@ -23,12 +23,12 @@ export function PlanDrawer(props: { c: string; topic?: string; factor?: number; 
       const names = props.topic ? [props.topic] : topics().split(/[\s,]+/).filter(Boolean);
       if (!names.length) throw new Error('Name at least one topic.');
       const body = { topics: names, brokers: brokers().filter((b) => !out().includes(b)), replicationFactor: factor() ? Number(factor()) : undefined, rebalance: rebalance() };
-      setMoves(await post<PlannedMove[]>(`/clusters/${enc(props.c)}/reassignment-plan`, body));
+      setMoves(await planReassignment({ path: { c: props.c }, body }));
     });
   };
   const apply = async () => {
     const body = changed().map(({ topic, partition, replicas }) => ({ topic, partition, replicas }));
-    if (await task.run(() => put(`/clusters/${enc(props.c)}/reassignments`, body))) props.onDone();
+    if (await task.run(() => reassignMany({ path: { c: props.c }, body }))) props.onDone();
   };
   return (
     <Drawer title={props.topic ? 'Change replication factor' : 'Plan reassignment'} onClose={props.onClose}>

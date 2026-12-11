@@ -10070,7 +10070,7 @@
           "name": {
             "type": "string"
           },
-          "config": true
+          "config": {}
         },
         "required": [
           "name",

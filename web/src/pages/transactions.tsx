@@ -1,7 +1,6 @@
 import { useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { enc, get } from '../api';
-import type { Transaction, TransactionDetail } from '../client';
+import { enc, getTransaction, listTransactions } from '../api';
 import { Empty, Load, Mark, num, Page, Stat, type Status, time } from '../ui';
 
 const STATE: Record<string, Status> = {
@@ -12,7 +11,7 @@ const State = (props: { state: string }) => <Mark status={STATE[props.state] ?? 
 
 export function Transactions() {
   const params = useParams();
-  const list = createMemo(() => get<Transaction[]>(`/clusters/${enc(params.c!)}/transactions`));
+  const list = createMemo(() => listTransactions({ path: { c: params.c! } }));
   const [q, setQ] = createSignal('');
   const [open, setOpen] = createSignal(false);
   const shown = () => list().filter((t) => t.id.includes(q().trim()) && (!open() || t.state === 'Ongoing' || t.state.startsWith('Prepare')));
@@ -49,7 +48,7 @@ export function Transactions() {
 export function TransactionPage() {
   const params = useParams();
   const base = () => `/c/${enc(params.c!)}`;
-  const t = createMemo(() => get<TransactionDetail>(`/clusters/${enc(params.c!)}/transactions/${enc(params.id!)}`));
+  const t = createMemo(() => getTransaction({ path: { c: params.c!, id: params.id! } }));
   return (
     <Page crumbs={<a href={base() + '/transactions'}>Transactions</a>} title={params.id}>
       <Load>

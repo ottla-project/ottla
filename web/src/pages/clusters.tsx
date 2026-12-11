@@ -1,10 +1,10 @@
 import { createMemo, Errored, For, Loading, Show } from 'solid-js';
-import { type ClusterRef, enc, get, type Overview } from '../api';
+import { type ClusterRef, enc, getOverview, listClusters } from '../api';
 import { Empty, Load, Mark, num, Page } from '../ui';
 
 function Card(props: { c: ClusterRef }) {
   // Each card connects on its own, so one slow cluster does not block the rest.
-  const o = createMemo(() => get<Overview>('/clusters/' + enc(props.c.name)));
+  const o = createMemo(() => getOverview({ path: { c: props.c.name } }));
   return (
     <a class="card" href={'/c/' + enc(props.c.name)}>
       <b>{props.c.name}</b>
@@ -20,7 +20,7 @@ function Card(props: { c: ClusterRef }) {
 }
 
 export function Clusters() {
-  const clusters = createMemo(() => get<ClusterRef[]>('/clusters'));
+  const clusters = createMemo(() => listClusters());
   return (
     <Page title="Clusters">
       <Load>

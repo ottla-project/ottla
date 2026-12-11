@@ -1,9 +1,8 @@
 import { useLocation, useNavigate, useParams } from '@solidjs/router';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { del, enc, get, type Page as Paged, post, put, type SchemaDetail, type SchemaVersion } from '../api';
+import { checkSchema, type Compatibility, deleteSchemaVersion, deleteSubject, enc, getDefaultCompatibility, getSubject, listSchemaContexts, listSchemas, parseSchema, registerSchema, type SchemaDetail, type SchemaVersion, setDefaultCompatibility, setSubjectCompatibility } from '../api';
 import { Code, CodeInput, jsonProblem } from '../code';
 import { Confirm, Drawer, Empty, Field, Load, Mark, Notice, num, Page, Stat, useReload, useTask, useVerdict } from '../ui';
-import type { Verdict } from '../client';
 
 const LEVELS = ['BACKWARD', 'BACKWARD_TRANSITIVE', 'FORWARD', 'FORWARD_TRANSITIVE', 'FULL', 'FULL_TRANSITIVE', 'NONE'];
 const TYPES = ['AVRO', 'JSON', 'PROTOBUF'];
@@ -40,18 +39,18 @@ function Register(props: { c: string; from?: SchemaVersion; onClose: () => void;
   const [subject, setSubject] = createSignal(props.from?.subject ?? '');
   const [type, setType] = createSignal(props.from?.schemaType ?? 'AVRO');
   const [schema, setSchema] = createSignal(props.from ? pretty(props.from) : '');
-  const [verdict, setVerdict] = createSignal<{ is_compatible: boolean; messages: string[] }>();
+  const [verdict, setVerdict] = createSignal<Compatibility>();
   const task = useTask();
-  const path = () => `/clusters/${enc(props.c)}/schemas/${enc(subject().trim())}`;
+  const id = () => ({ c: props.c, subject: subject().trim() });
   const body = () => ({ schemaType: type(), schema: schema(), references: props.from?.references ?? [] });
-  const check = () => task.run(async () => setVerdict(await post(path() + '/check', body())));
+  const check = () => task.run(async () => setVerdict(await checkSchema({ path: id(), body: body() })));
   const syntax = () => (type() === 'PROTOBUF' ? undefined : jsonProblem(schema()));
   // Text that is well-formed goes to the server's parser, which knows what a schema is.
-  const refused = useVerdict(() => (schema().trim() && !syntax() ? type() + schema() : undefined), () => post<Verdict>(`/clusters/${enc(props.c)}/schema-parse`, body()));
+  const refused = useVerdict(() => (schema().trim() && !syntax() ? type() + schema() : undefined), () => parseSchema({ path: { c: props.c }, body: body() }));
   const problem = () => syntax() ?? (refused() ? { message: refused()! } : undefined);
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (await task.run(() => post(path(), body()))) props.onDone(subject().trim());
+    if (await task.run(() => registerSchema({ path: id(), body: body() }))) props.onDone(subject().trim());
   };
   return (
     <Drawer title={props.from ? 'New version' : 'Create schema'} onClose={props.onClose}>
@@ -95,11 +94,10 @@ export function Schemas() {
     for (const [k, v] of Object.entries(patch)) v === undefined ? next.delete(k) : next.set(k, v);
     nav(loc.pathname + (next.size ? '?' + next : ''), { replace: true, scroll: false });
   };
-  const base = () => `/clusters/${enc(params.c!)}`;
   const [version, reload] = useReload();
-  const subjects = createMemo(() => (version(), get<Paged<SchemaVersion>>(base() + '/schemas', { q: sp().get('q') ?? '', page: page(), size: SIZE, context: sp().get('context') ?? undefined })));
-  const contexts = createMemo(() => get<string[]>(base() + '/schema-contexts'));
-  const level = createMemo(() => (version(), get<string>(base() + '/schema-compatibility')));
+  const subjects = createMemo(() => (version(), listSchemas({ path: { c: params.c! }, query: { q: sp().get('q') ?? '', page: page(), size: SIZE, context: sp().get('context') ?? undefined } })));
+  const contexts = createMemo(() => listSchemaContexts({ path: { c: params.c! } }));
+  const level = createMemo(() => (version(), getDefaultCompatibility({ path: { c: params.c! } })));
   const [creating, setCreating] = createSignal(false);
   const task = useTask();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -125,7 +123,7 @@ export function Schemas() {
         <Load>
           <label class="check">
             Global compatibility
-            <select aria-label="Global compatibility" value={level()} disabled={task.busy()} onChange={(e) => { const v = e.currentTarget.value; task.run(() => put(base() + '/schema-compatibility', { level: v }).then(reload)); }}>
+            <select aria-label="Global compatibility" value={level()} disabled={task.busy()} onChange={(e) => { const v = e.currentTarget.value; task.run(() => setDefaultCompatibility({ path: { c: params.c! }, body: { level: v } }).then(reload)); }}>
               <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
             </select>
           </label>
@@ -160,7 +158,7 @@ export function Schemas() {
   );
 }
 
-function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: () => void; onGone: () => void }) {
+function Versions(props: { c: string; subject: string; d: SchemaDetail; onChange: () => void; onGone: () => void }) {
   const latest = () => props.d.versions[props.d.versions.length - 1];
   const [shown, setShown] = createSignal<number>();
   const [against, setAgainst] = createSignal<number>();
@@ -189,7 +187,7 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
         </select>
         <label class="check">
           Compatibility
-          <select aria-label="Compatibility" value={props.d.compatibility} disabled={task.busy()} onChange={(e) => { const v = e.currentTarget.value; task.run(() => put(props.path + '/compatibility', { level: v }).then(props.onChange)); }}>
+          <select aria-label="Compatibility" value={props.d.compatibility} disabled={task.busy()} onChange={(e) => { const v = e.currentTarget.value; task.run(() => setSubjectCompatibility({ path: { c: props.c, subject: props.subject }, body: { level: v } }).then(props.onChange)); }}>
             <For each={LEVELS}>{(l) => <option value={l}>{l}</option>}</For>
           </select>
         </label>
@@ -200,12 +198,12 @@ function Versions(props: { c: string; path: string; d: SchemaDetail; onChange: (
       </div>
       <Show when={dialog() === 'new'}><Register c={props.c} from={latest()} onClose={close} onDone={() => (close(), setShown(undefined), props.onChange())} /></Show>
       <Show when={dialog() === 'version'}>
-        <Confirm title={`Delete version ${current().version}`} action="Delete" onClose={close} onConfirm={() => del(`${props.path}/versions/${current().version}`).then(() => (setShown(undefined), props.d.versions.length > 1 ? props.onChange() : props.onGone()))}>
+        <Confirm title={`Delete version ${current().version}`} action="Delete" onClose={close} onConfirm={() => deleteSchemaVersion({ path: { c: props.c, subject: props.subject, version: current().version } }).then(() => (setShown(undefined), props.d.versions.length > 1 ? props.onChange() : props.onGone()))}>
           <div>Producers and consumers that still use schema ID {current().id} keep working; the version can no longer be looked up by subject.</div>
         </Confirm>
       </Show>
       <Show when={dialog() === 'delete'}>
-        <Confirm title="Delete subject" expect={props.d.subject} action="Delete" onClose={close} onConfirm={() => del(props.path + (permanent() ? '?permanent=true' : '')).then(props.onGone)}>
+        <Confirm title="Delete subject" expect={props.d.subject} action="Delete" onClose={close} onConfirm={() => deleteSubject({ path: { c: props.c, subject: props.subject }, query: { permanent: permanent() } }).then(props.onGone)}>
           <div>{permanent() ? 'Deletes every version of the subject for good.' : 'Soft-deletes every version: the subject leaves the lists, its schema IDs still resolve, and registering it again brings it back.'}</div>
           <label class="check"><input type="checkbox" checked={permanent()} onChange={(e) => setPermanent(e.currentTarget.checked)} />Delete permanently</label>
         </Confirm>
@@ -222,12 +220,11 @@ export function Schema() {
   const params = useParams();
   const nav = useNavigate();
   const base = () => `/c/${enc(params.c!)}/schemas`;
-  const path = () => `/clusters/${enc(params.c!)}/schemas/${enc(params.subject!)}`;
   const [version, reload] = useReload();
-  const detail = createMemo(() => (version(), get<SchemaDetail>(path())));
+  const detail = createMemo(() => (version(), getSubject({ path: { c: params.c!, subject: params.subject! } })));
   return (
     <Page crumbs={<a href={base()}>Schemas</a>} title={params.subject}>
-      <Load><Versions c={params.c!} path={path()} d={detail()} onChange={reload} onGone={() => nav(base())} /></Load>
+      <Load><Versions c={params.c!} subject={params.subject!} d={detail()} onChange={reload} onGone={() => nav(base())} /></Load>
     </Page>
   );
 }
