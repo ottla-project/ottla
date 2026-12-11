@@ -17,6 +17,12 @@
 - [x] Helm 차트 게시: 릴리스 워크플로가 `oci://ghcr.io/<owner>/charts`로 push, 기본 이미지를 GHCR 이미지로 바꿔 패키징 (미실행)
 - [x] rustfmt: `rustfmt.toml`(`max_width = 200`, `use_small_heuristics = "Max"` — 기존 코드와 차이가 가장 작은 설정)로 일괄 포맷, CI에 `cargo fmt --all --check`
 
+### 타입 클라이언트 남은 것
+- [ ] 메시지 SSE(`streamMessages`, `streamMultiMessages`): 서버에 이벤트 enum(message·progress·done·error·end)을 스키마로 두고 생성 클라이언트로 전환, 손으로 쓴 `MessagesDone` 제거. 지금은 `EventSource`와 직접 만든 URL
+- [ ] CSV 내보내기 href도 생성 클라이언트의 `buildUrl`로
+- [ ] Cruise Control 응답(state·tasks·rebalance)이 `unknown`이라 화면에서 캐스팅: 설명용 타입 추가
+- [ ] serde 선택값을 `string` 신호로 들고 있어 `Serde`로 캐스팅: 신호 타입을 `Serde`로
+
 ### 로컬에서 가능한 검증
 - [x] Helm 차트 클러스터 설치 (kind): 파드 Ready(`/healthz`), 서비스 응답, `existingSecret`의 값으로 `${NAME}` 치환, 설정 변경 시 재배포(checksum). Ingress는 템플릿만 확인
 - [x] 파티션 재할당의 실제 이동 (Kafka 4.1 브로커 3대, 200 MB 파티션): 스로틀 건 상태에서 진행 목록(adding·removing)과 취소, 스로틀 없이 `[2]` → `[1,3]` 이동 완료(로그 디렉터리에 반영), 순서 변경 뒤 선호 리더 선출
@@ -179,7 +185,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] RBAC 골격: 권한 모델(리소스 11종), `Access` 추출기, 목록 필터링
 - [x] 감사 로그: 콘솔 (`audit` 타깃)
 - [x] 감사 로그: 토픽 싱크 (`[audit] cluster, topic`, JSON, 키=사용자)
-- [x] OpenAPI 생성, 프론트 타입 생성 파이프라인: 핸들러 타입에서 `schemars`로 OpenAPI 3.1 생성 (`ottla openapi`, `GET /api/openapi.json`, 저장소의 `openapi.json`), `pnpm gen:api`가 `web/src/api.gen.ts` 생성. 라우터·문서·커밋된 파일의 일치는 테스트와 CI가 확인. settings는 타입 구조체, Connect·ksqlDB가 그대로 넘겨주는 응답은 설명용 타입으로 스키마 제공 (cp-kafka-connect·cp-ksqldb-server 7.9의 실제 응답과 대조)
+- [x] OpenAPI 생성, 프론트 타입 생성 파이프라인: 핸들러 타입에서 `schemars`로 OpenAPI 3.1 생성 (`ottla openapi`, `GET /api/openapi.json`, 저장소의 `openapi.json`), `pnpm gen:api`가 Hey API(`web/codegen`, TS 7은 컴파일러 API가 없어 TS 6을 따로 둠)로 `web/src/client`에 operationId별 함수와 타입 생성, 화면은 모두 이 함수로 호출. 라우터·문서·커밋된 파일의 일치는 테스트와 CI가 확인. settings는 타입 구조체, Connect·ksqlDB가 그대로 넘겨주는 응답은 설명용 타입으로 스키마 제공 (cp-kafka-connect·cp-ksqldb-server 7.9의 실제 응답과 대조)
 - [x] 프론트 셸: 라우팅, 레이아웃, 목록/상세 공통 컴포넌트
 - [x] 폼, 드로어, 확인 대화상자 컴포넌트 (`Field`, `Drawer`, `Confirm`, `useTask`)
 - [x] 프론트를 바이너리에 내장 (`rust-embed`)
