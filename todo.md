@@ -149,7 +149,6 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 하위 경로(base path)에서 제공 (Kafbat, AKHQ) — `base_path = "/ottla"`: 서버 전체가 그 아래로 옮겨지고(`/healthz`는 루트에도), 화면은 `<base>`에서 접두사를 읽어 링크·API·이동에 붙임. e2e로 확인. 바꾸려면 재시작
 - [x] 마법사에서 인증서 파일 업로드 (Kafbat) — Add cluster에서 CA·클라이언트 인증서·키(PEM) 업로드 → 설정 파일 옆 `certs/`에 0600으로 저장, 경로 자동 입력. `dynamic_config`와 설정 관리자 권한 필요
 - [x] 선언형 적용(apply)·Terraform (Conduktor) — `ottla apply -f file.toml [--dry-run] [--prune-acls]`: 토픽 생성·파티션 증가·설정, ACL. 파일에 없는 것은 건드리지 않음(ACL은 `--prune-acls`). Terraform 프로바이더는 없음
-- [x] TUI (Kpow, kaskade) — `ottla tui`: 실행 중인 서버의 토픽·컨슈머 그룹·브로커를 터미널에서. 필터(/), 토픽의 최근 레코드·파티션, 그룹 오프셋·lag, 클러스터 전환, 5초 자동 새로고침. 화면 그리기·키 처리 테스트와 pty에서 실제 실행으로 확인. 읽기 전용(변경은 CLI·웹에서)
 - [x] 키보드 단축키 안내 (Kpow) — `?`로 목록, `/` 검색, `g` 다음 글자로 이동
 - [x] 접근성 자동 점검 (Kpow) — axe(WCAG 2.1 A·AA)를 e2e로 13개 화면에 실행, 지적 2건 수정
 - [ ] 실제 스크린 리더(VoiceOver·NVDA)로 점검: 사람이 들어야 해서 미수행. 펼치는 표 행(메시지·여러 토픽 검색·로그 디렉터리)은 첫 칸의 `aria-expanded` 버튼(Details)으로 열고 상태를 알림(행 클릭은 그대로)
@@ -280,3 +279,4 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - UI 문구 영어, 라이트·다크 테마 (`DESIGN.md`, 시스템 설정 + 상단 바 전환)
 - 제거 (2026-12-11, 과한 기능 정리):
   - 서버 자체 HTTPS(`[tls]`): TLS는 Ingress·프록시가 맡음. 인증서 갱신에 재시작이 필요했음
+  - TUI(`ottla tui`): 웹 UI·CLI와 겹침
