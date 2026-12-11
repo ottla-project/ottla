@@ -38,9 +38,7 @@ schemars = "1"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "hooks", "limits"] }
 tower = { version = "0.5", features = ["util"] }
-roxmltree = "0.21.2"
 x509-parser = "0.18.1"
-aws-lc-rs = "1.19.0"
 flate2 = "1.1.11"
 
 [dev-dependencies]

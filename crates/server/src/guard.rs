@@ -43,13 +43,9 @@ fn refused(method: &Method, path: &str, authority: Option<&str>, h: &HeaderMap, 
     } else if local_only && !authority.is_some_and(|a| loopback(host(a))) {
         return Some("without sign-in this server answers to localhost only");
     }
-    // Sign-in comes back from the identity provider's site, the SAML answer as a POST.
-    if path.ends_with("/api/auth/saml/acs") {
-        return None;
-    }
     // A read that a page of another site sends a browser to would tell that page, by whether a file or an
     // error comes back, what the user may see. Pages and sign-in may be linked to from anywhere.
-    let sign_in = ["/api/auth/oidc/", "/api/auth/saml/"].iter().any(|p| path.starts_with(p));
+    let sign_in = path.starts_with("/api/auth/oidc/");
     if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) && !(data(path) && !sign_in && text("sec-fetch-site").is_some()) {
         return None;
     }
@@ -117,7 +113,6 @@ mod tests {
         assert!(!get("/api/clusters/c/topics/t/messages/export", "cross-site") && !get("/metrics", "same-site"));
         assert!(get("/api/clusters", "same-origin") && get("/api/clusters", "none") && ask(Method::GET, "/api/clusters", &[("host", "ottla.corp")], false));
         assert!(get("/c/prod/topics", "cross-site") && get("/api/auth/oidc/callback", "cross-site") && get("/", "cross-site"));
-        assert!(ask(Method::POST, "/ottla/api/auth/saml/acs", &[("host", "ottla.corp"), ("origin", "https://idp.corp"), ("sec-fetch-site", "cross-site")], false));
     }
 
     #[test]

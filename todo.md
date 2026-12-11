@@ -136,7 +136,6 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
 - [x] 감사 이벤트 웹훅 (Kpow) — `[audit] webhook`
 
 #### 인증·접근
-- [x] SAML (Kpow) — `[auth.saml]`: SP 시작 로그인(Redirect로 요청, POST로 응답), `/api/auth/saml/metadata`. 서명은 xmlsec 없이 직접 검증(배타적 C14N, RSA-SHA256, 설정한 인증서만, 서명된 요소만 신뢰; 래핑·변조·만료·다른 수신자 거부 테스트). signxml·lxml(libxml2)이 서명한 응답과 Keycloak 26 실제 로그인으로 확인. 암호화된 assertion·SLO·IdP 시작 로그인은 미지원
 - [x] 리버스 프록시 헤더 인증, 외부 발급 JWT 위임 (AKHQ, Conduktor) — `[auth] type = "proxy"`; JWT는 `[mcp.oauth] api = true`로 REST API에도 허용(Keycloak 26.4의 password grant 토큰으로 확인: 수락, 없음·변조 401)
 - [x] 외부 서비스로 역할 조회 (AKHQ external) — `[auth] groups_url`: 로그인 때 그룹을 더 받아 `group:` 주체로 매칭
 - [x] 클러스터 단위 읽기 전용 스위치 (Kafbat, AKHQ) — `[[clusters]] read_only = true`, 상단에 Read-only 표시
@@ -281,3 +280,4 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
   - PushGateway·remote write(`[metrics]`): Prometheus가 `/metrics`를 수집하면 됨
   - UI 안의 AI 도우미(`[assistant]`): MCP 서버에 사용자의 Claude를 붙이면 같은 일. 실제 API로는 미확인이었음
   - 변경 승인 흐름(Change requests): 메모리에만 보관·알림 없음, 승인자 권한으로 API를 재실행하는 구조가 민감
+  - SAML(`[auth.saml]`): XML 서명 검증을 직접 구현해 위험이 큼. Rust 라이브러리(samael)는 xmlsec1·libxml2 C 의존이라 정적·distroless 빌드와 안 맞음. OIDC나 프록시 헤더 인증으로 대신

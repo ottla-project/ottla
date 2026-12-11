@@ -138,17 +138,6 @@ bootstrap = "localhost:9092"
 # username_claim = "preferred_username"     # then email, then sub
 # groups_claim = "groups"
 #
-# Single sign-on with SAML 2.0, started from the login page. The provider must sign the assertion or the response
-# (RSA-SHA256); encrypted assertions are not read. Give the provider /api/auth/saml/metadata, or the two values below.
-# [auth.saml]
-# idp_sso_url = "https://idp.example.com/sso/saml"       # its HTTP-Redirect sign-on address
-# idp_certificate = "/etc/ottla/idp.pem"                 # its signing certificate; several while it rotates
-# idp_entity_id = "https://idp.example.com"              # checked against the issuer when set
-# entity_id = "ottla"                                    # this server's name there; the audience
-# acs_url = "https://ottla.example.com/api/auth/saml/acs"
-# username_attribute = "uid"                             # the NameID when left out
-# groups_attribute = "groups"
-#
 # Passwords of users not under [[auth.users]] are checked against a directory (LDAP or Active Directory).
 # The groups a user is in match `group:<name>` role subjects.
 # [auth.ldap]

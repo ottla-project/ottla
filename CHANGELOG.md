@@ -23,7 +23,7 @@ The first release.
 - Cluster: brokers, configs, log directories, KRaft quorum, features, ACLs, SCRAM users, quotas,
   transactions, client metrics, health checks, Cruise Control
 - Integrations: Kafka Connect, ksqlDB, OpenDataDiscovery, Prometheus, alert webhooks
-- Access: password, LDAP/AD, OIDC (Cognito, Google, GitHub), SAML, proxy headers; roles; API tokens;
+- Access: password, LDAP/AD, OIDC (Cognito, Google, GitHub), proxy headers; roles; API tokens;
   audit log; data masking; read-only clusters
 - Connections: PLAINTEXT, TLS, mTLS, SASL PLAIN, SCRAM, OAUTHBEARER, AWS MSK IAM, GCP and Azure IAM
 - A remote MCP server with OAuth, a command-line client and `ottla apply`

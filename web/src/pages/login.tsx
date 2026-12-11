@@ -48,9 +48,6 @@ export function Login() {
       </Show>
       <button class="primary" type="submit" disabled={busy()}>Sign in</button>
       <Loading>
-        <Show when={me().saml}>
-          <a class="btn" rel="external" style={{ 'text-align': 'center' }} href={'/api/auth/saml/login?next=' + encodeURIComponent(query.get('next') ?? '/')}>Sign in with SSO</a>
-        </Show>
         <Show when={me().oidc}>
           <a class="btn" rel="external" style={{ 'text-align': 'center' }} href={'/api/auth/oidc/login?next=' + encodeURIComponent(query.get('next') ?? '/')}>Sign in with SSO</a>
         </Show>

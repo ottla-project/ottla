@@ -9,7 +9,6 @@ use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-
 #[derive(Parser)]
 #[command(name = "ottla", version, about = "A web UI for Apache Kafka, and a client for it")]
 pub struct Cli {

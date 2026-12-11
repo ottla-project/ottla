@@ -203,102 +203,6 @@
         }
       }
     },
-    "/auth/saml/login": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Redirect to the SAML identity provider",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Done"
-          }
-        }
-      }
-    },
-    "/auth/saml/acs": {
-      "post": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "Where the SAML identity provider has the browser post its response",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Done"
-          }
-        }
-      }
-    },
-    "/auth/saml/metadata": {
-      "get": {
-        "tags": [
-          "Auth"
-        ],
-        "summary": "This server's SAML metadata",
-        "parameters": [],
-        "responses": {
-          "default": {
-            "description": "The reason, as text",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "error"
-                  ],
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Done"
-          }
-        }
-      }
-    },
     "/settings": {
       "get": {
         "tags": [
@@ -9874,9 +9778,6 @@
             "type": "boolean",
             "description": "Single sign-on is offered."
           },
-          "saml": {
-            "type": "boolean"
-          },
           "proxy": {
             "type": "boolean",
             "description": "A proxy signs users in and out; there is no session here to end."
@@ -9886,7 +9787,6 @@
           "authEnabled",
           "user",
           "oidc",
-          "saml",
           "proxy"
         ]
       },
