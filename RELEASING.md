@@ -14,7 +14,7 @@ a maintainer approves the job that publishes, then publishes the draft release.
 
 - Settings → Environments → `release`, with a required reviewer. It needs no secrets.
 - Settings → General → Releases → immutable releases.
-- After the first release, make the GHCR packages `ottla` and `charts/ottla` public.
+- The GHCR packages `ottla` and `charts/ottla` are public; a new package starts private.
 
 ## Release
 
@@ -23,6 +23,7 @@ a maintainer approves the job that publishes, then publishes the draft release.
 2. Rehearse: Actions → release → Run workflow. It builds and attests everything and publishes nothing.
 3. `git tag -a vX.Y.Z -m X.Y.Z && git push origin vX.Y.Z`
 4. Approve `publish`. Read the draft release, then publish it.
+5. Set the version in the README's install commands.
 
 ## Verifying a release
 

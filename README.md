@@ -34,36 +34,60 @@ Supports Kafka 3.9 and later, including share groups, streams groups and the KIP
 
 ## Quick start
 
+Write an `ottla.toml`; [Configuration](#configuration) has more.
+
+```toml
+listen = "0.0.0.0:8080"
+
+[[clusters]]
+name = "local"
+bootstrap = "kafka:9092"
+```
+
+This has no sign-in: whoever reaches the port has full access. Add [`[auth]`](#configuration) before others can reach it.
+
+### Docker
+
+```sh
+docker run -p 127.0.0.1:8080:8080 -v ./ottla.toml:/etc/ottla/ottla.toml:ro ghcr.io/ottla-project/ottla:0.1.0
+```
+
+Then open http://localhost:8080. The image is for amd64 and arm64.
+
+### Kubernetes
+
+```sh
+git clone https://github.com/ottla-project/ottla && cd ottla
+helm install ottla deploy/helm/ottla --set image.repository=ghcr.io/ottla-project/ottla --set image.tag=0.1.0 \
+  --set-file config=/path/to/ottla.toml
+```
+
+The published chart 0.1.0 (`oci://ghcr.io/ottla-project/charts/ottla`) does not start its pod; the next release fixes it.
+
+See [values.yaml](deploy/helm/ottla/values.yaml) for the rest, such as secrets and the ingress.
+
+### Binary
+
+[Releases](https://github.com/ottla-project/ottla/releases) have archives for Linux (x86_64 and aarch64, glibc 2.35 or
+later) and macOS (Apple silicon):
+
+```sh
+curl -fL https://github.com/ottla-project/ottla/releases/download/v0.1.0/ottla-0.1.0-aarch64-apple-darwin.tar.gz | tar xz
+./ottla-0.1.0-aarch64-apple-darwin/ottla      # reads ./ottla.toml
+```
+
+Each release has SLSA Build Level 3 provenance and SBOMs; [RELEASING.md](RELEASING.md#verifying-a-release) says how to
+verify them.
+
+### From source
+
 Needs Rust (stable), Node 22 and pnpm. The server embeds the frontend, so build that first.
 
 ```sh
 (cd web && pnpm install && pnpm build)
 cargo build --release -p ottla-server
-./target/release/ottla          # reads ./ottla.toml, serves http://127.0.0.1:8080
+./target/release/ottla          # this repository's ottla.toml: localhost:9092, served on http://127.0.0.1:8080
 ```
-
-The `ottla.toml` in this repository points at a broker on `localhost:9092`.
-
-### Docker
-
-```sh
-docker build -t ottla .
-docker run -p 8080:8080 -v ./ottla.toml:/etc/ottla/ottla.toml ottla
-```
-
-Set `listen = "0.0.0.0:8080"` in the mounted file.
-
-### Kubernetes
-
-```sh
-helm install ottla deploy/helm/ottla --set image.repository=<your image>
-```
-
-The configuration goes in the `config` value; see [values.yaml](deploy/helm/ottla/values.yaml).
-
-A tag `v<version>` publishes binaries on the GitHub release, and the image and chart on GHCR
-(`ghcr.io/ottla-project/ottla`, `oci://ghcr.io/ottla-project/charts/ottla`, whose default image is that one).
-See [CHANGELOG.md](CHANGELOG.md), and [RELEASING.md](RELEASING.md) for provenance (SLSA Build Level 3) and SBOMs.
 
 ## Configuration
 
