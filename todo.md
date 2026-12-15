@@ -12,9 +12,10 @@
 ### 공개 준비
 - [x] README
 - [x] LICENSE 파일 (Apache-2.0)
-- [ ] 원격 저장소 연결, CI 첫 실행 (브라우저 테스트 포함, 한 번도 돈 적 없음)
+- [x] 원격 저장소: https://github.com/ottla-project/ottla (2026-12-16). 보안 설정·브랜치 규칙·`release` 환경까지 teams4j와 같게. CI에서 브라우저 테스트(세 엔진)도 돎
 - [x] 릴리스 워크플로(`release.yml`, 절차는 `RELEASING.md`): 바이너리 3종·이미지·차트, SLSA provenance(L3 구성, teams4j와 같은 `slsa-framework/actions`), SBOM, 서드파티 고지, draft 릴리스. 수동 실행은 리허설(게시 없음). 실제 실행은 원격 저장소가 생긴 뒤
-- [ ] 원격에서: `release` 환경(승인자)·immutable releases·비공개 취약점 신고·브랜치 규칙 설정 → 리허설 → `v0.1.0` → GHCR 패키지 public → `slsa-verifier`로 검증
+- [x] 릴리스 리허설(수동 실행): 바이너리 3종·이미지·차트·SLSA 서명까지 성공
+- [ ] `v0.1.0` 태그 → `publish` 승인 → draft 게시 → GHCR 패키지 둘을 public으로 → `slsa-verifier`로 검증
 - [x] TLS 프로바이더를 aws-lc-rs로 고정: `ring`과 함께 켜져 `ldaps://` 로그인이 panic하던 것 수정, PQC 키 교환(X25519MLKEM768) 우선. OpenSSL 3.5 서버로 Kafka·HTTPS·LDAPS의 ClientHello 확인
 - [x] Helm 차트 게시: 릴리스 워크플로가 `oci://ghcr.io/<owner>/charts`로 push, 기본 이미지를 GHCR 이미지로 바꿔 패키징 (미실행)
 - [x] rustfmt: `rustfmt.toml`(`max_width = 200`, `use_small_heuristics = "Max"` — 기존 코드와 차이가 가장 작은 설정)로 일괄 포맷, CI에 `cargo fmt --all --check`
