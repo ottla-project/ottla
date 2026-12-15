@@ -16,7 +16,7 @@ ottla-integr = { path = "../integr" }
 futures-util = "0.3"
 sha2 = "0.10"
 clap = { version = "4", features = ["derive", "env"] }
-base64 = "0.22"
+base64 = "0.23"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "form", "query"] }
 anyhow = "1"
 axum = "0.8"
