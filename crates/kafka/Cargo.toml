@@ -3,6 +3,7 @@ name = "ottla-kafka"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 async-trait = "0.1"
@@ -21,6 +22,7 @@ tokio = { version = "1", features = ["fs", "process", "sync", "time"] }
 schemars = "1"
 
 [dev-dependencies]
+aws-lc-rs = "1.19.0"
 axum = "0.8"
 krafka = { version = "=0.33.0", features = ["native-tls-roots", "test-broker"] }
 tokio = { version = "1", features = ["macros", "rt", "test-util", "net"] }

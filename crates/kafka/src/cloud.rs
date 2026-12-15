@@ -169,9 +169,16 @@ mod tests {
 
     use super::*;
 
-    // A throwaway key made for this test.
-    const PRIVATE: &str = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDbBwaVL6xJDTws\nbpw8MglFzQsA0iONu4DoqaBNNxdxvLzjxmuqDJpephWsw9jatcG1SZvdHBkOR+pe\nR7ZP2gl6P2g6egqcoIv/K5kOFMnfQHSHLzeiKGSCgH/ya5a2Vo9eIWJ/bwxYWJ61\ne4H++ERLKvBKc3+cPzLJG58CZuok3IwhrfToM0m4a2Jtj9MGHIZLW0PccSl6O1Ql\nLt3fUz3sVBQ9/ScbzN2L3UqRylrOtMiO2JDiI3IuPGIEEorXV6kgXT/PPinvlK3B\nFn60PT7iCsF0QsCnXi8Gh6l1apq295E9RoUFn5G8JJgFaQ6wUVcWf6PeEixC/cyd\nApD1u0VtAgMBAAECggEAEiJtSESHtQ6xo5N5lRRRfI7YW+DfjQ3Fbmi+UIEAtxaO\nOc+vvLHJcDpmbgT90Jye5WCAVVjNDEfRCa2nVHTe4a5xS0eCgcBbMa04QW21idSq\nMUKBY92IoN4nJHkFo/gxFkqY/1MVnb+h+FsPAtTRwWV/OrLVvH07umHykujWzGay\nb1KFIhHziTZGPRDcazrLNBM7d4Ub3O8z8W/j0MUBS9t9GiD29taE3ok2qI8QmGT1\nBRdrW3yrAIPX783bJ3Eq7kVjFUOO7sms5/BRmA0BXCn+OBMbZN/tPqUfQa9YSnQf\nlCwUp/zHBaiJ5XAc66soZF0U4cStzCFx6KTbkG2IMQKBgQDtwsjrNHes6Ox+M+o2\nHb327xLWNWXlmYDhyCTRudgGc7DtlNewyDTCK0hoJ040gzHpkxQ8hvz+QE+Z2+Ji\n6YTwsmY7K1R8OjJtJPDRTqzX0jhXpCXURIoK39A034uWawNAef2d9VaM1fs5fV5J\nVDBW8vjqj1RG/prLOMCRfvvqKQKBgQDr1FkxtptWVVvVBoIelQql1ulYaQAU2K5j\n9Z2QSWSRWHCn6MuVDJtKIwBhSFky1KpVD9QhA6Pk19xDgcBIAyH8nxw3tkpGlTv1\nKGYtVARJKH7Zd1qyl8eUAj7vGCKH4Ud/fsYNbLQpZxsyg8ObwCj0hh+SUkb+ejra\nu3aNmZ+xpQKBgQDqWNdYnXpn/506N0le1anrvnE+mZs51zdlU7SW0yrOETIOumpu\nYKc/yxGvNy6qK7YCl2mWzyaGJDVRXZ2iCLFz3SNOpsK7P1F8qrCCXZ2XjCjkmXJ/\n6p51YW0C8GPReuDVqGgGTU9luXPJknxgoo6S5SHbcDKNV16Td/i2cAc1IQKBgCUn\nVkoLv9tRJV+hX9yblIreGfMwz695F7ht2L4DohF4An+hoHlB/DEo5IVvFYZ5lMBD\n9yKgZTDHhU8pYPa3b6JSGur4ECmgl0qfa8GWa/puo9V1BVf/q5S46dtXTRFlP5Np\nkKBK0PN46AMEWUvvcURc4Rp3VfH/pcgSIrJaUpt1AoGBAKCHrUMlcO2orNeBMe3z\nHPDbTER0mYQGRfVUTJNIfJh9gj5ih+9XZDgrBB8yuhREJYhKQzSg2WOyokyhruvd\n1NAIA9hUDqofUEMGZ4Yp0+31sz+P788dzb3VKN8Q6o2Ij5nsXNMEbW/6u+d8ST1O\nfEJ4D3QXbxicCXQZplfJ29T7\n-----END PRIVATE KEY-----\n";
-    const PUBLIC: &str = "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2wcGlS+sSQ08LG6cPDIJ\nRc0LANIjjbuA6KmgTTcXcby848ZrqgyaXqYVrMPY2rXBtUmb3RwZDkfqXke2T9oJ\nej9oOnoKnKCL/yuZDhTJ30B0hy83oihkgoB/8muWtlaPXiFif28MWFietXuB/vhE\nSyrwSnN/nD8yyRufAmbqJNyMIa306DNJuGtibY/TBhyGS1tD3HEpejtUJS7d31M9\n7FQUPf0nG8zdi91KkcpazrTIjtiQ4iNyLjxiBBKK11epIF0/zz4p75StwRZ+tD0+\n4grBdELAp14vBoepdWqatveRPUaFBZ+RvCSYBWkOsFFXFn+j3hIsQv3MnQKQ9btF\nbQIDAQAB\n-----END PUBLIC KEY-----\n";
+    /// A new RSA key: private as PKCS #8, public as X.509, both PEM.
+    fn key_pair() -> (String, String) {
+        use aws_lc_rs::encoding::{AsDer, Pkcs8V1Der, PublicKeyX509Der};
+        use aws_lc_rs::signature::KeyPair;
+        let pem = |label: &str, der: &[u8]| format!("-----BEGIN {label}-----\n{}\n-----END {label}-----\n", base64::engine::general_purpose::STANDARD.encode(der));
+        let key = aws_lc_rs::rsa::KeyPair::generate(aws_lc_rs::rsa::KeySize::Rsa2048).unwrap();
+        let private: Pkcs8V1Der = key.as_der().unwrap();
+        let public: PublicKeyX509Der = key.public_key().as_der().unwrap();
+        (pem("PRIVATE KEY", private.as_ref()), pem("PUBLIC KEY", public.as_ref()))
+    }
 
     async fn serve(app: Router) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -221,13 +228,14 @@ mod tests {
 
     #[tokio::test]
     async fn gcp_signs_for_a_token_with_a_service_account_key() {
+        let (private, public) = key_pair();
         let app = Router::new().route(
             "/token",
-            post(|Form(f): Form<Fields>| async move {
+            post(move |Form(f): Form<Fields>| async move {
                 assert_eq!(f["grant_type"], "urn:ietf:params:oauth:grant-type:jwt-bearer");
                 let mut v = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
                 v.validate_aud = false;
-                let claims = jsonwebtoken::decode::<Value>(&f["assertion"], &jsonwebtoken::DecodingKey::from_rsa_pem(PUBLIC.as_bytes()).unwrap(), &v).unwrap().claims;
+                let claims = jsonwebtoken::decode::<Value>(&f["assertion"], &jsonwebtoken::DecodingKey::from_rsa_pem(public.as_bytes()).unwrap(), &v).unwrap().claims;
                 assert_eq!((&claims["iss"], &claims["scope"]), (&json!("sa@proj.iam.gserviceaccount.com"), &json!("https://www.googleapis.com/auth/cloud-platform")));
                 assert!(claims["aud"].as_str().unwrap().ends_with("/token"));
                 Json(json!({ "access_token": "ya29.key", "expires_in": 3600 }))
@@ -235,7 +243,7 @@ mod tests {
         );
         let url = serve(app).await;
         let path = std::env::temp_dir().join(format!("ottla-sa-{}.json", std::process::id()));
-        std::fs::write(&path, json!({ "client_email": "sa@proj.iam.gserviceaccount.com", "private_key": PRIVATE, "token_uri": format!("{url}/token") }).to_string()).unwrap();
+        std::fs::write(&path, json!({ "client_email": "sa@proj.iam.gserviceaccount.com", "private_key": private, "token_uri": format!("{url}/token") }).to_string()).unwrap();
         let t = tokens(Source::Gcp { credentials_file: Some(path.to_string_lossy().into()) }, &url);
         let p = parts(&t.token().await.unwrap());
         std::fs::remove_file(&path).ok();

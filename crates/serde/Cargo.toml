@@ -3,6 +3,7 @@ name = "ottla-serde"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 apache-avro = { version = "0.23", features = ["snappy"] }

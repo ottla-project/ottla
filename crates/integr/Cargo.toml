@@ -3,6 +3,7 @@ name = "ottla-integr"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "query"] }
