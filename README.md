@@ -48,7 +48,7 @@ helm install ottla deploy/helm/ottla --set image.repository=<your image>
 The configuration goes in the `config` value; see [values.yaml](deploy/helm/ottla/values.yaml).
 
 A tag `v<version>` publishes binaries on the GitHub release, and the image and chart on GHCR
-(`ghcr.io/<owner>/ottla`, `oci://ghcr.io/<owner>/charts/ottla`, whose default image is that one).
+(`ghcr.io/ottla-project/ottla`, `oci://ghcr.io/ottla-project/charts/ottla`, whose default image is that one).
 See [CHANGELOG.md](CHANGELOG.md), and [RELEASING.md](RELEASING.md) for provenance (SLSA Build Level 3) and SBOMs.
 
 ## Configuration

@@ -26,18 +26,17 @@ a maintainer approves the job that publishes, then publishes the draft release.
 
 ## Verifying a release
 
-With [slsa-verifier](https://github.com/slsa-framework/verifier) (not the archived project of the same name), where
-`OWNER` is this repository's owner:
+With [slsa-verifier](https://github.com/slsa-framework/verifier) (not the archived project of the same name):
 
 ```sh
 slsa-verifier build ottla-X.Y.Z.intoto.jsonl ottla-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz \
-  --param expected_source:github.com/OWNER/ottla \
-  --param 'trusted_builders:[https://github.com/OWNER/ottla/.github/workflows/release.yml@refs/tags/vX.Y.Z]' \
+  --param expected_source:github.com/ottla-project/ottla \
+  --param 'trusted_builders:[https://github.com/ottla-project/ottla/.github/workflows/release.yml@refs/tags/vX.Y.Z]' \
   --require-signatures --level 3
 ```
 
 For the image, give `--subject sha256:<digest>` instead of a file; the digest is what
-`docker buildx imagetools inspect ghcr.io/OWNER/ottla:X.Y.Z` prints.
+`docker buildx imagetools inspect ghcr.io/ottla-project/ottla:X.Y.Z` prints.
 
 ## SBOMs and licences
 
