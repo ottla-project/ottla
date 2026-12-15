@@ -5,6 +5,20 @@ is also a command-line client and a remote MCP server.
 
 Supports Kafka 3.9 and later, including share groups, streams groups and the KIP-848 consumer protocol.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/messages-dark.png">
+  <img alt="Messages of the topic orders, filtered with a CEL expression, one record opened as JSON" src="docs/screenshots/messages-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/topics-dark.png">
+  <img alt="Topics with their labels, owners, message counts and sizes" src="docs/screenshots/topics-light.png" width="49%">
+</picture>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/group-dark.png">
+  <img alt="A consumer group with its lag over time and its offsets by partition" src="docs/screenshots/group-light.png" width="49%">
+</picture>
+
 ## Features
 
 - **Topics**: list, create, delete, configure, add partitions, purge records, reassign partitions, sample statistics
