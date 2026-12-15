@@ -5,6 +5,7 @@ const url = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/setup.ts',
   // One server, and the Settings test replaces its state: no parallel runs.
   workers: 1,
   forbidOnly: !!process.env.CI,
