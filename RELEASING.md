@@ -32,8 +32,12 @@ With [slsa-verifier](https://github.com/slsa-framework/verifier) (not the archiv
 slsa-verifier build ottla-X.Y.Z.intoto.jsonl ottla-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz \
   --param expected_source:github.com/ottla-project/ottla \
   --param 'trusted_builders:[https://github.com/ottla-project/ottla/.github/workflows/release.yml@refs/tags/vX.Y.Z]' \
+  --signer 'sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@SHA' \
   --require-signatures --level 3
 ```
+
+`SHA` is the commit that `release.yml` at that tag pins `attest_actions.yml` to. For a rehearsal, the builder ends in
+`@refs/heads/main`.
 
 For the image, give `--subject sha256:<digest>` instead of a file; the digest is what
 `docker buildx imagetools inspect ghcr.io/ottla-project/ottla:X.Y.Z` prints.
