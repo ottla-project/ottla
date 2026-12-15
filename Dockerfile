@@ -31,7 +31,8 @@ FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57
 COPY --from=build /ottla /usr/local/bin/ottla
 COPY LICENSE /usr/share/doc/ottla/LICENSE
 COPY --from=build /THIRD_PARTY_LICENSES /usr/share/doc/ottla/THIRD_PARTY_LICENSES
-USER nonroot
+# By number: Kubernetes cannot tell that a name is not root, and runAsNonRoot refuses it.
+USER 65532
 ENV OTTLA_CONFIG=/etc/ottla/ottla.toml
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/ottla"]
