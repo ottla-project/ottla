@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 apache-avro = { version = "0.23", features = ["snappy"] }
-base64 = "0.22"
+base64 = "0.23"
 ciborium = "0.2.2"
 encoding_rs = "0.8.44"
 jsonschema = { version = "0.65", default-features = false }

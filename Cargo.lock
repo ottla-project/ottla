@@ -2035,7 +2035,7 @@ dependencies = [
  "async-trait",
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "futures-util",
  "getrandom 0.4.4",
  "jsonwebtoken",
@@ -2055,7 +2055,7 @@ name = "ottla-serde"
 version = "0.1.0"
 dependencies = [
  "apache-avro",
- "base64 0.22.1",
+ "base64 0.23.1",
  "ciborium",
  "encoding_rs",
  "jsonschema",
@@ -2079,7 +2079,7 @@ dependencies = [
  "argon2",
  "aws-lc-rs",
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "cel",
  "clap",
  "flate2",
