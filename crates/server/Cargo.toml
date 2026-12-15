@@ -34,6 +34,7 @@ rust-embed = "8.14.0"
 mime_guess = "2.0.5"
 cel = { version = "0.16.1", features = ["json"] }
 regex = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
 ldap3 = { version = "0.12.1", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
 schemars = "1"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }

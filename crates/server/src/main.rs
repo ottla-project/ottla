@@ -29,6 +29,8 @@ use tower_http::trace::TraceLayer;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     ottla_serde::limit_avro();
+    // Dependencies enable two providers, and rustls panics rather than pick one. This one offers X25519MLKEM768 first.
+    rustls::crypto::aws_lc_rs::default_provider().install_default().expect("the only TLS provider installed");
     match cli::Cli::parse().command {
         None | Some(cli::Command::Serve) => {}
         Some(cli::Command::SqlWorker) => return api::sql::worker(),
@@ -84,4 +86,13 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("listening on http://{listen}");
     axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    /// The order comes from a feature of rustls, which an update of the dependencies could drop.
+    #[test]
+    fn tls_offers_a_post_quantum_exchange_first() {
+        assert_eq!(rustls::crypto::aws_lc_rs::default_provider().kx_groups[0].name(), rustls::NamedGroup::X25519MLKEM768);
+    }
 }
