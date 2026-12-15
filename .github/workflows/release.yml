@@ -1,44 +1,63 @@
 name: release
-# A tag v<version> publishes that version: binaries and notes on the GitHub release, the image and the
-# Helm chart on GHCR. The tag must match Cargo.toml, Chart.yaml and a CHANGELOG.md section.
+# A tag v<version> publishes that version; RELEASING.md describes it. Run by hand, it is a rehearsal:
+# everything is built and attested, nothing is published.
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   version:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      image: ${{ steps.v.outputs.image }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - id: v
         run: |
-          v="${GITHUB_REF_NAME#v}"
           cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           chart=$(sed -n 's/^version: //p' deploy/helm/ottla/Chart.yaml)
           app=$(sed -n 's/^appVersion: "\(.*\)"/\1/p' deploy/helm/ottla/Chart.yaml)
+          v="$cargo"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then v="${GITHUB_REF_NAME#v}"; fi
           for x in "$cargo" "$chart" "$app"; do
-            [ "$x" = "$v" ] || { echo "::error::tag $v, but Cargo.toml $cargo, Chart.yaml $chart / $app"; exit 1; }
+            [ "$x" = "$v" ] || { echo "::error::version $v, but Cargo.toml $cargo, Chart.yaml $chart / $app"; exit 1; }
           done
           grep -q "^## \[$v\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section [$v]"; exit 1; }
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
   binaries:
     needs: version
     strategy:
       matrix:
         include:
-          - { runner: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          # The oldest Ubuntu there is: the binary needs the glibc it was built with, or a later one.
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
           - { runner: macos-latest, target: aarch64-apple-darwin }
     runs-on: ${{ matrix.runner }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -55,21 +74,57 @@ jobs:
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         with:
           toolchain: stable
-      - run: cargo build --release --locked -p ottla-server
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-about@0.9.3,cargo-auditable@0.7.8,syft@1.55.0
+      - run: cargo auditable build --release --locked -p ottla-server
       - env:
           VERSION: ${{ needs.version.outputs.version }}
           TARGET: ${{ matrix.target }}
         run: |
+          [ "$(target/release/ottla --version)" = "ottla $VERSION" ]
           name="ottla-$VERSION-$TARGET"
           mkdir "$name" && cp target/release/ottla LICENSE README.md ottla.toml "$name"/
+          scripts/notices.sh > "$name/THIRD_PARTY_LICENSES"
+          scripts/sbom.sh target/release/ottla "$VERSION" > "$name.cdx.json"
           tar czf "$name.tar.gz" "$name"
           shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bin-${{ matrix.target }}
-          path: ottla-*.tar.gz*
+          name: dist-${{ matrix.target }}
+          path: |
+            ottla-*.tar.gz*
+            ottla-*.cdx.json
+          if-no-files-found: error
 
-  # Each platform builds on its own kind of runner and pushes by digest; one manifest list joins them.
+  chart:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - env:
+          IMAGE: ${{ needs.version.outputs.image }}
+        run: |
+          # The published chart pulls the published image.
+          sed -i "s|^  repository: ottla$|  repository: $IMAGE|" deploy/helm/ottla/values.yaml
+          grep -q "repository: ghcr.io/" deploy/helm/ottla/values.yaml
+          helm lint deploy/helm/ottla
+          helm package deploy/helm/ottla
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chart
+          path: ottla-*.tgz
+          if-no-files-found: error
+
+  # Each platform builds on its own kind of runner and pushes by digest; one index joins them.
   image:
     needs: version
     strategy:
@@ -82,11 +137,17 @@ jobs:
       contents: read
       packages: write
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'push'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -96,7 +157,14 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+          outputs: type=image,name=${{ needs.version.outputs.image }},push-by-digest=true,name-canonical=true,push=${{ github.event_name == 'push' }}
       - run: mkdir digests && touch "digests/${DIGEST#sha256:}"
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -105,13 +173,20 @@ jobs:
           name: digest-${{ strategy.job-index }}
           path: digests/*
 
-  manifest:
+  index:
     needs: [version, image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.index.outputs.digest }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: digest-*
@@ -119,64 +194,118 @@ jobs:
           merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'push'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - working-directory: digests
+      - id: index
+        if: github.event_name == 'push'
+        working-directory: digests
         env:
-          IMAGE: ghcr.io/${{ github.repository }}
+          IMAGE: ${{ needs.version.outputs.image }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          image=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
-          refs=(); for d in *; do refs+=("$image@sha256:$d"); done
-          docker buildx imagetools create -t "$image:$VERSION" -t "$image:latest" "${refs[@]}"
-          docker buildx imagetools inspect "$image:$VERSION"
+          refs=(); for d in *; do refs+=("$IMAGE@sha256:$d"); done
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "${refs[@]}"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest: $digest"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-  chart:
-    needs: [version, manifest]
+  subjects:
+    name: subjects
+    needs: [version, binaries, chart, index]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      hashes: ${{ steps.hash.outputs.hashes }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
-          persist-credentials: false
-      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-      - env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ACTOR: ${{ github.actor }}
-          REPO: ${{ github.repository }}
-          OWNER: ${{ github.repository_owner }}
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          lower() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
-          # The published chart pulls the published image.
-          sed -i "s|^  repository: ottla$|  repository: ghcr.io/$(lower "$REPO")|" deploy/helm/ottla/values.yaml
-          grep -q "repository: ghcr.io/" deploy/helm/ottla/values.yaml
-          echo "$TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
-          helm lint deploy/helm/ottla
-          helm package deploy/helm/ottla
-          helm push "ottla-$VERSION.tgz" "oci://ghcr.io/$(lower "$OWNER")/charts"
+          egress-policy: audit
 
-  release:
-    needs: [version, binaries, manifest, chart]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{dist-*,chart}'
+          path: dist
+          merge-multiple: true
+      - id: hash
+        working-directory: dist
+        env:
+          IMAGE: ${{ needs.version.outputs.image }}
+          DIGEST: ${{ needs.index.outputs.digest }}
+        run: |
+          sha256sum -- *.tar.gz *.cdx.json *.tgz > ../subjects.txt
+          if [ -n "$DIGEST" ]; then echo "${DIGEST#sha256:}  $IMAGE" >> ../subjects.txt; fi
+          cat ../subjects.txt
+          echo "hashes=$(base64 -w0 ../subjects.txt)" >> "$GITHUB_OUTPUT"
+
+  # Signs in a workflow of its own, out of reach of the jobs that build: SLSA Build Level 3.
+  provenance:
+    needs: subjects
+    permissions:
+      actions: read
+      id-token: write
+      contents: read
+    uses: slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a # v0.2.3
+    with:
+      watch-jobs: subjects
+      collect-artifacts: false
+      base64-subjects: ${{ needs.subjects.outputs.hashes }}
+      build-from-source: false
+      version: v0.1.2
+
+  # Builds nothing. The release stays a draft until someone publishes it.
+  publish:
+    if: github.event_name == 'push'
+    needs: [version, index, provenance]
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: bin-*
+          pattern: '{dist-*,chart}'
           path: dist
           merge-multiple: true
-      - env:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: slsa-attestations
+          path: provenance
+      - run: mv provenance/provenance.intoto.json "dist/ottla-$VERSION.intoto.jsonl"
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Draft the GitHub release
+        env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
         run: |
           awk -v v="$VERSION" '/^## \[/ { on = index($0, "[" v "]") > 0; next } on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --title "ottla $VERSION" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "ottla $VERSION" --notes-file notes.md
+      - name: Push the chart and move latest
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          IMAGE: ${{ needs.version.outputs.image }}
+          DIGEST: ${{ needs.index.outputs.digest }}
+        run: |
+          echo "$TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          helm push "dist/ottla-$VERSION.tgz" "oci://ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/charts"
+          docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE@$DIGEST"

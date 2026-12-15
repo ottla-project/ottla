@@ -49,7 +49,7 @@ The configuration goes in the `config` value; see [values.yaml](deploy/helm/ottl
 
 A tag `v<version>` publishes binaries on the GitHub release, and the image and chart on GHCR
 (`ghcr.io/<owner>/ottla`, `oci://ghcr.io/<owner>/charts/ottla`, whose default image is that one).
-See [CHANGELOG.md](CHANGELOG.md).
+See [CHANGELOG.md](CHANGELOG.md), and [RELEASING.md](RELEASING.md) for provenance (SLSA Build Level 3) and SBOMs.
 
 ## Configuration
 

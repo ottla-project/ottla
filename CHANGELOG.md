@@ -27,3 +27,10 @@ The first release.
   audit log; data masking; read-only clusters
 - Connections: PLAINTEXT, TLS, mTLS, SASL PLAIN, SCRAM, OAUTHBEARER, AWS MSK IAM, GCP and Azure IAM
 - A remote MCP server with OAuth, a command-line client and `ottla apply`
+- Post-quantum key exchange (X25519MLKEM768) on outgoing TLS, where the other side supports it
+- SLSA provenance, SBOMs and third-party licences with each release
+
+### Not yet tried against the real service
+
+Tested with emulators or stand-ins only: AWS MSK IAM, AWS Glue, GCP and Azure IAM, Active Directory, and sign-in with
+Cognito, Google and GitHub.
