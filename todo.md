@@ -16,7 +16,7 @@
 - [x] 릴리스 워크플로(`release.yml`, 절차는 `RELEASING.md`): 바이너리 3종·이미지·차트, SLSA provenance(L3 구성, teams4j와 같은 `slsa-framework/actions`), SBOM, 서드파티 고지, draft 릴리스. 수동 실행은 리허설(게시 없음). 실제 실행은 원격 저장소가 생긴 뒤
 - [x] 릴리스 리허설(수동 실행): 바이너리 3종·이미지·차트·SLSA 서명까지 성공
 - [x] `v0.1.0` 공개 (2026-12-16): 로그인 없이 릴리스 파일·이미지를 받아 실행, 차트 내려받기, 릴리스 파일·이미지의 provenance를 `slsa-verifier`로 확인
-- [ ] **`v0.1.1`**: 공개된 차트 0.1.0은 파드가 안 뜸(`USER nonroot`를 `runAsNonRoot`가 거절). `main`에서 고침 → 버전 올려 릴리스, README의 Kubernetes 설치를 OCI 차트로
+- [x] `v0.1.1` 공개 (2026-12-17): 공개된 차트 0.1.0의 파드가 안 뜨던 것 수정. 공개된 차트를 kind에 설치해 Ready 확인, README의 Kubernetes 설치를 OCI 차트로
 - [ ] CI에 kind로 차트 설치 확인 추가 (위 문제를 잡지 못했음)
 - [ ] `pbkdf2` 0.13은 `sha2` 0.11과 함께 올려야 함 (Dependabot #6)
 - [x] TLS 프로바이더를 aws-lc-rs로 고정: `ring`과 함께 켜져 `ldaps://` 로그인이 panic하던 것 수정, PQC 키 교환(X25519MLKEM768) 우선. OpenSSL 3.5 서버로 Kafka·HTTPS·LDAPS의 ClientHello 확인
