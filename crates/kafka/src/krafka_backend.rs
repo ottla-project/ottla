@@ -45,22 +45,54 @@ impl KrafkaBackend {
         Ok(self.groups().await?.iter().any(|g| g.id == id && g.group_type.as_deref() == Some("share")))
     }
 
-    /// A share group's partitions: `offset` is the share-partition start offset, absent until the
-    /// partition is first read. Brokers before 4.3 report no lag; there it is end − start.
-    pub(crate) async fn share_offsets(&self, id: &str) -> Result<Vec<GroupOffset>> {
+    /// A share group's partitions. One the coordinator could not answer for is there with nothing known.
+    pub(crate) async fn share_partitions(&self, id: &str) -> Result<Vec<SharePartition>> {
         let by_tp = self.admin.describe_share_group_offsets(id, Default::default()).await?;
         let mut names: Vec<String> = by_tp.keys().map(|tp| tp.topic.clone()).collect();
         names.sort_unstable();
         names.dedup();
-        let ends: HashMap<(String, i32), i64> =
-            self.topics(&names).await?.into_iter().flat_map(|t| t.partitions.into_iter().filter_map(move |p| Some(((t.name.clone(), p.id), p.end_offset?)))).collect();
-        let rows = by_tp.into_iter().filter_map(|(tp, r)| Some((tp, r.ok()?))).map(|(tp, o)| {
-            let start = (o.start_offset >= 0).then_some(o.start_offset);
-            let end = ends.get(&(tp.topic.clone(), tp.partition)).copied();
-            let lag = o.lag.or_else(|| Some((end? - start?).max(0)));
-            GroupOffset { member_id: None, offset: start, end_offset: end, lag, topic: tp.topic, partition: tp.partition }
+        let logs: HashMap<(String, i32), (Option<i64>, Option<i64>)> =
+            self.topics(&names).await?.into_iter().flat_map(|t| t.partitions.into_iter().map(move |p| ((t.name.clone(), p.id), (p.start_offset, p.end_offset)))).collect();
+        let parts = by_tp.into_iter().map(|(tp, r)| {
+            let offset = r.ok();
+            let (log_start, end) = offset.as_ref().and_then(|_| logs.get(&(tp.topic.clone(), tp.partition)).copied()).unwrap_or_default();
+            SharePartition {
+                answered: offset.is_some(),
+                start: offset.as_ref().map(|o| o.start_offset).filter(|o| *o >= 0),
+                broker_lag: offset.and_then(|o| o.lag),
+                log_start,
+                end,
+                topic: tp.topic,
+                partition: tp.partition,
+            }
         });
-        Ok(rows.collect())
+        Ok(parts.collect())
+    }
+
+    /// The same as rows: `offset` is the SPSO, absent until the partition is first read.
+    pub(crate) async fn share_offsets(&self, id: &str) -> Result<Vec<GroupOffset>> {
+        let parts = self.share_partitions(id).await?.into_iter().filter(|p| p.answered);
+        Ok(parts.map(|p| GroupOffset { member_id: None, offset: p.start, end_offset: p.end, lag: p.lag(), topic: p.topic, partition: p.partition }).collect())
+    }
+}
+
+/// Where a share group stands on one partition.
+pub(crate) struct SharePartition {
+    pub topic: String,
+    pub partition: i32,
+    /// False when the coordinator refused this partition; nothing else is known then.
+    pub answered: bool,
+    /// The share-partition start offset (SPSO), absent until the partition is first read.
+    pub start: Option<i64>,
+    pub broker_lag: Option<i64>,
+    pub log_start: Option<i64>,
+    pub end: Option<i64>,
+}
+
+impl SharePartition {
+    /// Brokers before 4.3 report no lag; there it is end − start.
+    pub fn lag(&self) -> Option<i64> {
+        self.broker_lag.or_else(|| Some((self.end? - self.start?).max(0)))
     }
 }
 
@@ -528,6 +560,15 @@ mod tests {
         b.produce(TOPIC, ProduceRecord { value: Some(vec![b'x'; 5000]), ..Default::default() }).await.unwrap();
         let (values, _) = read(&b, MessageQuery { full: true, ..query(Mode::Forward, None, 1) }).await;
         assert_eq!(values[0].len(), 5000);
+    }
+
+    #[tokio::test]
+    async fn reads_the_first_timestamp_of_each_range() {
+        let (_broker, b) = seeded(&[5, 300, 2]).await;
+        let read = b.first_timestamps(TOPIC, [(0, (3, 5)), (1, (0, 300)), (2, (2, 4))].into()).await.unwrap();
+        assert_eq!(read.get(&0), Some(&Some(1003)));
+        assert_eq!(read.get(&1), Some(&Some(1000)));
+        assert_eq!(read.get(&2), None, "a partition that does not get there is left out");
     }
 
     #[tokio::test]

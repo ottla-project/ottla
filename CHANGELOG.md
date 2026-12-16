@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `/metrics`: `ottla_group_lag_seconds`, the age of the oldest record a share group has not finished, per topic.
+  Needs `READ` on the topic; a topic that could not be read has no sample
+
 ### Fixed
 
 - "Load older" and "Load newer" in Messages showed no new rows when the table fitted the screen without a scroll
