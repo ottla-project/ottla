@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.1]
+
 ### Added
 
 - `/metrics`: `ottla_group_lag_seconds`, the age of the oldest record a share group has not finished, per topic.
