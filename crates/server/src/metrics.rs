@@ -47,7 +47,14 @@ struct Cluster {
     groups: Vec<(String, String, String)>,
     /// group, topic, lag
     lags: Vec<(String, String, i64)>,
+    /// group, topic, age in seconds of the oldest unfinished record
+    ages: Vec<(String, String, f64)>,
     scraped: Scraped,
+}
+
+/// Seconds since `at`; 0 without one, and for a producer's clock that runs ahead.
+fn age(now: i64, at: Option<i64>) -> f64 {
+    at.map_or(0, |at| (now - at).max(0)) as f64 / 1000.0
 }
 
 /// Without a caller, everything.
@@ -66,14 +73,22 @@ async fn gather(s: &Arc<AppState>, a: Option<&Access>, c: &str) -> Cluster {
     }
     let seen = |g: &str| allowed(Resource::Consumer, g);
     out.groups = groups.into_iter().filter(|g| seen(&g.id)).map(|g| (g.id, g.group_type.unwrap_or_else(|| "unknown".into()), g.state.unwrap_or_else(|| "Unknown".into()))).collect();
-    for (group, lag) in b.group_lags().await.unwrap_or_default() {
+    let (lags, times) = tokio::join!(b.group_lags(), b.share_lag_times());
+    for (group, lag) in lags.unwrap_or_default() {
         if seen(&group) {
             out.lags.extend(lag.topics.into_iter().filter(|(topic, _)| allowed(Resource::Topic, topic)).map(|(topic, lag)| (group.clone(), topic, lag)));
+        }
+    }
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    for (group, topics) in times.unwrap_or_default() {
+        if seen(&group) {
+            out.ages.extend(topics.into_iter().filter(|(topic, _)| allowed(Resource::Topic, topic)).map(|(topic, at)| (group.clone(), topic, age(now, at))));
         }
     }
     out.topics.sort();
     out.groups.sort();
     out.lags.sort();
+    out.ages.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
     out.scraped = s.scraped(c);
     // Broker series that name a topic follow the topic's visibility.
     if a.is_some() {
@@ -130,6 +145,12 @@ fn render(clusters: &[Cluster]) -> String {
             o.sample("ottla_group_lag", &[("cluster", &c.name), ("group", group), ("topic", topic)], lag);
         }
     });
+    let help = "Age of the oldest record a share group has not finished, per topic, by the record's timestamp. No sample when it could not be read, which needs READ on the topic.";
+    each(&mut o, "ottla_group_lag_seconds", help, &|o, c| {
+        for (group, topic, age) in &c.ages {
+            o.sample("ottla_group_lag_seconds", &[("cluster", &c.name), ("group", group), ("topic", topic)], age);
+        }
+    });
     scraped(&mut o, clusters);
     o.0
 }
@@ -181,12 +202,15 @@ mod tests {
             topics: vec![("t\"x".into(), 2, 1, 0, None)],
             groups: vec![("g".into(), "share".into(), "Stable".into())],
             lags: vec![("g".into(), "t".into(), 7)],
+            ages: vec![("g".into(), "done".into(), age(10_000, None)), ("g".into(), "t".into(), age(10_000, Some(900)))],
             scraped: [(2, Arc::new(crate::scrape::parse("# TYPE jvm_threads gauge\njvm_threads 9\nio{topic=\"t\",broker=\"x\"} 1\n").into()))].into(),
         };
         let text = render(&[up, Cluster { name: "down".into(), ..Default::default() }]);
         assert!(text.contains("ottla_cluster_up{cluster=\"a\"} 1\nottla_cluster_up{cluster=\"down\"} 0\n"));
         assert!(text.contains("ottla_topic_out_of_sync_replicas{cluster=\"a\",topic=\"t\\\"x\"} 1\n"));
         assert!(text.contains("ottla_group_lag{cluster=\"a\",group=\"g\",topic=\"t\"} 7\n"));
+        assert!(text.contains("ottla_group_lag_seconds{cluster=\"a\",group=\"g\",topic=\"done\"} 0\nottla_group_lag_seconds{cluster=\"a\",group=\"g\",topic=\"t\"} 9.1\n"));
+        assert_eq!(age(10_000, Some(10_500)), 0.0, "a clock ahead of ours");
         assert!(!text.contains("ottla_topic_messages{"), "an unknown count has no sample");
         assert!(!text.contains("ottla_cluster_brokers{cluster=\"down\"}"));
         assert_eq!(text.matches("# TYPE ottla_group_lag gauge").count(), 1);

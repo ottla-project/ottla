@@ -15,6 +15,8 @@ use crate::{KafkaBackend, Result};
 
 /// Lag of every group costs a request round per group, so it is kept longer than the listings.
 const LAG_TTL: Duration = Duration::from_secs(15);
+/// This one reads records. It holds times, not ages, so ages keep growing between reads.
+const SHARE_LAG_TIMES_TTL: Duration = Duration::from_secs(60);
 
 struct Ttl<T>(Mutex<Option<(Instant, T)>>);
 
@@ -49,6 +51,7 @@ pub struct Cached<B> {
     topic_names: Ttl<Vec<String>>,
     groups: Ttl<Vec<Group>>,
     group_lags: Ttl<HashMap<String, GroupLag>>,
+    share_lag_times: Ttl<HashMap<String, ShareLagTimes>>,
     /// Topics deleted a moment ago: the broker still lists them until its own cleanup is through.
     deleted: std::sync::Mutex<Vec<(Instant, String)>>,
 }
@@ -58,7 +61,7 @@ const DELETED_TTL: Duration = Duration::from_secs(10);
 
 impl<B: KafkaBackend> Cached<B> {
     pub fn new(inner: B, ttl: Duration) -> Self {
-        Self { inner, ttl, cluster: Ttl::new(), topic_names: Ttl::new(), groups: Ttl::new(), group_lags: Ttl::new(), deleted: Default::default() }
+        Self { inner, ttl, cluster: Ttl::new(), topic_names: Ttl::new(), groups: Ttl::new(), group_lags: Ttl::new(), share_lag_times: Ttl::new(), deleted: Default::default() }
     }
 }
 
@@ -180,12 +183,14 @@ impl<B: KafkaBackend> Admin for Cached<B> {
     async fn reset_offsets(&self, group: &str, topic: &str, partitions: &[i32], to: ResetTo, dry_run: bool) -> Result<BTreeMap<i32, i64>> {
         let r = self.inner.reset_offsets(group, topic, partitions, to, dry_run).await;
         self.group_lags.clear().await;
+        self.share_lag_times.clear().await;
         r
     }
 
     async fn delete_group_offsets(&self, group: &str, topic: &str) -> Result<()> {
         let r = self.inner.delete_group_offsets(group, topic).await;
         self.group_lags.clear().await;
+        self.share_lag_times.clear().await;
         r
     }
 
@@ -193,11 +198,16 @@ impl<B: KafkaBackend> Admin for Cached<B> {
         let r = self.inner.delete_group(id).await;
         self.groups.clear().await;
         self.group_lags.clear().await;
+        self.share_lag_times.clear().await;
         r
     }
 
     async fn group_lags(&self) -> Result<HashMap<String, GroupLag>> {
         self.group_lags.get(LAG_TTL, || self.inner.group_lags()).await
+    }
+
+    async fn share_lag_times(&self) -> Result<HashMap<String, ShareLagTimes>> {
+        self.share_lag_times.get(SHARE_LAG_TIMES_TTL, || self.inner.share_lag_times()).await
     }
 
     async fn acls(&self) -> Result<Vec<Acl>> {

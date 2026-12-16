@@ -207,6 +207,7 @@ ottla 쪽은 코드 검색으로 없음을 확인. 경쟁 제품 쪽은 이름·
   - [x] 테스트 브로커: `ottla-kafka41`(9092)·`ottla-kafka41-sasl`(9093)·`ottla-kafka42`(9095, share.version=1)·`ottla-kafka44`(9094, share.version=2). `ottla-connect`·`ottla-ksql`은 `ottla-redpanda`의 네트워크를 쓴다
   - [x] 멤버·할당: krafka 0.33.0의 `describe_share_groups` (ShareGroupDescribe v1). 미지원 브로커는 멤버 없이 표시
   - [x] lag: 브로커가 주는 share-partition lag(4.3+), 없으면 end − SPSO. 그룹 목록 합계·`/metrics`에 반영
+  - [x] `ottla_group_lag_seconds`(#10): SPSO 레코드의 timestamp로 잰 나이, 60초 캐시. 4.2·4.4에서 확인(일부 처리, SPSO 아래 삭제, 마커만 남음, READ 없는 토픽은 샘플 없음)
   - [x] 오프셋 리셋(AlterShareGroupOffsets), 토픽 단위 오프셋 삭제(`DELETE .../groups/{id}/offsets?topic=`, 일반 그룹도), 그룹 삭제
   - [x] 그룹 설정 조회·수정 (`.../groups/{id}/config`, Config 탭; 모든 그룹 타입)
   - [x] `/metrics`(`ottla_group_info`에 `type` 라벨)·MCP·CLI 확인

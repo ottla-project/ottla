@@ -1,6 +1,7 @@
 //! Message emitters: forward, backward and tailing reads of one topic over a group-less consumer.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use krafka::consumer::{Consumer, ConsumerRecord};
@@ -49,7 +50,7 @@ pub(crate) struct Span {
 }
 
 /// partition -> offsets [from, to)
-type Ranges = BTreeMap<i32, (i64, i64)>;
+pub(crate) type Ranges = BTreeMap<i32, (i64, i64)>;
 
 /// Cuts at a character boundary; true when something was cut.
 fn cut(mut s: String, limit: usize) -> (String, bool) {
@@ -105,6 +106,29 @@ pub(crate) async fn one(consumer: &Consumer, topic: &str, partition: i32, offset
         }
     }
     Ok(None)
+}
+
+/// The timestamp of the first record in each range, `None` where there is none; partitions that stall are left out.
+pub(crate) async fn first_timestamps(consumer: &Consumer, topic: &str, ranges: Ranges) -> Result<HashMap<i32, Option<i64>>> {
+    let parts: Vec<i32> = ranges.keys().copied().collect();
+    consumer.assign(topic, parts.clone()).await?;
+    let mut scan = Scan::start(consumer, topic, ranges, None).await?;
+    let mut first: HashMap<i32, Option<i64>> = HashMap::new();
+    while let Some(records) = scan.next().await? {
+        for r in records {
+            if let Entry::Vacant(e) = first.entry(r.partition) {
+                e.insert(Some(r.timestamp));
+                scan.pending.remove(&r.partition);
+                consumer.pause(topic, &[r.partition]).await;
+            }
+        }
+    }
+    for p in parts {
+        if !scan.pending.contains(&p) {
+            first.entry(p).or_insert(None);
+        }
+    }
+    Ok(first)
 }
 
 /// Splits what is left of the page evenly over partitions that still have older records,

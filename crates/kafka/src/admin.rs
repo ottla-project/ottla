@@ -170,6 +170,10 @@ pub struct GroupLag {
     pub topics: BTreeMap<String, i64>,
 }
 
+/// By topic, the timestamp (epoch milliseconds) of the oldest record a share group has not finished; `None` when it
+/// has finished them all. A topic that could not be read is left out.
+pub type ShareLagTimes = BTreeMap<String, Option<i64>>;
+
 /// Where one partition's replicas should be; the first is the preferred leader.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Move {
@@ -262,6 +266,8 @@ pub trait Admin: Send + Sync {
     async fn delete_group(&self, id: &str) -> Result<()>;
     /// Lag of every group, by group id. Costs one request round per group.
     async fn group_lags(&self) -> Result<HashMap<String, GroupLag>>;
+    /// By share group id. Reads a record per partition with lag.
+    async fn share_lag_times(&self) -> Result<HashMap<String, ShareLagTimes>>;
     async fn acls(&self) -> Result<Vec<Acl>>;
     async fn create_acl(&self, acl: Acl) -> Result<()>;
     /// Returns how many bindings were removed.
@@ -592,6 +598,10 @@ impl Admin for KrafkaBackend {
 
     async fn delete_group(&self, id: &str) -> Result<()> {
         all(self.admin.delete_consumer_groups([id], Default::default()).await.map_err(refused)?).map(drop)
+    }
+
+    async fn share_lag_times(&self) -> Result<HashMap<String, ShareLagTimes>> {
+        self.read_share_lag_times().await
     }
 
     async fn group_lags(&self) -> Result<HashMap<String, GroupLag>> {
