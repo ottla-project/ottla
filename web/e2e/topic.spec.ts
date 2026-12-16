@@ -269,6 +269,23 @@ test('query a topic with SQL, read its document, filter by label, move with the 
   await page.request.delete(`${api}/${name}`);
 });
 
+test('Load older shows the next page when the first one fits the screen', async ({ page }) => {
+  const name = `e2e-page-${Date.now()}`;
+  const api = `/api/clusters/${CLUSTER}/topics`;
+  // Tall enough that nothing scrolls: no scroll event comes to the table's help.
+  await page.setViewportSize({ width: 1400, height: 2200 });
+  await signIn(page, `/c/${CLUSTER}`);
+  expect((await page.request.post(api, { data: { name, partitions: 1, replicationFactor: 1 } })).ok()).toBe(true);
+  for (let i = 0; i < 120; i++) expect((await page.request.post(`${api}/${name}/messages`, { data: { value: `v-${i}` } })).ok()).toBe(true);
+  await page.goto(`/c/${CLUSTER}/topics/${name}/messages?limit=50`);
+  const older = page.getByRole('button', { name: 'Load older' });
+  await expect(page.getByRole('cell', { name: 'v-70', exact: true })).toBeVisible();
+  await older.click();
+  await expect(page.getByText('100 messages')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'v-69', exact: true })).toBeVisible();
+  await page.request.delete(`${api}/${name}`);
+});
+
 test('the broker tabs load', async ({ page }) => {
   await signIn(page, `/c/${CLUSTER}/brokers`);
   await expect(page.getByRole('row', { name: /controller/ })).toContainText('%');

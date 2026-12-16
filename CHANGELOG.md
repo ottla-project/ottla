@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- "Load older" and "Load newer" in Messages showed no new rows when the table fitted the screen without a scroll
 - The Helm chart's pod did not start (`CreateContainerConfigError`): the image named its user instead of numbering it
 
 ## [0.1.0]

@@ -242,7 +242,9 @@ function useWindow(count: () => number, openAt: () => number) {
     const end = Math.max(start, Math.min(n, at(y + scroller.clientHeight) + 1 + OVERSCAN));
     setWin({ start, end, top: start * row + (o >= 0 && o < start ? detail : 0), bottom: (n - end) * row + (o >= end ? detail : 0) });
   };
-  // The table resizes when rows arrive or a detail opens, which is when the window has to move too.
+  // More rows do not resize the table while the window leaves them out.
+  createEffect(count, () => measure());
+  // The table resizes when shown rows change or a detail opens, which is when the window has to move too.
   const sizes = new ResizeObserver(measure);
   const ref = (el: HTMLElement) => {
     body = el;
