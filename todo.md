@@ -17,7 +17,7 @@
 - [x] 릴리스 리허설(수동 실행): 바이너리 3종·이미지·차트·SLSA 서명까지 성공
 - [x] `v0.1.0` 공개 (2026-12-16): 로그인 없이 릴리스 파일·이미지를 받아 실행, 차트 내려받기, 릴리스 파일·이미지의 provenance를 `slsa-verifier`로 확인
 - [x] `v0.1.1` 공개 (2026-12-17): 공개된 차트 0.1.0의 파드가 안 뜨던 것 수정. 공개된 차트를 kind에 설치해 Ready 확인, README의 Kubernetes 설치를 OCI 차트로
-- [ ] CI에 kind로 차트 설치 확인 추가 (위 문제를 잡지 못했음)
+- [x] CI에 kind로 차트 설치 확인 추가 (위 문제를 잡지 못했음): `image` 작업이 빌드한 이미지로 설치
 - [x] `pbkdf2` 0.13은 `sha2` 0.11과 함께 올려야 함 (Dependabot #6)
 - [x] TLS 프로바이더를 aws-lc-rs로 고정: `ring`과 함께 켜져 `ldaps://` 로그인이 panic하던 것 수정, PQC 키 교환(X25519MLKEM768) 우선. OpenSSL 3.5 서버로 Kafka·HTTPS·LDAPS의 ClientHello 확인
 - [x] Helm 차트 게시: 릴리스 워크플로가 `oci://ghcr.io/<owner>/charts`로 push, 기본 이미지를 GHCR 이미지로 바꿔 패키징 (미실행)
