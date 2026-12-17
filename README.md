@@ -49,7 +49,7 @@ This has no sign-in: whoever reaches the port has full access. Add [`[auth]`](#c
 ### Docker
 
 ```sh
-docker run -p 127.0.0.1:8080:8080 -v ./ottla.toml:/etc/ottla/ottla.toml:ro ghcr.io/ottla-project/ottla:0.1.0
+docker run -p 127.0.0.1:8080:8080 -v ./ottla.toml:/etc/ottla/ottla.toml:ro ghcr.io/ottla-project/ottla:0.1.1
 ```
 
 Then open http://localhost:8080. The image is for amd64 and arm64.
@@ -57,12 +57,9 @@ Then open http://localhost:8080. The image is for amd64 and arm64.
 ### Kubernetes
 
 ```sh
-git clone https://github.com/ottla-project/ottla && cd ottla
-helm install ottla deploy/helm/ottla --set image.repository=ghcr.io/ottla-project/ottla --set image.tag=0.1.0 \
+helm install ottla oci://ghcr.io/ottla-project/charts/ottla --version 0.1.1 \
   --set-file config=/path/to/ottla.toml
 ```
-
-The published chart 0.1.0 (`oci://ghcr.io/ottla-project/charts/ottla`) does not start its pod; the next release fixes it.
 
 See [values.yaml](deploy/helm/ottla/values.yaml) for the rest, such as secrets and the ingress.
 
@@ -72,8 +69,8 @@ See [values.yaml](deploy/helm/ottla/values.yaml) for the rest, such as secrets a
 later) and macOS (Apple silicon):
 
 ```sh
-curl -fL https://github.com/ottla-project/ottla/releases/download/v0.1.0/ottla-0.1.0-aarch64-apple-darwin.tar.gz | tar xz
-./ottla-0.1.0-aarch64-apple-darwin/ottla      # reads ./ottla.toml
+curl -fL https://github.com/ottla-project/ottla/releases/download/v0.1.1/ottla-0.1.1-aarch64-apple-darwin.tar.gz | tar xz
+./ottla-0.1.1-aarch64-apple-darwin/ottla      # reads ./ottla.toml
 ```
 
 Each release has SLSA Build Level 3 provenance and SBOMs; [RELEASING.md](RELEASING.md#verifying-a-release) says how to
