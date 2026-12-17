@@ -79,5 +79,14 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: ottla:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The pod has to start: a chart that lints and an image that builds can still be refused by Kubernetes.
+      - run: |
+          kind create cluster --wait 120s
+          kind load docker-image ottla:ci
+          helm install ottla deploy/helm/ottla --set image.tag=ci --wait --timeout 120s
+      - if: failure()
+        run: kubectl describe pods; kubectl logs deployment/ottla --tail 50
