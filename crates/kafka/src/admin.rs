@@ -325,6 +325,18 @@ fn binding(a: &Acl) -> Result<AclBinding> {
     Ok(b)
 }
 
+/// SCRAM's SaltedPassword (RFC 5802), the form a broker takes a credential in.
+fn salted_password(m: ScramMechanism, password: &str, salt: &[u8], rounds: u32) -> Result<Vec<u8>> {
+    use pbkdf2::pbkdf2_hmac;
+    let mut out = vec![0u8; m.hash_length()];
+    match m {
+        ScramMechanism::Sha256 => pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), salt, rounds, &mut out),
+        ScramMechanism::Sha512 => pbkdf2_hmac::<sha2::Sha512>(password.as_bytes(), salt, rounds, &mut out),
+        _ => return Err(Error::Invalid(format!("unsupported SCRAM mechanism: {}", m.mechanism_name()))),
+    }
+    Ok(out)
+}
+
 fn mechanism(s: &str) -> Result<ScramMechanism> {
     [ScramMechanism::Sha256, ScramMechanism::Sha512].into_iter().find(|m| m.mechanism_name() == s).ok_or_else(|| Error::Invalid(format!("unknown SCRAM mechanism: {s:?}")))
 }
@@ -678,7 +690,6 @@ impl Admin for KrafkaBackend {
     }
 
     async fn upsert_scram(&self, user: &str, mech: &str, password: &str, iterations: i32) -> Result<()> {
-        use pbkdf2::pbkdf2_hmac;
         let m = mechanism(mech)?;
         let rounds = u32::try_from(iterations).ok().filter(|n| (4096..=1_000_000).contains(n)).ok_or_else(|| Error::Invalid("iterations must be between 4096 and 1000000".into()))?;
         // UTF-8 as it is, without SASLprep: what Kafka's own ScramFormatter and its clients hash.
@@ -687,21 +698,10 @@ impl Admin for KrafkaBackend {
         }
         let mut salt = vec![0u8; 32];
         getrandom::fill(&mut salt).map_err(|e| Error::Invalid(e.to_string()))?;
-        let sha256 = match m {
-            ScramMechanism::Sha256 => true,
-            ScramMechanism::Sha512 => false,
-            _ => return Err(Error::Invalid(format!("unsupported SCRAM mechanism: {mech}"))),
-        };
         // Up to a million rounds: off the async workers.
-        let (password, seed, mut salted) = (password.to_string(), salt.clone(), vec![0u8; m.hash_length()]);
-        let hash = move || {
-            match sha256 {
-                true => pbkdf2_hmac::<sha2::Sha256>(password.as_bytes(), &seed, rounds, &mut salted),
-                false => pbkdf2_hmac::<sha2::Sha512>(password.as_bytes(), &seed, rounds, &mut salted),
-            }
-            salted
-        };
-        let salted = tokio::task::spawn_blocking(hash).await.map_err(|e| Error::Invalid(e.to_string()))?;
+        let (password, seed) = (password.to_string(), salt.clone());
+        let hash = move || salted_password(m, &password, &seed, rounds);
+        let salted = tokio::task::spawn_blocking(hash).await.map_err(|e| Error::Invalid(e.to_string()))??;
         let up = ScramCredentialUpsertion { name: user.into(), mechanism: m, iterations, salt: salt.into(), salted_password: salted.into() };
         all(self.admin.alter_user_scram_credentials(vec![], vec![up], Default::default()).await.map_err(refused)?).map(drop)
     }
@@ -756,6 +756,15 @@ impl Admin for KrafkaBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Password, salt and rounds of RFC 7677's example; the hashes are from Python's hashlib.
+    #[test]
+    fn salts_passwords_as_scram_does() {
+        let salt = [91, 109, 153, 104, 157, 18, 53, 142, 236, 160, 75, 20, 18, 54, 250, 129];
+        let hex = |m| salted_password(m, "pencil", &salt, 4096).unwrap().iter().map(|b| format!("{b:02x}")).collect::<String>();
+        assert_eq!(hex(ScramMechanism::Sha256), "c4a49510323ab4f952cac1fa99441939e78ea74d6be81ddf7096e87513dc615d");
+        assert_eq!(hex(ScramMechanism::Sha512), "f16efe1be67f1d09502ebd5ed9262fddffba5a377ab4f0b687e5ed5ba0f50686b8a4ae166476da8ab3b951d2fa9238b63998f45461bc33a464814949cec9631d");
+    }
 
     #[test]
     fn acl_names_round_trip() {

@@ -14,7 +14,7 @@ ottla-kafka = { path = "../kafka" }
 ottla-serde = { path = "../serde" }
 ottla-integr = { path = "../integr" }
 futures-util = "0.3"
-sha2 = "0.10"
+sha2 = "0.11"
 clap = { version = "4", features = ["derive", "env"] }
 base64 = "0.23"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "form", "query"] }
