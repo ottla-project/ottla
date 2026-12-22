@@ -38,7 +38,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 ldap3 = { version = "0.12.1", default-features = false, features = ["tls-rustls-aws-lc-rs"] }
 schemars = "1"
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["aws_lc_rs"] }
-rusqlite = { version = "0.43.0", features = ["bundled", "hooks", "limits"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "hooks", "limits"] }
 tower = { version = "0.5", features = ["util"] }
 x509-parser = "0.18.1"
 flate2 = "1.1.11"
