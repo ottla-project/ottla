@@ -30,6 +30,7 @@
 - [ ] serde 선택값을 `string` 신호로 들고 있어 `Serde`로 캐스팅: 신호 타입을 `Serde`로
 
 ### 로컬에서 가능한 검증
+- [ ] MCP 도구별 성공 경로 테스트: 실제 Kafka·Schema Registry 또는 mock 필요 (힌트·쓰기 차단·RBAC·필수 인자는 `mcp.rs`에서 테스트함)
 - [x] Helm 차트 클러스터 설치 (kind): 파드 Ready(`/healthz`), 서비스 응답, `existingSecret`의 값으로 `${NAME}` 치환, 설정 변경 시 재배포(checksum). Ingress는 템플릿만 확인
 - [x] 파티션 재할당의 실제 이동 (Kafka 4.1 브로커 3대, 200 MB 파티션): 스로틀 건 상태에서 진행 목록(adding·removing)과 취소, 스로틀 없이 `[2]` → `[1,3]` 이동 완료(로그 디렉터리에 반영), 순서 변경 뒤 선호 리더 선출
 - [x] 실제 MCP 클라이언트로 OAuth 전체 흐름: MCP TS SDK 1.32.2 클라이언트 + Keycloak 26.4. 401의 `resource_metadata` → 인가 서버 발견 → 동적 클라이언트 등록 → PKCE 로그인(`resource` 포함, Playwright) → 토큰 → `tools/list`·`list_topics`(RBAC 적용). Keycloak은 자가 등록 클라이언트에 `basic` 스코프만 주므로 거기에 audience 매퍼가 필요(없으면 aud가 없어 401 — 올바른 거절)

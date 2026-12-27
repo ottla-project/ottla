@@ -31,18 +31,21 @@ pub struct Request {
     params: Value,
 }
 
-fn described(name: &str, description: &str, annotations: Value, properties: Value, required: &[&str]) -> Value {
-    json!({ "name": name, "description": description, "annotations": annotations,
+/// All four hints, since an absent one reads as the worst case. No tool reaches past the configured clusters.
+fn described(name: &str, description: &str, [read_only, destructive, idempotent]: [bool; 3], properties: Value, required: &[&str]) -> Value {
+    json!({ "name": name, "description": description,
+            "annotations": { "readOnlyHint": read_only, "destructiveHint": destructive, "idempotentHint": idempotent, "openWorldHint": false },
             "inputSchema": { "type": "object", "properties": properties, "required": required } })
 }
 
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
-    described(name, description, json!({ "readOnlyHint": true }), properties, required)
+    described(name, description, [true, false, true], properties, required)
 }
 
 /// `destructive`: it can undo or override what was there, not only add to it.
-fn write_tool(name: &str, description: &str, destructive: bool, properties: Value, required: &[&str]) -> Value {
-    described(name, description, json!({ "readOnlyHint": false, "destructiveHint": destructive }), properties, required)
+/// `idempotent`: the same call again changes nothing more.
+fn write_tool(name: &str, description: &str, destructive: bool, idempotent: bool, properties: Value, required: &[&str]) -> Value {
+    described(name, description, [false, destructive, idempotent], properties, required)
 }
 
 const WRITE_TOOLS: [&str; 4] = ["create_topic", "produce_message", "alter_topic_config", "reset_consumer_group_offsets"];
@@ -55,12 +58,15 @@ fn write_tools() -> Vec<Value> {
             "create_topic",
             "Creates a topic.",
             false,
+            false,
             json!({ "cluster": cluster, "name": topic, "partitions": { "type": "integer" }, "replicationFactor": { "type": "integer" }, "configs": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Topic configs, e.g. cleanup.policy" } }),
             &["cluster", "name", "partitions", "replicationFactor"],
         ),
         write_tool(
             "produce_message",
             "Writes one record to a topic and returns its partition and offset.",
+            // On a compacted topic it replaces the key's record, and a tombstone removes it.
+            true,
             false,
             json!({
                 "cluster": cluster, "topic": topic,
@@ -76,6 +82,7 @@ fn write_tools() -> Vec<Value> {
             "alter_topic_config",
             "Sets or resets config entries of a topic; the entries not named keep their values.",
             true,
+            true,
             json!({ "cluster": cluster, "topic": topic, "changes": { "type": "object", "additionalProperties": { "type": ["string", "null"] }, "description": "Config name to its new value; null resets it to the default" } }),
             &["cluster", "topic", "changes"],
         ),
@@ -83,6 +90,8 @@ fn write_tools() -> Vec<Value> {
             "reset_consumer_group_offsets",
             "Moves a group's committed offsets on one topic and returns the new offset of each partition. Kafka refuses while the group has members.",
             true,
+            // `shift` moves again on every call.
+            false,
             json!({
                 "cluster": cluster, "group": { "type": "string" }, "topic": topic,
                 "partitions": { "type": "array", "items": { "type": "integer" }, "description": "All when absent" },
@@ -244,4 +253,135 @@ pub async fn post(State(s): State<Arc<AppState>>, a: Result<Access, ApiError>, J
 /// No server-initiated stream is offered.
 pub async fn get() -> StatusCode {
     StatusCode::METHOD_NOT_ALLOWED
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::Shared;
+    use axum::extract::FromRequestParts;
+
+    /// Nothing listens at the bootstrap address: what these tests expect is decided before Kafka is asked.
+    fn shared(write: bool) -> Shared {
+        let text = format!(
+            r#"
+            [auth]
+            type = "proxy"
+            user_header = "x-user"
+            [mcp]
+            write = {write}
+            [[clusters]]
+            name = "c"
+            bootstrap = "127.0.0.1:1"
+            [clusters.schema_registry]
+            url = "http://127.0.0.1:1"
+            [[roles]]
+            name = "viewer"
+            subjects = ["user:bob"]
+            clusters = ["c"]
+            [[roles.permissions]]
+            resource = "topic"
+            actions = ["view"]
+            "#
+        );
+        Shared::new(AppState::new(crate::config::Config::from_text(&text).unwrap()).unwrap())
+    }
+
+    async fn rpc(s: &Shared, user: &str, method: &str, params: Value) -> Value {
+        let (mut parts, ()) = axum::http::Request::builder().header("x-user", user).body(()).unwrap().into_parts();
+        let access = Access::from_request_parts(&mut parts, s).await;
+        let req = Request { id: Some(json!(1)), method: method.into(), params };
+        let body = post(State(s.get()), access, Json(req)).await.into_body();
+        serde_json::from_slice(&axum::body::to_bytes(body, usize::MAX).await.unwrap()).unwrap()
+    }
+
+    /// The text of a tool call that must fail.
+    async fn refusal(s: &Shared, user: &str, name: &str, args: Value) -> String {
+        let r = rpc(s, user, "tools/call", json!({ "name": name, "arguments": args })).await;
+        assert_eq!(r["result"]["isError"], true, "{name}: {r}");
+        r["result"]["content"][0]["text"].as_str().unwrap().to_string()
+    }
+
+    async fn listed(s: &Shared) -> Vec<Value> {
+        rpc(s, "bob", "tools/list", json!({})).await["result"]["tools"].as_array().unwrap().clone()
+    }
+
+    fn name(tool: &Value) -> &str {
+        tool["name"].as_str().unwrap()
+    }
+
+    /// Valid arguments for every tool.
+    fn args() -> Value {
+        json!({ "cluster": "c", "topic": "t", "group": "g", "subject": "s", "name": "t", "partitions": 1, "replicationFactor": 1, "changes": {}, "to": "earliest" })
+    }
+
+    fn args_for(tool: &str) -> Value {
+        let mut a = args();
+        if tool == "reset_consumer_group_offsets" {
+            a["partitions"] = json!([0]);
+        } else if tool != "create_topic" {
+            a.as_object_mut().unwrap().remove("partitions");
+        }
+        a
+    }
+
+    #[tokio::test]
+    async fn every_tool_states_all_four_hints() {
+        // readOnly, destructive, idempotent, openWorld
+        let hints = |t: &Value| ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"].map(|h| t["annotations"][h].as_bool().unwrap_or_else(|| panic!("{}: {h}", name(t))));
+        let tools = listed(&shared(true)).await;
+        assert_eq!(tools.len(), 14);
+        for t in &tools {
+            let want = match name(t) {
+                "create_topic" => [false, false, false, false],
+                "produce_message" | "reset_consumer_group_offsets" => [false, true, false, false],
+                "alter_topic_config" => [false, true, true, false],
+                _ => [true, false, true, false],
+            };
+            assert_eq!(hints(t), want, "{}", name(t));
+        }
+    }
+
+    #[tokio::test]
+    async fn tools_that_write_are_neither_listed_nor_run_unless_turned_on() {
+        let off = shared(false);
+        let tools = listed(&off).await;
+        assert_eq!(tools.len(), 10);
+        assert!(tools.iter().all(|t| t["annotations"]["readOnlyHint"] == true));
+        for t in WRITE_TOOLS {
+            assert!(refusal(&off, "bob", t, args_for(t)).await.contains("[mcp] write = true"), "{t}");
+        }
+        let on = listed(&shared(true)).await;
+        let writes: Vec<&str> = on.iter().filter(|t| t["annotations"]["readOnlyHint"] == false).map(name).collect();
+        assert_eq!(writes, WRITE_TOOLS);
+    }
+
+    #[tokio::test]
+    async fn tools_keep_to_the_callers_role() {
+        let s = shared(true);
+        for t in WRITE_TOOLS {
+            assert_eq!(refusal(&s, "bob", t, args_for(t)).await, ApiError::forbidden().message(), "{t}");
+        }
+        // To someone without a role the cluster does not exist, whichever tool asks.
+        for t in listed(&s).await.iter().map(name).filter(|t| *t != "list_clusters") {
+            assert_eq!(refusal(&s, "eve", t, args_for(t)).await, ApiError::not_found("cluster c").message(), "{t}");
+        }
+        let clusters = async |user| rpc(&s, user, "tools/call", json!({ "name": "list_clusters" })).await["result"]["content"][0]["text"].clone();
+        assert_eq!(clusters("eve").await, "[]");
+        assert!(clusters("bob").await.as_str().unwrap().contains("\"c\""));
+    }
+
+    #[tokio::test]
+    async fn a_missing_required_argument_is_named() {
+        let s = shared(true);
+        for t in &listed(&s).await {
+            for key in t["inputSchema"]["required"].as_array().unwrap().iter().map(|k| k.as_str().unwrap()) {
+                let mut a = args_for(name(t));
+                a.as_object_mut().unwrap().remove(key);
+                let text = refusal(&s, "bob", name(t), a).await;
+                assert!(text.starts_with("arguments: "), "{} without {key}: {text}", name(t));
+            }
+        }
+        assert_eq!(refusal(&s, "bob", "drop_topic", args()).await, "unknown tool drop_topic");
+    }
 }

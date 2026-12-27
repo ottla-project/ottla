@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- MCP: every tool states all four behaviour hints, and `produce_message` is now marked destructive
+
 ## [0.1.1]
 
 ### Added
