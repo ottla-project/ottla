@@ -324,30 +324,6 @@ fn decoders(key: Format, value: Format, masks: Masks, registry: Option<&Ext>, op
     Decoders { key: decoder(key, masks.key, false), value: decoder(value, masks.value, true) }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_mask_also_covers_bytes_the_serde_rejects() {
-        #[derive(Deserialize)]
-        struct C {
-            masking: Vec<crate::masking::Rule>,
-        }
-        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\ntopic_values = \"*\"").unwrap();
-        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"), None, &Default::default());
-        let value = d.value.unwrap();
-        assert_eq!(value(&7i32.to_be_bytes(), None).unwrap(), "n");
-        assert_eq!(value(b"Ab1", None).unwrap(), "Xxn");
-        // A field rule cannot be side-stepped by reading protobuf without its schema: 0a 02 41 62 is field 1 = "Ab".
-        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\nfields = [\"card\"]\ntopic_values = \"*\"").unwrap();
-        let raw = decoders(Format::String, Format::ProtobufRaw, Masks::for_topic(&c.masking, "t"), None, &Default::default()).value.unwrap();
-        assert!(!raw(&[0x0a, 0x02, 0x41, 0x62], None).unwrap().contains("Ab"));
-        // Keys are not covered here: a misfit is reported, to be shown as text.
-        assert_eq!(d.key.unwrap()(b"Ab1", None), None);
-    }
-}
-
 /// The cluster's registry when either side asks for it; an error when it does and none is configured.
 fn registry_for(s: &AppState, a: &Access, cluster: &str, topic: &str, key: Format, value: Format) -> Result<Option<Ext>, ApiError> {
     // The topic's own subjects come with reading it; any other schema is for those who may view its subject.
@@ -605,4 +581,28 @@ pub(crate) async fn groups(State(s): S, a: Access, Path(c): Path<String>) -> R<V
     let mut groups = s.backend(&c).await?.groups().await?;
     groups.retain(|g| a.allowed(&c, Resource::Consumer, Action::View, &g.id));
     Ok(Json(groups))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mask_also_covers_bytes_the_serde_rejects() {
+        #[derive(Deserialize)]
+        struct C {
+            masking: Vec<crate::masking::Rule>,
+        }
+        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\ntopic_values = \"*\"").unwrap();
+        let d = decoders(Format::Int32, Format::Int32, Masks::for_topic(&c.masking, "t"), None, &Default::default());
+        let value = d.value.unwrap();
+        assert_eq!(value(&7i32.to_be_bytes(), None).unwrap(), "n");
+        assert_eq!(value(b"Ab1", None).unwrap(), "Xxn");
+        // A field rule cannot be side-stepped by reading protobuf without its schema: 0a 02 41 62 is field 1 = "Ab".
+        let c: C = toml::from_str("[[masking]]\ntype = \"mask\"\nfields = [\"card\"]\ntopic_values = \"*\"").unwrap();
+        let raw = decoders(Format::String, Format::ProtobufRaw, Masks::for_topic(&c.masking, "t"), None, &Default::default()).value.unwrap();
+        assert!(!raw(&[0x0a, 0x02, 0x41, 0x62], None).unwrap().contains("Ab"));
+        // Keys are not covered here: a misfit is reported, to be shown as text.
+        assert_eq!(d.key.unwrap()(b"Ab1", None), None);
+    }
 }
